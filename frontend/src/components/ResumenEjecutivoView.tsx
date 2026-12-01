@@ -8,6 +8,7 @@ import {
   Calendar,
   ClipboardCheck,
   Database,
+  GraduationCap,
   HeartPulse,
   Layers,
   ShieldCheck,
@@ -132,17 +133,25 @@ export function ResumenEjecutivoView({
         {
           name: 'Reducción PSS-10',
           type: 'bar',
-          barMaxWidth: 40,
+          barMaxWidth: 44,
+          label: {
+            show: true,
+            position: 'top',
+            formatter: (p: any) => Number(p.value).toFixed(1),
+            color: '#1E293B',
+            fontSize: 12,
+            fontWeight: 700,
+          },
           data: rows.map((r: any) => ({
             value: Number(r.reduccion_promedio.toFixed(2)),
             itemStyle: {
-              borderRadius: [8, 8, 0, 0],
+              borderRadius: [10, 10, 4, 4],
               color: r.cumple_meta
-                ? barGradient('#14B8A6', '#0D9488')
+                ? barGradient('#6366F1', '#3B82F6')
                 : barGradient('#F59E0B', '#D97706'),
             },
           })),
-          markLine: metaMarkLine(4, 'Meta ≥ 4.0 pts', '#0D9488'),
+          markLine: metaMarkLine(4, 'Meta: 4.0 pts', '#4F46E5'),
         },
       ],
     };
@@ -157,8 +166,27 @@ export function ResumenEjecutivoView({
       { value: c.abandono ?? 0, name: 'Abandono', itemStyle: { color: CHART_COLORS.rose } },
       { value: c.retirados ?? 0, name: 'Retirados', itemStyle: { color: CHART_COLORS.slate } },
     ].filter((d) => d.value > 0);
+    const tasaText = c.tasa_continuidad != null ? `${c.tasa_continuidad.toFixed(1)}%` : '—';
 
     return {
+      title: {
+        text: tasaText,
+        subtext: 'Continuidad',
+        left: '49%',
+        top: '38%',
+        textAlign: 'center',
+        textStyle: {
+          fontSize: 22,
+          fontWeight: 800,
+          color: '#0F172A',
+          fontFamily: 'var(--font-jakarta), Inter, system-ui, sans-serif',
+        },
+        subtextStyle: {
+          fontSize: 11,
+          fontWeight: 600,
+          color: '#64748B',
+        },
+      },
       tooltip: {
         trigger: 'item',
         formatter: '{b}: <strong>{c}</strong> ({d}%)',
@@ -168,16 +196,16 @@ export function ResumenEjecutivoView({
         icon: 'circle',
         itemWidth: 9,
         itemHeight: 9,
-        textStyle: { color: '#475569', fontSize: 11 },
+        textStyle: { color: '#475569', fontSize: 11, fontWeight: 600 },
       },
       series: [
         {
           name: 'Continuidad',
           type: 'pie',
-          radius: ['52%', '76%'],
+          radius: ['58%', '80%'],
           center: ['50%', '44%'],
           avoidLabelOverlap: true,
-          itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
+          itemStyle: { borderRadius: 8, borderColor: '#fff', borderWidth: 3 },
           label: { show: false },
           data,
         },
@@ -187,54 +215,79 @@ export function ResumenEjecutivoView({
 
   return (
     <div className="space-y-6">
-      {/* Executive Welcome Banner */}
-      <section className="relative overflow-hidden rounded-2xl bg-[#0B1220] text-white p-6 sm:p-7 shadow-card">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-20 right-10 w-72 h-72 rounded-full bg-teal-500/20 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 left-1/3 w-72 h-72 rounded-full bg-indigo-500/15 blur-3xl"
-        />
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 rounded-full bg-teal-500/15 border border-teal-400/25 px-3 py-1 text-[11px] font-semibold text-teal-300">
-              <Database className="w-3.5 h-3.5" aria-hidden="true" />
-              Resumen Ejecutivo · Data Mart PostgreSQL (dm.*)
+      {/* Executive Welcome Hero Banner with UNT Campus Entrance */}
+      <section className="relative overflow-hidden rounded-3xl bg-white border border-indigo-100/80 shadow-card">
+        {/* Right-side UNT campus photo (LCP hero image) */}
+        <div className="pointer-events-none absolute inset-y-0 right-0 w-full md:w-[54%] lg:w-[52%] overflow-hidden">
+          <img
+            src="/images/unt-campus.jpg"
+            alt="Puerta principal de la Universidad Nacional de Trujillo"
+            width={1024}
+            height={768}
+            fetchPriority="high"
+            className="h-full w-full object-cover object-center opacity-25 md:opacity-95"
+          />
+          {/* Smooth left-to-right blend into hero content */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-white via-white/95 md:via-white/60 to-transparent"
+          />
+          <div
+            aria-hidden="true"
+            className="hidden md:block absolute -left-20 -top-16 h-[140%] w-44 rounded-full bg-gradient-to-b from-indigo-500/20 via-blue-400/15 to-transparent blur-xl"
+          />
+        </div>
+
+        <div className="relative z-10 p-6 sm:p-8 lg:p-9 flex flex-col gap-6">
+          <div className="space-y-3 max-w-xl">
+            <div className="inline-flex items-center gap-2 rounded-full bg-indigo-50/95 border border-indigo-100 px-3.5 py-1.5 text-xs font-semibold text-indigo-700 shadow-sm">
+              <GraduationCap className="w-4 h-4 text-indigo-600" aria-hidden="true" />
+              Universidad Nacional de Trujillo
             </div>
-            <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              Tablero Integral de Bienestar Universitario
+
+            <h2 className="font-display text-2xl sm:text-3xl lg:text-[38px] font-extrabold tracking-tight text-slate-900 leading-[1.12]">
+              Tablero Integral de{' '}
+              <span className="bg-gradient-to-r from-indigo-600 to-blue-600 bg-clip-text text-transparent">
+                Bienestar
+              </span>{' '}
+              Universitario
             </h2>
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-              Monitoreo consolidado de los 5 indicadores oficiales (<strong className="text-white">KPI-01 a KPI-05</strong>) al corte{' '}
-              <strong className="text-teal-300">{corte}</strong>. Haz clic en cualquier indicador para explorar el reporte detallado con análisis asistido por IA.
+
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Monitorea, analiza y potencia el seguimiento de <strong className="text-slate-900">KPI-01 a KPI-05</strong> al corte{' '}
+              <strong className="text-indigo-700">{corte}</strong>. Haz clic en cualquier indicador para explorar el reporte detallado con análisis IA.
             </p>
+
+            {/* Accent underline matching reference */}
+            <div className="flex items-center gap-1.5 pt-1" aria-hidden="true">
+              <span className="h-1 w-10 rounded-full bg-indigo-600" />
+              <span className="h-1 w-5 rounded-full bg-indigo-200" />
+            </div>
           </div>
 
           {resumen?.totales && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full xl:w-auto">
-              <div className="rounded-xl bg-slate-900/80 border border-slate-800 px-4 py-3">
-                <div className="text-[11px] text-slate-400">Estudiantes</div>
-                <div className="font-display text-xl font-bold text-white tabular-nums mt-0.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl">
+              <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-indigo-100/80 px-4 py-3 shadow-sm">
+                <div className="text-[11px] font-medium text-slate-500">Estudiantes</div>
+                <div className="font-display text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
                   {resumen.totales.total_estudiantes.toLocaleString()}
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-900/80 border border-slate-800 px-4 py-3">
-                <div className="text-[11px] text-slate-400">Programas</div>
-                <div className="font-display text-xl font-bold text-white tabular-nums mt-0.5">
+              <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-indigo-100/80 px-4 py-3 shadow-sm">
+                <div className="text-[11px] font-medium text-slate-500">Programas</div>
+                <div className="font-display text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
                   {resumen.totales.total_programas.toLocaleString()}
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-900/80 border border-slate-800 px-4 py-3">
-                <div className="text-[11px] text-slate-400">Sesiones</div>
-                <div className="font-display text-xl font-bold text-teal-300 tabular-nums mt-0.5">
+              <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-indigo-100/80 px-4 py-3 shadow-sm">
+                <div className="text-[11px] font-medium text-slate-500">Sesiones</div>
+                <div className="font-display text-xl font-extrabold text-indigo-600 tabular-nums mt-0.5">
                   {resumen.totales.sesiones_realizadas.toLocaleString()}
                 </div>
               </div>
-              <div className="rounded-xl bg-slate-900/80 border border-slate-800 px-4 py-3">
-                <div className="text-[11px] text-slate-400">Asistencias</div>
-                <div className="font-display text-xl font-bold text-white tabular-nums mt-0.5">
+              <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-indigo-100/80 px-4 py-3 shadow-sm">
+                <div className="text-[11px] font-medium text-slate-500">Asistencias</div>
+                <div className="font-display text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
                   {resumen.totales.total_asistencias.toLocaleString()}
                 </div>
               </div>
@@ -342,7 +395,7 @@ export function ResumenEjecutivoView({
             metaLabel="Meta: ≥ 90%"
             subtitle={`n = ${resumen.kpi04_cumplimiento.elegibles} elegibles`}
             progressPct={resumen.kpi04_cumplimiento.tasa_cumplimiento}
-            accent="indigo"
+            accent="amber"
             Icon={ClipboardCheck}
             onClick={() => onNavigate('cumplimiento')}
           />
@@ -395,9 +448,9 @@ export function ResumenEjecutivoView({
                 <button
                   type="button"
                   onClick={() => onNavigate('practicas')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-900 mr-1"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 mr-1"
                 >
-                  RG-02 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  Ver detalle <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               }
             />
@@ -417,9 +470,9 @@ export function ResumenEjecutivoView({
                 <button
                   type="button"
                   onClick={() => onNavigate('continuidad')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-900 mr-1"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 mr-1"
                 >
-                  RO-01 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  Ver detalle <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               }
             />

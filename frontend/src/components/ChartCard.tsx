@@ -80,19 +80,19 @@ export function ChartCard({
   return (
     <>
       <div
-        className={`bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 flex flex-col ${className}`}
+        className={`bg-white rounded-3xl border border-indigo-100/80 shadow-card p-5 sm:p-6 flex flex-col ${className}`}
       >
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-bold text-slate-900 font-display">{title}</h3>
               {contextBadge && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold tabular-nums">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-semibold tabular-nums">
                   {contextBadge}
                 </span>
               )}
               {interactiveHint && onItemClick && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-700 border border-teal-100 text-[10px] font-semibold">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 text-[10px] font-semibold">
                   <MousePointerClick className="w-3 h-3" aria-hidden="true" />
                   Clic para filtrar
                 </span>

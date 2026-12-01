@@ -1,18 +1,19 @@
 import * as echarts from 'echarts';
 
 export const CHART_COLORS = {
-  teal: '#14B8A6',
-  tealDark: '#0D9488',
-  tealLight: '#5EEAD4',
+  teal: '#10B981',
+  tealDark: '#059669',
+  tealLight: '#6EE7B7',
   indigo: '#6366F1',
   indigoDark: '#4F46E5',
-  sky: '#0EA5E9',
+  violet: '#7C3AED',
+  sky: '#3B82F6',
   emerald: '#10B981',
   amber: '#F59E0B',
   rose: '#F43F5E',
   slate: '#64748B',
   slateLight: '#CBD5E1',
-  gridLine: '#F1F5F9',
+  gridLine: '#EEF2FA',
   axisText: '#64748B',
 };
 
@@ -57,14 +58,15 @@ export const EXECUTIVE_SPLIT_LINE = {
   },
 };
 
-export function metaMarkLine(value: number, label: string, color = '#0D9488', axis: 'y' | 'x' = 'y') {
+export function metaMarkLine(value: number, label: string, color = '#4F46E5', axis: 'y' | 'x' = 'y') {
   return {
     silent: true,
     symbol: ['none', 'none'],
     lineStyle: {
       color,
       type: 'dashed' as const,
-      width: 1.75,
+      width: 1.5,
+      opacity: 0.7,
     },
     label: {
       show: true,
@@ -73,9 +75,11 @@ export function metaMarkLine(value: number, label: string, color = '#0D9488', ax
       color,
       fontSize: 11,
       fontWeight: 700,
-      backgroundColor: 'rgba(255,255,255,0.92)',
-      padding: [2, 6],
-      borderRadius: 4,
+      backgroundColor: '#EEF2FF',
+      borderColor: '#C7D2FE',
+      borderWidth: 1,
+      padding: [3, 8],
+      borderRadius: 999,
     },
     data: [axis === 'y' ? { yAxis: value } : { xAxis: value }],
   };
