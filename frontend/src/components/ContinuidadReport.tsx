@@ -31,8 +31,8 @@ interface EstudianteContinuidadRow {
   facultad_o_area: string;
   ciclo_academico: number;
   codigo_programa: string;
-  codigo_practica: string;
-  nombre_practica: string;
+  codigo_intervencion: string;
+  nombre_intervencion: string;
   sesiones_exigibles: number;
   asistencias: number;
   inasistencias: number;
@@ -118,7 +118,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
         corte,
         semestre: semestre || undefined,
         id_programa: idPrograma || undefined,
-        id_practica: idPractica || undefined,
+        grupo_intervencion: idPractica || undefined,
         facultad: facultad || undefined,
         ciclo: ciclo || undefined,
         estado: estado || undefined,
@@ -160,14 +160,14 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
       },
       {
         id: 'codigo_programa',
-        accessorFn: (r) => `${r.codigo_programa} ${practiceName(r.nombre_practica)}`,
-        header: 'Programa / Práctica del programa',
+        accessorFn: (r) => `${r.codigo_programa} ${practiceName(r.nombre_intervencion)}`,
+        header: 'Programa / Intervención del programa',
         cell: ({ row }) => (
           <div>
             <div className="font-semibold text-slate-800">
               {compactPrograma(row.original.codigo_programa)}
             </div>
-            <div className="text-[11px] text-slate-500">{practiceName(row.original.nombre_practica)}</div>
+            <div className="text-[11px] text-slate-500">{practiceName(row.original.nombre_intervencion)}</div>
           </div>
         ),
       },
@@ -252,7 +252,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
           filtros={{
             semestre: semestre || 'TODOS',
             id_programa: idPrograma || 'TODOS',
-            id_practica: idPractica || 'TODAS',
+            grupo_intervencion: idPractica || 'TODAS',
             facultad: facultad || 'TODAS',
             estado: estado || 'TODOS',
           }}
@@ -382,7 +382,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
             { header: 'Facultad / Área', accessor: (r) => r.facultad_o_area },
             { header: 'Ciclo', accessor: (r) => r.ciclo_academico },
             { header: 'Programa', accessor: (r) => r.codigo_programa },
-            { header: 'Práctica del programa', accessor: (r) => practiceName(r.nombre_practica) },
+            { header: 'Intervención del programa', accessor: (r) => practiceName(r.nombre_intervencion) },
             { header: 'Asistencias', accessor: (r) => r.asistencias },
             { header: 'Sesiones Exigibles', accessor: (r) => r.sesiones_exigibles },
             { header: '% Asistencia', accessor: (r) => r.asistencia_pct.toFixed(1) },

@@ -30,7 +30,7 @@ export function bindParameters(sql: string, params: Record<string, any> = {}) {
 }
 // SQL Server BIT columns were booleans in the HTTP contract. Persist 0/1 in SQL,
 // but preserve the existing application representation at the query boundary.
-const booleanColumns = new Set(['es_mixto', 'activo', 'requiere_evento_indice', 'puntuacion_inversa', 'obligatorio', 'aplicable', 'en_ventana', 'es_vigente', 'antecedente_clinico_externo', 'requiere_derivacion', 'vigente']);
+const booleanColumns = new Set(['activo', 'requiere_evento_indice', 'puntuacion_inversa', 'obligatorio', 'aplicable', 'en_ventana', 'es_vigente', 'antecedente_clinico_externo', 'requiere_derivacion', 'vigente']);
 function normalizeRows(rows: any[]): any[] {
     return rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, booleanColumns.has(key) && value !== null ? Boolean(value) : value])));
 }

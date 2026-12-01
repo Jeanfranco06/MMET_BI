@@ -207,8 +207,8 @@ export class OperacionService {
       ? String(dto.fecha_inscripcion).slice(0, 10)
       : new Date().toISOString().slice(0, 10);
 
-    const prog = progRows[0];
-    const tieneVentanasActivas =
+    let prog = progRows[0];
+    let tieneVentanasActivas =
       (prog.estado_programa === 'ACTIVO' || prog.estado_programa === 'PLANIFICADO') &&
       Boolean(
         prog.ventana_inicial_inicio &&
@@ -219,6 +219,11 @@ export class OperacionService {
 
     const tx = await this.db.beginTransaction();
     try {
+      const locked = await tx.client.query('SELECT * FROM dbo.programas WHERE id_programa=$1 FOR UPDATE', [dto.id_programa]);
+      if (!locked.rows.length) throw new NotFoundException('Programa no encontrado.');
+      prog = locked.rows[0];
+      tieneVentanasActivas = ['PLANIFICADO','ACTIVO'].includes(prog.estado_programa);
+      if (!tieneVentanasActivas) throw new BadRequestException('El programa no admite inscripciones.');
       const reqIns = tx.request();
       reqIns.input('idEst', dto.id_estudiante);
       reqIns.input('idProg', dto.id_programa);
@@ -644,7 +649,7 @@ WITH anterior AS MATERIALIZED (
         { id: dto.id_programa },
       ),
       this.db.query(
-        `SELECT id_practica, codigo_practica, nombre_practica, es_mixto FROM dbo.cat_practicas WHERE id_practica = @id AND activo = 1`,
+        `SELECT id_practica, codigo_practica, nombre_practica FROM dbo.cat_practicas WHERE id_practica = @id AND activo = 1`,
         { id: dto.id_practica_tecnica },
       ),
     ]);
@@ -654,11 +659,6 @@ WITH anterior AS MATERIALIZED (
     }
     if (!practRows.length) {
       throw new BadRequestException(`No existe la práctica técnica activa con id ${dto.id_practica_tecnica}.`);
-    }
-    if (practRows[0].es_mixto) {
-      throw new BadRequestException(
-        'Una sesión individual debe tener una técnica concreta (P-01 a P-04), no MIXTO.',
-      );
     }
 
     const fecha = String(dto.fecha_sesion).slice(0, 10);

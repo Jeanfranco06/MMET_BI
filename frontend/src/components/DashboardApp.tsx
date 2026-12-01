@@ -32,6 +32,7 @@ import { EvolucionReport } from './EvolucionReport';
 import { EfectividadPracticaReport } from './EfectividadPracticaReport';
 import { ContinuidadReport } from './ContinuidadReport';
 import { CumplimientoReport } from './CumplimientoReport';
+import { ProgramasView } from './ProgramasView';
 import { OperacionView, type OpTab } from './OperacionView';
 import { StudentEvaluations } from './StudentEvaluations';
 import { AdminStudentAccounts } from './AdminStudentAccounts';
@@ -43,6 +44,7 @@ type SeccionId =
   | 'practicas'
   | 'continuidad'
   | 'cumplimiento'
+  | 'oltp-programas'
   | 'oltp-estudiantes'
   | 'oltp-asistencias'
   | 'oltp-sesiones'
@@ -87,8 +89,8 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'practicas',
-    label: 'RG-02 · Efectividad por Práctica',
-    shortLabel: 'RG-02 · Prácticas',
+    label: 'RG-02 · Efectividad por Intervención',
+    shortLabel: 'RG-02 · Intervenciones',
     subtitle: 'KPI-05 · Tabla',
     section: 'Reportes Gerenciales',
     Icon: Award,
@@ -109,6 +111,7 @@ const NAV_ITEMS: NavItem[] = [
     section: 'Reportes Operativos',
     Icon: ClipboardCheck,
   },
+  { id: 'oltp-programas', label: 'Programas', shortLabel: 'Programas', subtitle: 'Composición y ventanas', section: 'Operación Transaccional (OLTP)', Icon: Calendar, allowedRoles: ['ADMIN','COORDINACION','EVALUACION'] },
   {
     id: 'oltp-estudiantes',
     label: 'Estudiantes e Inscripciones',
@@ -602,16 +605,16 @@ export function DashboardApp() {
                   </label>
 
                   <label className="block min-w-[170px]">
-                    <span className="block text-[11px] font-semibold text-slate-500 mb-1">Práctica del programa</span>
+                    <span className="block text-[11px] font-semibold text-slate-500 mb-1">Intervención del programa</span>
                     <select
                       value={practicaGlobal}
                       onChange={(e) => setPracticaGlobal(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800"
                     >
-                      <option value="">Todas las prácticas</option>
-                      {filtros?.practicas.map((p) => (
-                        <option key={p.id_practica} value={p.id_practica}>
-                          {p.codigo_practica} · {p.codigo_practica === 'MIXTO' ? 'Combinación de técnicas' : p.nombre_practica}
+                      <option value="">Todas las intervenciones</option>
+                      {filtros?.intervenciones.map((p) => (
+                        <option key={p.codigo_intervencion} value={p.codigo_intervencion}>
+                          {p.codigo_intervencion} · {p.codigo_intervencion === 'MIXTO' ? 'Combinación de técnicas' : p.nombre_intervencion}
                         </option>
                       ))}
                     </select>
@@ -622,8 +625,8 @@ export function DashboardApp() {
               {(seccion === 'resumen' || seccion === 'tablero') && (
                 <p className="w-full text-xs text-slate-600">
                   {seccion === 'resumen'
-                    ? 'Práctica del programa: filtra KPI-01 a KPI-04. KPI-05 compara todas las prácticas del semestre y facultad seleccionados.'
-                    : 'Práctica del programa: filtra Evolución y Continuidad. Efectividad y Control de Evaluaciones indican su alcance dentro de cada pestaña.'}
+                    ? 'Intervención del programa: filtra KPI-01 a KPI-04. KPI-05 compara todos los grupos de intervención del semestre y facultad seleccionados.'
+                    : 'Intervención del programa: filtra Evolución y Continuidad. Efectividad y Control de Evaluaciones indican su alcance dentro de cada pestaña.'}
                 </p>
               )}
               {globalFilterCount > 0 && (
@@ -709,6 +712,8 @@ export function DashboardApp() {
               semestre={semestre}
             />
           )}
+
+          {seccion === 'oltp-programas' && <ProgramasView userRole={currentUser?.rol || ''} onDataMutated={handleDataMutated} />}
 
           {SECCION_TO_OP_TAB[seccion] && (
             <OperacionView

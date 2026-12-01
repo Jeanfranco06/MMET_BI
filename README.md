@@ -33,6 +33,7 @@ Editar `.env`: completar **por separado** `OLTP_PG_*` y `DM_PG_*`, más el usuar
 npm.cmd run db:create
 npm.cmd run db:init
 npm.cmd run db:seed
+npm.cmd run db:migrate-programs -- --backup-dir ../.local/respaldo-composicion-inicial
 npm.cmd run db:etl -- 2026-11-23
 npm.cmd run db:verify
 npm.cmd run start:dev
@@ -77,6 +78,8 @@ pwsh -File backend/scripts/Export-SqlServer.ps1
 cd backend
 npm.cmd run db:create
 npm.cmd run db:init -- --import ../.local/oltp-export.json
+npm.cmd run db:forms
+npm.cmd run db:migrate-programs -- --backup-dir ../.local/respaldo-composicion-importada
 npm.cmd run db:etl -- 2026-10-15
 npm.cmd run db:etl -- 2026-11-05
 npm.cmd run db:etl -- 2026-11-23
@@ -98,8 +101,32 @@ Todos los scripts activos y estudiables están en `sql_postgres/`:
 | `06_datos_demo.sql` | OLTP demo | 1.000 estudiantes sintéticos y respuestas/puntuaciones consistentes |
 | `07_verificar_datamart.sql` | DM | Verificaciones analíticas de solo lectura |
 | `08_verificar_oltp.sql` | OLTP | Verificaciones de puntuación y conteos |
+| `09` / `10` | OLTP | Publicación y asignación de los cuestionarios actualizados |
+| `11_programa_practicas.sql` | OLTP | Composición de programas, restricciones y bloqueo por uso |
+| `12_intervencion_programa_dm.sql` | DM | Clasificación en programa y puente de técnicas, sin duplicar hechos |
+| `13_etl_composicion.sql` | DM | Reemplazo del ETL para el nuevo modelo |
+| `14_retirar_clasificacion_tecnicas.sql` | OLTP | Retira MIXTO del catálogo y la práctica principal antigua |
+| `15` / `16` | OLTP / DM | Verificación del modelo de composición y medidas |
 
 `db:init` registra el checksum de cada script aplicado. Un script ya aplicado no se modifica silenciosamente en la base: los cambios futuros requieren un nuevo `.sql` incremental, además de mantener el esquema canónico actualizado. `sql_server/` y `sql/` son referencias históricas; no son el motor activo.
+
+## Programas con una o varias técnicas
+
+En el frontend: **Operación Transaccional (OLTP) → Programas → Crear programa**. Completar fechas y ventanas, marcar una o varias técnicas y guardar. ADMIN y COORDINACION gestionan; EVALUACION consulta. En **Sesiones → Programar sesión**, el programa solo ofrece sus técnicas autorizadas. El estudiante se inscribe en el programa; sus evaluaciones no se duplican por técnica.
+
+P-01 a P-04 son técnicas reales. MIXTO es una clasificación derivada del programa cuando contiene más de una técnica. Los reportes usan **Intervención del programa**, mantienen cinco grupos de comparación y conservan las reglas de pares, metas y supresión. La composición y las ventanas se bloquean al activar el programa o registrar una inscripción o sesión realizada. Para otra intervención se crea otro programa.
+
+Para actualizar una instalación existente, detener API y ETL y ejecutar desde backend:
+
+```powershell
+npm.cmd run db:migrate-programs -- --backup-dir ../.local/respaldo-composicion-AAAAMMDD
+npm.cmd run db:verify
+npm.cmd run start:dev
+```
+
+Usar un directorio nuevo. Se requieren `pg_dump` 17 en PATH o `PG_DUMP_PATH` y permisos de modificación de ambos esquemas. El perfil PostgreSQL embebido local se detecta automáticamente. El comando respalda ambas bases y compara huellas de datos y hechos. No recarga los cortes existentes. La migración y el código deben desplegarse juntos; OCI requiere su propia ventana de mantenimiento y ejecución explícita. El importador JSON legado solo sirve antes de esta migración; los respaldos del nuevo modelo se restauran con `pg_restore`.
+
+Contrato, relaciones, pruebas y reversión: [docs/programas-composicion.md](docs/programas-composicion.md).
 
 ## Docker (instalación demo independiente)
 

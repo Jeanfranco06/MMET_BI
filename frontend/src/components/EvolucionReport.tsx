@@ -66,7 +66,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
         semestre: semestre || undefined,
         facultad: facultad || undefined,
         id_programa: idPrograma || undefined,
-        id_practica: idPractica || undefined,
+        grupo_intervencion: idPractica || undefined,
         grupo_etario: grupoEtario || undefined,
         sexo: sexo || undefined,
         instrumento: instrumento || undefined,
@@ -280,7 +280,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
           filtros={{
             semestre: semestre || 'TODOS',
             id_programa: idPrograma || 'TODOS',
-            id_practica: idPractica || 'TODAS',
+            grupo_intervencion: idPractica || 'TODAS',
             facultad: facultad || 'TODAS',
             instrumento: instrumento || 'AMBOS',
             agrupar_por: agruparPor,

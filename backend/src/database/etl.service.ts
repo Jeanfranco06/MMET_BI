@@ -20,7 +20,7 @@ export class EtlService {
             // Solo salen las columnas autorizadas; no hay filtro por corte, paginación ni streaming.
             // Si NestJS es local y el OLTP está en OCI, los registros llegan a esta computadora.
             for (const [table, columns] of Object.entries(ETL_SOURCE_COLUMNS))
-                snapshot[table] = (await source.client.query(`SELECT ${columns} FROM dbo.${table}`)).rows;
+                snapshot[table] = (await source.client.query(`SELECT ${columns} FROM dbo.${table === 'programas' ? 'programas_resumen' : table}`)).rows;
             // Cierra la lectura del origen antes de iniciar la carga. No hay transacción distribuida.
             await source.commit();
         }
@@ -32,7 +32,7 @@ export class EtlService {
         try {
             // TRANSFORMACIÓN Y CARGA: envía el snapshot completo como JSON, sin archivo intermedio.
             // $1 = fecha de corte; $2 = registros del origen. La FUNCIÓN PL/pgSQL está definida
-            // en sql_postgres/04_etl.sql y se ejecuta en PostgreSQL DM, no dentro de NestJS.
+            // en sql_postgres/13_etl_composicion.sql y se ejecuta en PostgreSQL DM, no dentro de NestJS.
             // Si el DM está en OCI, aquí los registros viajan desde este proceso hacia la nube.
             const load = await target.client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb) AS id', [cut, JSON.stringify(snapshot)]);
             const id = load.rows[0].id;

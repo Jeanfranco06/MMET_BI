@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
 import { AnalyticsService } from './analytics.service';
 import { Roles } from '../auth/auth.guard';
 
@@ -17,14 +17,16 @@ export class AnalyticsController {
     @Query('corte') corte?: string,
     @Query('semestre') semestre?: string,
     @Query('id_programa') idPrograma?: string,
-    @Query('id_practica') idPractica?: string,
+    @Query('grupo_intervencion') grupoIntervencion?: string,
+    @Query('id_practica') legado?: string,
     @Query('facultad') facultad?: string,
   ) {
+    if (legado !== undefined) throw new BadRequestException('Use grupo_intervencion en lugar de id_practica.');
     return this.analyticsService.getResumen({
       corte: corte || '2026-11-23',
       semestre: semestre || undefined,
       idPrograma: idPrograma ? Number(idPrograma) : undefined,
-      idPractica: idPractica ? Number(idPractica) : undefined,
+      grupoIntervencion: grupoIntervencion || undefined,
       facultad: facultad || undefined,
     });
   }
@@ -35,7 +37,8 @@ export class AnalyticsController {
     @Query('semestre') semestre?: string,
     @Query('facultad') facultad?: string,
     @Query('id_programa') idPrograma?: string,
-    @Query('id_practica') idPractica?: string,
+    @Query('grupo_intervencion') grupoIntervencion?: string,
+    @Query('id_practica') legado?: string,
     @Query('grupo_etario') grupoEtario?: string,
     @Query('sexo') sexo?: string,
     @Query('instrumento') instrumento?: string,
@@ -44,6 +47,7 @@ export class AnalyticsController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
   ) {
+    if (legado !== undefined) throw new BadRequestException('Use grupo_intervencion en lugar de id_practica.');
     const grp =
       agruparPor === 'facultad' || agruparPor === 'grupo_etario' ? agruparPor : 'programa';
     return this.analyticsService.getEvolucion({
@@ -51,7 +55,7 @@ export class AnalyticsController {
       semestre: semestre || undefined,
       facultad: facultad || undefined,
       idPrograma: idPrograma ? Number(idPrograma) : undefined,
-      idPractica: idPractica ? Number(idPractica) : undefined,
+      grupoIntervencion: grupoIntervencion || undefined,
       grupoEtario: grupoEtario || undefined,
       sexo: sexo || undefined,
       instrumento: instrumento === 'PSS-10' || instrumento === 'PCL-5' ? instrumento : undefined,
@@ -62,15 +66,15 @@ export class AnalyticsController {
     });
   }
 
-  @Get('impacto-practicas')
-  getImpactoPracticas(
+  @Get('impacto-intervenciones')
+  getImpactoIntervenciones(
     @Query('instrumento') instrumento?: string,
     @Query('corte') corte?: string,
     @Query('semestre') semestre?: string,
     @Query('facultad') facultad?: string,
   ) {
     const inst = instrumento === 'PCL-5' ? 'PCL-5' : 'PSS-10';
-    return this.analyticsService.getImpactoPracticas({
+    return this.analyticsService.getImpactoIntervenciones({
       instrumento: inst,
       corte: corte || '2026-11-23',
       semestre: semestre || undefined,
@@ -83,7 +87,8 @@ export class AnalyticsController {
     @Query('corte') corte?: string,
     @Query('semestre') semestre?: string,
     @Query('id_programa') idPrograma?: string,
-    @Query('id_practica') idPractica?: string,
+    @Query('grupo_intervencion') grupoIntervencion?: string,
+    @Query('id_practica') legado?: string,
     @Query('facultad') facultad?: string,
     @Query('ciclo') ciclo?: string,
     @Query('estado') estado?: string,
@@ -91,11 +96,12 @@ export class AnalyticsController {
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
   ) {
+    if (legado !== undefined) throw new BadRequestException('Use grupo_intervencion en lugar de id_practica.');
     return this.analyticsService.getContinuidad({
       corte: corte || '2026-11-23',
       semestre: semestre || undefined,
       idPrograma: idPrograma ? Number(idPrograma) : undefined,
-      idPractica: idPractica ? Number(idPractica) : undefined,
+      grupoIntervencion: grupoIntervencion || undefined,
       facultad: facultad || undefined,
       ciclo: ciclo ? Number(ciclo) : undefined,
       estado: estado || undefined,

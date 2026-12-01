@@ -20,8 +20,8 @@ import {
 import {
   api,
   type FiltrosResponse,
-  type ImpactoPracticaRow,
-  type ImpactoPracticasResponse,
+  type ImpactoIntervencionRow,
+  type ImpactoIntervencionesResponse,
 } from '@/lib/api';
 import { AiReportButton } from './AiReportButton';
 import { ChartCard } from './ChartCard';
@@ -66,7 +66,7 @@ const VISUAL_TABS: Array<{
   },
   {
     id: 'practicas',
-    label: 'Efectividad por Práctica',
+    label: 'Efectividad por Intervención',
     kpiBadge: 'KPI-05',
     reportCode: 'RG-02',
     Icon: Award,
@@ -135,7 +135,7 @@ export function TableroVisualView({
   const [prInst, setPrInst] = useState<'PSS-10' | 'PCL-5'>('PSS-10');
   const [prVista, setPrVista] = useState<'practica' | 'programa'>('practica');
   const [prCrossKey, setPrCrossKey] = useState<string | null>(null);
-  const [prData, setPrData] = useState<ImpactoPracticasResponse | null>(null);
+  const [prData, setPrData] = useState<ImpactoIntervencionesResponse | null>(null);
   const [prLoading, setPrLoading] = useState(false);
 
   // =========================================================================
@@ -174,7 +174,7 @@ export function TableroVisualView({
         corte,
         semestre: semestre || undefined,
         facultad: facultadGlobal || undefined,
-        id_practica: practicaGlobal || undefined,
+        grupo_intervencion: practicaGlobal || undefined,
         id_programa: programaGlobal || undefined,
         instrumento: evInst || undefined,
         agrupar_por: evAgrupar,
@@ -202,7 +202,7 @@ export function TableroVisualView({
     setError(null);
     setPrCrossKey(null);
     api
-      .getImpactoPracticas({
+      .getImpactoIntervenciones({
         instrumento: prInst,
         corte,
         semestre: semestre || undefined,
@@ -212,7 +212,7 @@ export function TableroVisualView({
         if (mounted) setPrData(res);
       })
       .catch((e: any) => {
-        if (mounted) setError(e.message || 'Error al cargar Efectividad por Práctica.');
+        if (mounted) setError(e.message || 'Error al cargar Efectividad por Intervención.');
       })
       .finally(() => {
         if (mounted) setPrLoading(false);
@@ -234,7 +234,7 @@ export function TableroVisualView({
         corte,
         semestre: semestre || undefined,
         facultad: facultadGlobal || undefined,
-        id_practica: practicaGlobal || undefined,
+        grupo_intervencion: practicaGlobal || undefined,
         id_programa: programaGlobal || undefined,
         page: 1,
         pageSize: 250,
@@ -543,25 +543,25 @@ export function TableroVisualView({
   // TAB 2 COMPUTATIONS & CHARTS (EFECTIVIDAD POR PRÁCTICA)
   // =========================================================================
   const prRowKey = useCallback(
-    (r: ImpactoPracticaRow) => (prVista === 'practica' ? r.codigo_practica : r.codigo_programa || r.codigo_practica),
+    (r: ImpactoIntervencionRow) => (prVista === 'practica' ? r.codigo_intervencion : r.codigo_programa || r.codigo_intervencion),
     [prVista],
   );
   const prFilasRaw = useMemo(
-    () => (prVista === 'practica' ? prData?.por_practica || [] : prData?.por_programa || []),
+    () => (prVista === 'practica' ? prData?.por_intervencion || [] : prData?.por_programa || []),
     [prData, prVista],
   );
   const prEvaluables = useMemo(
     () =>
       prFilasRaw
         .filter(
-          (r): r is ImpactoPracticaRow & { reduccion_promedio: number } =>
+          (r): r is ImpactoIntervencionRow & { reduccion_promedio: number } =>
             !r.suprimido && r.reduccion_promedio != null,
         )
         .sort((a, b) => Number(b.reduccion_promedio) - Number(a.reduccion_promedio)),
     [prFilasRaw],
   );
   const prMetaPts = prData?.meta_operativa_pts ?? (prInst === 'PSS-10' ? 4 : 10);
-  const prKpi05 = prData?.kpi05_meta_practicas;
+  const prKpi05 = prData?.kpi05_meta_intervenciones;
   const prSelectedRow = prCrossKey ? prFilasRaw.find((r) => prRowKey(r) === prCrossKey) || null : null;
   const prLider = prSelectedRow && !prSelectedRow.suprimido ? prSelectedRow : prEvaluables[0] || null;
 
@@ -575,7 +575,7 @@ export function TableroVisualView({
         formatter: (params: any[]) => {
           const r = items[params[0].dataIndex];
           if (!r) return '';
-          return `<div style="font-weight:700;margin-bottom:4px">${prVista === 'practica' ? `${r.codigo_practica} · ${r.nombre_practica}` : r.codigo_programa}</div>
+          return `<div style="font-weight:700;margin-bottom:4px">${prVista === 'practica' ? `${r.codigo_intervencion} · ${r.nombre_intervencion}` : r.codigo_programa}</div>
             <div>Reducción ${prInst}: <strong style="color:#5EEAD4">+${r.reduccion_promedio.toFixed(2)} pts</strong></div>
             <div style="color:#94A3B8;font-size:11px">n = ${r.pares_validos} pares · Meta ≥ ${prMetaPts.toFixed(1)} pts · Clic para resaltar</div>`;
         },
@@ -594,7 +594,7 @@ export function TableroVisualView({
         type: 'category',
         inverse: true,
         data: items.map((r) =>
-          prVista === 'practica' ? `${r.codigo_practica} · ${r.nombre_practica.slice(0, 18)}` : compactLabel(r.codigo_programa),
+          prVista === 'practica' ? `${r.codigo_intervencion} · ${r.nombre_intervencion.slice(0, 18)}` : compactLabel(r.codigo_programa),
         ),
         axisLine: { lineStyle: { color: '#E2E8F0' } },
         axisTick: { show: false },
@@ -651,7 +651,7 @@ export function TableroVisualView({
     return {
       tooltip: {
         formatter: () =>
-          `<strong>KPI-05 (${prInst})</strong><br/>Cumplen meta: <strong>${prKpi05.practicas_cumplen_meta} de ${prKpi05.practicas_evaluables}</strong>`,
+          `<strong>KPI-05 (${prInst})</strong><br/>Cumplen meta: <strong>${prKpi05.grupos_cumplen_meta} de ${prKpi05.grupos_evaluables}</strong>`,
       },
       series: [
         {
@@ -677,7 +677,7 @@ export function TableroVisualView({
             fontWeight: 800,
             offsetCenter: [0, '2%'],
           },
-          data: [{ value: Number(tasa.toFixed(1)), name: 'Meta ≥ 80% prácticas' }],
+          data: [{ value: Number(tasa.toFixed(1)), name: 'Meta ≥ 80% grupos' }],
         },
       ],
     };
@@ -692,7 +692,7 @@ export function TableroVisualView({
         formatter: (params: any) => {
           const r = prEvaluables[params.dataIndex];
           if (!r) return '';
-          return `<div style="font-weight:700;margin-bottom:4px">${prVista === 'practica' ? `${r.codigo_practica} · ${r.nombre_practica}` : r.codigo_programa}</div>
+          return `<div style="font-weight:700;margin-bottom:4px">${prVista === 'practica' ? `${r.codigo_intervencion} · ${r.nombre_intervencion}` : r.codigo_programa}</div>
             <div>Pares válidos: <strong>n = ${r.pares_validos}</strong></div>
             <div>Reducción ${prInst}: <strong style="color:#5EEAD4">+${r.reduccion_promedio.toFixed(2)} pts</strong></div>`;
         },
@@ -729,7 +729,7 @@ export function TableroVisualView({
             color: '#334155',
             formatter: (p: any) => {
               const r = prEvaluables[p.dataIndex];
-              return r ? (prVista === 'practica' ? r.codigo_practica : compactLabel(r.codigo_programa)) : '';
+              return r ? (prVista === 'practica' ? r.codigo_intervencion : compactLabel(r.codigo_programa)) : '';
             },
           },
           data: prEvaluables.map((r) => {
@@ -991,7 +991,7 @@ export function TableroVisualView({
               reporte="RG-02"
               corte={prData?.corte || corte}
               filtros={{ instrumento: prInst, semestre: semestre || 'TODOS', vista: prVista }}
-              kpis={{ kpi05_meta_practicas: prKpi05 || null, meta_operativa_pts: prMetaPts }}
+              kpis={{ kpi05_meta_intervenciones: prKpi05 || null, meta_operativa_pts: prMetaPts }}
               grupos={prEvaluables.map((r) => ({ nombre: prRowKey(r), n: r.pares_validos, instrumento: prInst, valor: r.reduccion_promedio, semaforo: r.semaforo }))}
               disabled={prLoading || !prData}
             />
@@ -1082,10 +1082,10 @@ export function TableroVisualView({
 
       <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
         {activeTab === 'practicas'
-          ? 'Alcance: corte, semestre y facultad. Compara todas las prácticas del programa; el filtro global de práctica no se aplica para conservar el conjunto de comparación de KPI-05.'
+          ? 'Alcance: corte, semestre y facultad. Compara todos los grupos de intervención; el filtro global de intervención no se aplica para conservar el conjunto de comparación de KPI-05.'
           : activeTab === 'cumplimiento'
-            ? 'Alcance: corte, semestre, facultad e instrumento. El filtro global de práctica del programa no se aplica a esta pestaña.'
-            : 'Alcance: corte, semestre, facultad y práctica del programa. MIXTO reúne programas que combinan técnicas; no representa una técnica de sesión.'}
+            ? 'Alcance: corte, semestre, facultad e instrumento. El filtro global de intervención del programa no se aplica a esta pestaña.'
+            : 'Alcance: corte, semestre, facultad y intervención del programa. MIXTO reúne programas que combinan técnicas; no representa una técnica de sesión.'}
       </p>
       {/* =================================================================== */}
       {/* PANEL 1: EVOLUCIÓN ESTRÉS Y TRAUMA (KPI-01 · KPI-02)                */}
@@ -1265,14 +1265,14 @@ export function TableroVisualView({
               value={prVista}
               onChange={(v) => setPrVista(v)}
               options={[
-                { value: 'practica', label: 'Por Práctica del Programa' },
+                { value: 'practica', label: 'Por Intervención del Programa' },
                 { value: 'programa', label: 'Por Programa / Cohorte' },
               ]}
             />
           </div>
 
           <CrossFilterBanner
-            items={prCrossKey ? [{ label: prVista === 'practica' ? 'Práctica del programa' : 'Programa', value: prCrossKey, onClear: () => setPrCrossKey(null) }] : []}
+            items={prCrossKey ? [{ label: prVista === 'practica' ? 'Intervención del programa' : 'Programa', value: prCrossKey, onClear: () => setPrCrossKey(null) }] : []}
             onClearAll={() => setPrCrossKey(null)}
           />
 
@@ -1286,9 +1286,9 @@ export function TableroVisualView({
               <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <KpiCard
                   code="KPI-05 · EFECTIVIDAD"
-                  title={`Prácticas que cumplen meta (${prInst})`}
+                  title={`Intervenciones que cumplen meta (${prInst})`}
                   value={prKpi05?.tasa_cumplimiento_meta != null ? `${prKpi05.tasa_cumplimiento_meta.toFixed(1)}%` : '—'}
-                  subtitle={`${prKpi05?.practicas_cumplen_meta ?? 0} de ${prKpi05?.practicas_evaluables ?? 0} evaluables`}
+                  subtitle={`${prKpi05?.grupos_cumplen_meta ?? 0} de ${prKpi05?.grupos_evaluables ?? 0} evaluables`}
                   metaLabel="Meta ≥ 80.0%"
                   semaforo={prKpi05?.semaforo || 'SIN_DATOS'}
                   accent="teal"
@@ -1305,7 +1305,7 @@ export function TableroVisualView({
                 />
                 <KpiCard
                   code={prSelectedRow ? 'SELECCIÓN CRUZADA' : 'MEJOR DESEMPEÑO'}
-                  title={prSelectedRow ? prRowKey(prSelectedRow) : 'Práctica líder en reducción'}
+                  title={prSelectedRow ? prRowKey(prSelectedRow) : 'Intervención líder en reducción'}
                   value={prLider && prLider.reduccion_promedio != null ? `+${Number(prLider.reduccion_promedio).toFixed(2)}` : 'n < 5'}
                   unit={prLider && prLider.reduccion_promedio != null ? 'pts' : undefined}
                   subtitle={prLider ? `${prRowKey(prLider)} · n = ${prLider.pares_validos} pares` : 'Sin grupos evaluables'}
@@ -1334,8 +1334,8 @@ export function TableroVisualView({
                 <ChartCard
                   className="lg:col-span-4"
                   title="Velocímetro KPI-05"
-                  subtitle="% de prácticas que superan la meta operativa."
-                  contextBadge={`${prKpi05?.practicas_cumplen_meta ?? 0}/${prKpi05?.practicas_evaluables ?? 0}`}
+                  subtitle="% de grupos de intervención que superan la meta operativa."
+                  contextBadge={`${prKpi05?.grupos_cumplen_meta ?? 0}/${prKpi05?.grupos_evaluables ?? 0}`}
                   option={prChartGauge}
                   height={300}
                   ariaLabel="Velocímetro KPI-05"

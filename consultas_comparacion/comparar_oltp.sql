@@ -10,7 +10,7 @@ WITH BaseAsignaciones AS (
                 a.id_asignacion,
                 a.id_estudiante,
                 a.id_programa,
-                p.id_practica_principal,
+
                 a.fecha_retiro,
                 CASE
                     WHEN a.fecha_retiro IS NOT NULL AND a.fecha_retiro <= DATE '2026-11-23' THEN 1
@@ -81,7 +81,7 @@ WITH BaseAsignaciones AS (
                 ba.id_asignacion,
                 ba.id_estudiante,
                 ba.id_programa,
-                ba.id_practica_principal,
+
                 pa.fecha_primera_asistencia,
                 ra.fecha_ultima_asistencia,
                 COALESCE(ra.sesiones_exigibles, 0) AS sesiones_exigibles,
@@ -141,7 +141,7 @@ WITH OportunidadesConDuplicado AS (
                 op.id_oportunidad,
                 op.id_estudiante,
                 op.id_programa,
-                p.id_practica_principal,
+
                 op.id_instrumento,
                 op.id_evento_indice,
                 op.momento,
@@ -218,7 +218,7 @@ WITH OportunidadesConDuplicado AS (
                 ini.id_asignacion,
                 ini.id_estudiante,
                 ini.id_programa,
-                p.id_practica_principal,
+
                 ini.id_instrumento,
                 ini.codigo_instrumento,
                 ini.id_version_instrumento,

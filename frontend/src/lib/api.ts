@@ -42,27 +42,32 @@ async function apiPut<T>(path: string, body: Record<string, unknown>): Promise<T
   return data as T;
 }
 
+async function apiPatch<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json', ...csrfHeader() }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(Array.isArray(data.message) ? data.message.join(', ') : data.message || `Error ${res.status}`);
+  return data as T;
+}
+
 export type SemaforoEstado = 'BUENO' | 'REGULAR' | 'MALO' | 'SIN_DATOS' | 'SUPRIMIDO';
 
 export interface FiltrosResponse {
   corte_aplicado?: string | null;
+  intervenciones: Array<{codigo_intervencion:string;nombre_intervencion:string}>;
   practicas: Array<{
     id_practica: number;
     codigo_practica: string;
     nombre_practica: string;
     descripcion: string;
-    tipo_practica?: string;
-    es_mixto: boolean;
   }>;
   programas: Array<{
     id_programa: number;
     codigo_programa: string;
     nombre_programa: string;
     periodo_academico: string;
-    id_practica_principal: number | null;
-    relacion_practica?: 'DEFINIDA' | 'AMBIGUA' | 'SIN_DATOS';
-    codigo_practica: string | null;
-    nombre_practica: string | null;
+    codigo_intervencion: string;
+    nombre_intervencion: string;
+    practicas: Array<{id_practica:number;codigo_practica:string;nombre_practica:string}>;
     fecha_inicio: string;
     fecha_cierre: string;
     estado_programa: string;
@@ -141,15 +146,13 @@ export interface ResumenResponse {
   };
 }
 
-export interface ImpactoPracticaRow {
+export interface ImpactoIntervencionRow {
   id_practica?: number;
   id_programa?: number;
   codigo_programa?: string;
   nombre_programa?: string;
-  codigo_practica: string;
-  nombre_practica: string;
-  tipo_practica?: string;
-  es_mixto?: boolean;
+  codigo_intervencion: string;
+  nombre_intervencion: string;
   estado_programa?: string;
   pares_validos: number;
   suprimido: boolean;
@@ -164,20 +167,20 @@ export interface ImpactoPracticaRow {
   semaforo: SemaforoEstado;
 }
 
-export interface ImpactoPracticasResponse {
+export interface ImpactoIntervencionesResponse {
   instrumento: 'PSS-10' | 'PCL-5';
   corte: string;
   facultad: string;
   meta_operativa_pts: number;
-  kpi05_meta_practicas: {
-    practicas_evaluables: number;
-    practicas_cumplen_meta: number;
+  kpi05_meta_intervenciones: {
+    grupos_evaluables: number;
+    grupos_cumplen_meta: number;
     tasa_cumplimiento_meta: number | null;
     meta_operativa: string;
     semaforo: SemaforoEstado;
   };
-  por_practica: ImpactoPracticaRow[];
-  por_programa: ImpactoPracticaRow[];
+  por_intervencion: ImpactoIntervencionRow[];
+  por_programa: ImpactoIntervencionRow[];
 }
 
 export interface EstudianteOltpRow {
@@ -262,7 +265,15 @@ export interface ParticipantesSesionResponse {
   participantes: ParticipanteSesionRow[];
 }
 
+export type Tecnica={id_practica:number;codigo_practica:string;nombre_practica:string};
+export type ProgramaForm={codigo_programa:string;nombre_programa:string;periodo_academico:string;fecha_inicio:string;fecha_cierre:string;ventana_inicial_inicio:string;ventana_inicial_fin:string;ventana_final_inicio:string;ventana_final_fin:string;practicas:number[]};
+export type ProgramaOltp=Omit<ProgramaForm,'practicas'> & {id_programa:number;estado_programa:string;codigo_intervencion:string;nombre_intervencion:string;practicas:Tecnica[];composicion_editable:boolean};
 export const api = {
+  getProgramas:()=>apiGet<ProgramaOltp[]>('/operacion/programas'),
+  getCatalogoOperativo:()=>apiGet<{programas:ProgramaOltp[];practicas:Tecnica[]}>('/operacion/programas/catalogo'),
+  crearPrograma:(body:ProgramaForm)=>apiPost<ProgramaOltp>('/operacion/programas',body),
+  editarPrograma:(id:number,body:ProgramaForm)=>apiPatch<ProgramaOltp>(`/operacion/programas/${id}`,body),
+  estadoPrograma:(id:number,estado:string)=>apiPost<ProgramaOltp>(`/operacion/programas/${id}/estado`,{estado}),
   login: (body: { username: string; password: string }) => apiPost<{ user: any }>('/auth/login', body),
   logout: () => apiPost<{ ok: boolean }>('/auth/logout', {}),
   me: () => apiGet<{ id_usuario: number; id_estudiante: number | null; nombre_usuario: string; rol: string }>('/auth/me'),
@@ -285,14 +296,14 @@ export const api = {
   saveMyEvaluationDraft: (id: number, respuestas: Array<{ numero_item: number; valor: number }>) => apiPut<any>(`/estudiante/evaluaciones/${id}/borrador`, { respuestas }),
   submitMyEvaluation: (id: number, respuestas: Array<{ numero_item: number; valor: number }>, fecha_realizacion: string) => apiPost<any>(`/estudiante/evaluaciones/${id}/enviar`, { respuestas, fecha_realizacion }),
   getFiltros: (corte?: string) => apiGet<FiltrosResponse>(`/analytics/filtros${corte ? `?corte=${encodeURIComponent(corte)}` : ''}`),
-  getResumen: (params: { corte: string; semestre?: string; id_programa?: string; id_practica?: string; facultad?: string }) =>
+  getResumen: (params: { corte: string; semestre?: string; id_programa?: string; grupo_intervencion?: string; facultad?: string }) =>
     apiGet<ResumenResponse>('/analytics/resumen', params),
   getEvolucion: (params: {
     corte: string;
     semestre?: string;
     facultad?: string;
     id_programa?: string;
-    id_practica?: string;
+    grupo_intervencion?: string;
     grupo_etario?: string;
     sexo?: string;
     instrumento?: 'PSS-10' | 'PCL-5' | '';
@@ -301,17 +312,17 @@ export const api = {
     page?: number;
     pageSize?: number;
   }) => apiGet<any>('/analytics/evolucion', params),
-  getImpactoPracticas: (params: {
+  getImpactoIntervenciones: (params: {
     instrumento: 'PSS-10' | 'PCL-5';
     corte: string;
     semestre?: string;
     facultad?: string;
-  }) => apiGet<ImpactoPracticasResponse>('/analytics/impacto-practicas', params),
+  }) => apiGet<ImpactoIntervencionesResponse>('/analytics/impacto-intervenciones', params),
   getContinuidad: (params: {
     corte: string;
     semestre?: string;
     id_programa?: string;
-    id_practica?: string;
+    grupo_intervencion?: string;
     facultad?: string;
     ciclo?: string;
     estado?: string;

@@ -124,8 +124,8 @@ async function compareDatabase(prefix, schema, local, remote, expectedRemoteIp) 
         const reports = {
           'KPI-01 a KPI-04': (service) => service.getResumen({ corte }),
           'Evolución': (service) => service.getEvolucion({ corte, pageSize: 25 }),
-          'Impacto PSS-10': (service) => service.getImpactoPracticas({ corte, instrumento: 'PSS-10' }),
-          'Impacto PCL-5': (service) => service.getImpactoPracticas({ corte, instrumento: 'PCL-5' }),
+          'Impacto PSS-10': (service) => service.getImpactoIntervenciones({ corte, instrumento: 'PSS-10' }),
+          'Impacto PCL-5': (service) => service.getImpactoIntervenciones({ corte, instrumento: 'PCL-5' }),
           'Continuidad': (service) => service.getContinuidad({ corte, pageSize: 25 }),
           'Cumplimiento': (service) => service.getCumplimiento({ corte, pageSize: 25 }),
         };

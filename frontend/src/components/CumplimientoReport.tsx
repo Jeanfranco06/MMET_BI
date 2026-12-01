@@ -28,7 +28,7 @@ interface OportunidadRow {
   codigo_estudiante: string;
   facultad_o_area: string;
   codigo_programa: string;
-  codigo_practica: string;
+  codigo_intervencion: string;
   codigo_instrumento: 'PSS-10' | 'PCL-5';
   momento: 'INICIAL' | 'FINAL';
   codigo_evento_local: string | null;

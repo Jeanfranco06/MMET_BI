@@ -40,7 +40,7 @@ export function useProgramPracticeFilters(corte: string, semestre: string) {
     error: failure?.corte === corte ? failure.message : null,
     reload: () => setAttempt(a => a + 1),
     data,
-    programs: programs.filter(p => !current.practica || String(p.id_practica_principal) === current.practica),
+    programs: programs.filter(p => !current.practica || String(p.codigo_intervencion) === current.practica),
     loading: !ready && failure?.corte !== corte,
   };
 }
@@ -48,7 +48,7 @@ export function useProgramPracticeFilters(corte: string, semestre: string) {
 export function ProgramPracticeFilters({ filters }: { filters: ReturnType<typeof useProgramPracticeFilters> }) {
   const id = useId();
   const selectedProgram = filters.programs.find(p => String(p.id_programa) === filters.idPrograma);
-  const selectedPractice = filters.data?.practicas.find(p => String(p.id_practica) === filters.idPractica);
+  const selectedPractice = filters.data?.intervenciones.find(p => String(p.codigo_intervencion) === filters.idPractica);
   const style = 'w-full min-h-12 rounded-xl border border-slate-300 px-3 py-2 text-xs font-medium bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600 disabled:bg-slate-100 disabled:text-slate-600';
   return <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:col-span-2">
     <div>
@@ -57,17 +57,17 @@ export function ProgramPracticeFilters({ filters }: { filters: ReturnType<typeof
         aria-describedby={`${id}-help`} onChange={e => filters.setIdPrograma(e.target.value)} className={style}>
         <option value="">Todos los programas</option>
         {filters.programs.map(p => <option key={p.id_programa} value={String(p.id_programa)}
-          disabled={p.id_practica_principal == null || p.relacion_practica === 'AMBIGUA'}>
-          {p.codigo_programa}{p.id_practica_principal == null ? ' · Sin clasificación disponible en este corte' : ''}
+          disabled={p.codigo_intervencion == null}>
+          {p.codigo_programa}{p.codigo_intervencion == null ? ' · Sin clasificación disponible en este corte' : ''}
         </option>)}
       </select>
     </div>
     <div>
-      <label htmlFor={`${id}-practice`} className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Práctica del programa</label>
-      <select id={`${id}-practice`} name="id_practica" value={filters.idPractica} disabled={!filters.ready || !!filters.idPrograma} title={selectedPractice ? practiceLabel(selectedPractice) : undefined}
+      <label htmlFor={`${id}-practice`} className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Intervención del programa</label>
+      <select id={`${id}-practice`} name="grupo_intervencion" value={filters.idPractica} disabled={!filters.ready || !!filters.idPrograma} title={selectedPractice ? practiceLabel(selectedPractice) : undefined}
         aria-describedby={`${id}-help`} onChange={e => filters.setIdPractica(e.target.value)} className={style}>
-        <option value="">Todas las prácticas del programa</option>
-        {(filters.data?.practicas || []).map(p => <option key={p.id_practica} value={String(p.id_practica)}>{practiceLabel(p)}</option>)}
+        <option value="">Todas las intervenciones del programa</option>
+        {(filters.data?.intervenciones || []).map(p => <option key={p.codigo_intervencion} value={String(p.codigo_intervencion)}>{practiceLabel(p)}</option>)}
       </select>
       <p id={`${id}-help`} className="mt-1 text-[11px] text-slate-600" role="status">
         {filters.loading ? 'Consultando clasificación del corte…' : filters.idPrograma

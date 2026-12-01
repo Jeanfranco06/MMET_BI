@@ -8,16 +8,16 @@ export function normalizeProgramSelection(programs: Program[], semester: string,
   const available = programs.filter(p => !semester || p.periodo_academico === semester);
   const selected = available.find(p => String(p.id_programa) === selection.programa);
   // Never guess the technique from a program's code or from another historical cut.
-  if (selected && selected.id_practica_principal != null && selected.relacion_practica !== 'AMBIGUA') {
-    return { programa: String(selected.id_programa), practica: String(selected.id_practica_principal) };
+  if (selected && selected.codigo_intervencion) {
+    return { programa: String(selected.id_programa), practica: String(selected.codigo_intervencion) };
   }
-  const practice = available.some(p => p.id_practica_principal != null && String(p.id_practica_principal) === selection.practica)
+  const practice = available.some(p => p.codigo_intervencion && String(p.codigo_intervencion) === selection.practica)
     ? selection.practica : '';
   return { programa: '', practica: practice };
 }
 
-export function practiceLabel(practice: { codigo_practica: string; nombre_practica: string }) {
-  return `${practice.codigo_practica} · ${practiceName(practice.nombre_practica)}`;
+export function practiceLabel(practice: { codigo_intervencion: string; nombre_intervencion: string }) {
+  return `${practice.codigo_intervencion} · ${practiceName(practice.nombre_intervencion)}`;
 }
 
 export function practiceName(name: string | null | undefined) {

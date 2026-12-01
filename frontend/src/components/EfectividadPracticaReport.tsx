@@ -6,8 +6,8 @@ import { Calendar, CheckCircle2, Filter, Info, RotateCcw, XCircle } from 'lucide
 import {
   api,
   type FiltrosResponse,
-  type ImpactoPracticaRow,
-  type ImpactoPracticasResponse,
+  type ImpactoIntervencionRow,
+  type ImpactoIntervencionesResponse,
 } from '@/lib/api';
 import { practiceName } from '@/lib/program-practice';
 import { AiReportButton } from './AiReportButton';
@@ -66,7 +66,7 @@ export function EfectividadPracticaReport({
   const [facultad, setFacultad] = useState('');
   const [vista, setVista] = useState<'practica' | 'programa'>('practica');
 
-  const [data, setData] = useState<ImpactoPracticasResponse | null>(null);
+  const [data, setData] = useState<ImpactoIntervencionesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -74,7 +74,7 @@ export function EfectividadPracticaReport({
     setLoading(true);
     setError(null);
     try {
-      const res = await api.getImpactoPracticas({
+      const res = await api.getImpactoIntervenciones({
         instrumento,
         corte,
         semestre: semestre || undefined,
@@ -92,12 +92,12 @@ export function EfectividadPracticaReport({
     cargar();
   }, [cargar]);
 
-  const filas: ImpactoPracticaRow[] = useMemo(
-    () => (vista === 'practica' ? data?.por_practica || [] : data?.por_programa || []),
+  const filas: ImpactoIntervencionRow[] = useMemo(
+    () => (vista === 'practica' ? data?.por_intervencion || [] : data?.por_programa || []),
     [data, vista],
   );
 
-  const kpi05 = data?.kpi05_meta_practicas;
+  const kpi05 = data?.kpi05_meta_intervenciones;
   const metaPts = data?.meta_operativa_pts ?? (instrumento === 'PSS-10' ? 4 : 10);
 
   const maxPares = useMemo(
@@ -105,40 +105,27 @@ export function EfectividadPracticaReport({
     [filas],
   );
 
-  const columns = useMemo<ColumnDef<ImpactoPracticaRow, any>[]>(
+  const columns = useMemo<ColumnDef<ImpactoIntervencionRow, any>[]>(
     () => [
       {
         id: 'entidad',
         accessorFn: (r) =>
-          vista === 'practica' ? `${r.codigo_practica} ${practiceName(r.nombre_practica)}` : r.codigo_programa || '',
-        header: vista === 'practica' ? 'Práctica del programa' : 'Programa / Cohorte',
+          vista === 'practica' ? `${r.codigo_intervencion} ${practiceName(r.nombre_intervencion)}` : r.codigo_programa || '',
+        header: vista === 'practica' ? 'Intervención del programa' : 'Programa / Cohorte',
         cell: ({ row }) =>
           vista === 'practica' ? (
             <div>
-              <div className="font-bold text-slate-900">{row.original.codigo_practica}</div>
-              <div className="text-[11px] text-slate-500">{practiceName(row.original.nombre_practica)}</div>
+              <div className="font-bold text-slate-900">{row.original.codigo_intervencion}</div>
+              <div className="text-[11px] text-slate-500">{practiceName(row.original.nombre_intervencion)}</div>
             </div>
           ) : (
             <div>
               <div className="font-bold text-slate-900">{compactPrograma(row.original.codigo_programa)}</div>
               <div className="text-[11px] text-slate-500">
-                {row.original.codigo_practica} · {practiceName(row.original.nombre_practica)}
+                {row.original.codigo_intervencion} · {practiceName(row.original.nombre_intervencion)}
               </div>
             </div>
           ),
-      },
-      {
-        id: 'tipo',
-        accessorFn: (r) =>
-          vista === 'practica'
-            ? r.tipo_practica || (r.es_mixto ? 'Mixto' : 'Unicomponente')
-            : r.estado_programa || '—',
-        header: vista === 'practica' ? 'Tipo de práctica' : 'Estado',
-        cell: ({ getValue }) => (
-          <span className="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold">
-            {String(getValue())}
-          </span>
-        ),
       },
       {
         accessorKey: 'pares_validos',
@@ -231,10 +218,10 @@ export function EfectividadPracticaReport({
             </span>
           </div>
           <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight mt-1">
-            Efectividad Comparativa por Práctica del Programa
+            Efectividad Comparativa por Intervención del Programa
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Reporte tabular oficial de desempeño por práctica del programa: técnica única (P-01 a P-04) o combinación de técnicas (MIXTO) frente a la meta operativa de KPI-05.
+            Reporte tabular oficial de desempeño por intervención del programa: técnica única (P-01 a P-04) o combinación de técnicas (MIXTO) frente a la meta operativa de KPI-05.
           </p>
         </div>
 
@@ -248,7 +235,7 @@ export function EfectividadPracticaReport({
             vista,
           }}
           kpis={{
-            kpi05_meta_practicas: kpi05 || null,
+            kpi05_meta_intervenciones: kpi05 || null,
             meta_operativa_pts: metaPts,
           }}
           grupos={filas
@@ -256,8 +243,8 @@ export function EfectividadPracticaReport({
             .map((r) => ({
               nombre:
                 vista === 'practica'
-                  ? `${r.codigo_practica} · ${r.nombre_practica}`
-                  : r.codigo_programa || r.codigo_practica,
+                  ? `${r.codigo_intervencion} · ${r.nombre_intervencion}`
+                  : r.codigo_programa || r.codigo_intervencion,
               n: r.pares_validos,
               instrumento,
               valor: r.reduccion_promedio,
@@ -322,7 +309,7 @@ export function EfectividadPracticaReport({
               onChange={(e) => setVista(e.target.value as 'practica' | 'programa')}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             >
-              <option value="practica">Por Práctica del Programa</option>
+              <option value="practica">Por Intervención del Programa</option>
               <option value="programa">Por Programa / Cohorte</option>
             </select>
           </div>
@@ -359,7 +346,7 @@ export function EfectividadPracticaReport({
         <PowerDataTable
           title={
             vista === 'practica'
-              ? `Matriz Oficial RG-02 · Efectividad por Práctica (${instrumento})`
+              ? `Matriz Oficial RG-02 · Efectividad por Intervención (${instrumento})`
               : `Matriz Oficial RG-02 · Efectividad por Programa / Cohorte (${instrumento})`
           }
           subtitle="Ordena por reducción o evidencia muestral, busca rápidamente o exporta a Excel (CSV UTF-8)."
@@ -367,15 +354,14 @@ export function EfectividadPracticaReport({
           data={filas}
           columns={columns}
           initialSorting={[{ id: 'reduccion_promedio', desc: true }]}
-          searchPlaceholder="Buscar práctica o programa..."
+          searchPlaceholder="Buscar intervención o programa..."
           csvFilename={`RG02_efectividad_${vista}_${instrumento}_${corte}.csv`}
           csvColumns={[
             {
-              header: vista === 'practica' ? 'Código Práctica del Programa' : 'Código Programa',
-              accessor: (r) => (vista === 'practica' ? r.codigo_practica : r.codigo_programa),
+              header: vista === 'practica' ? 'Código Intervención del Programa' : 'Código Programa',
+              accessor: (r) => (vista === 'practica' ? r.codigo_intervencion : r.codigo_programa),
             },
-            { header: 'Práctica del programa', accessor: (r) => practiceName(r.nombre_practica) },
-            { header: 'Tipo de práctica', accessor: (r) => r.tipo_practica || (r.es_mixto ? 'Mixto' : 'Unicomponente') },
+            { header: 'Intervención del programa', accessor: (r) => practiceName(r.nombre_intervencion) },
             { header: 'Pares Válidos', accessor: (r) => r.pares_validos },
             { header: 'Promedio Inicial', accessor: (r) => (r.suprimido ? 'SUPRIMIDO' : r.promedio_inicial) },
             { header: 'Promedio Final', accessor: (r) => (r.suprimido ? 'SUPRIMIDO' : r.promedio_final) },
@@ -389,7 +375,7 @@ export function EfectividadPracticaReport({
       <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-slate-100/80 border border-slate-200/80 text-xs text-slate-600">
         <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
         <p>
-          <strong>Lectura gerencial:</strong> Los resultados reflejan asociaciones observadas por práctica y exigen <code>ParesValidos ≥ 5</code> tras aplicar el filtro de Facultad/Área. Para ver el ranking visual, velocímetro KPI-05 y dispersión, visita el <strong>Tablero Visual BI</strong>.
+          <strong>Lectura gerencial:</strong> Los resultados reflejan asociaciones observadas por intervención del programa y exigen <code>ParesValidos ≥ 5</code> tras aplicar el filtro de Facultad/Área. Para ver el ranking visual, velocímetro KPI-05 y dispersión, visita el <strong>Tablero Visual BI</strong>.
         </p>
       </div>
     </div>

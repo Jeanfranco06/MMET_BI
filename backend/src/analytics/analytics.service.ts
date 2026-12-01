@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 
 export type SemaforoEstado = 'BUENO' | 'REGULAR' | 'MALO' | 'SIN_DATOS' | 'SUPRIMIDO';
@@ -7,7 +7,7 @@ interface FiltrosQuery {
   corte: string;
   semestre?: string;
   idPrograma?: number;
-  idPractica?: number;
+  grupoIntervencion?: string;
   facultad?: string;
 }
 
@@ -15,6 +15,9 @@ interface FiltrosQuery {
 export class AnalyticsService {
   constructor(private readonly db: DatabaseService) {}
 
+  private validarGrupo(value?:string) {
+    if(value && !['P-01','P-02','P-03','P-04','MIXTO'].includes(value)) throw new BadRequestException('Grupo de intervención no válido.');
+  }
   private semaforoPss(pares: number, red: number | null): SemaforoEstado {
     if (pares === 0 || red === null) return 'SIN_DATOS';
     if (pares < 5) return 'SUPRIMIDO';
@@ -110,46 +113,17 @@ export class AnalyticsService {
         SELECT
           id_practica,
           codigo_practica,
-          nombre_practica,
-          tipo_practica,
-          es_mixto
+          nombre_practica
         FROM dm.DimPractica
         ORDER BY id_practica
       `),
       this.db.queryDm(`
-        WITH relaciones AS (
-          SELECT sk_programa, sk_practica, sk_tiempo_corte FROM dm.HechoContinuidad
-          UNION
-          SELECT sk_programa, sk_practica, sk_tiempo_corte FROM dm.HechoCumplimientoEvaluaciones
-          UNION
-          SELECT sk_programa, sk_practica, sk_tiempo_corte FROM dm.HechoResultadosEvaluacion
-        ), cortes AS (
-          SELECT sk_programa, MAX(sk_tiempo_corte) AS corte FROM relaciones
-          WHERE (@skCorte IS NULL OR sk_tiempo_corte = @skCorte)
-          GROUP BY sk_programa
-        ), prog_pract AS (
-          SELECT r.sk_programa, COUNT(DISTINCT r.sk_practica) AS cantidad,
-            CASE WHEN COUNT(DISTINCT r.sk_practica)=1 THEN MIN(r.sk_practica) END AS sk_practica
-          FROM relaciones r JOIN cortes c ON c.sk_programa=r.sk_programa AND c.corte=r.sk_tiempo_corte
-          GROUP BY r.sk_programa
-        )
-        SELECT
-          p.id_programa,
-          p.codigo_programa,
-          p.nombre_programa,
-          p.periodo_academico,
-          pr.id_practica AS id_practica_principal,
-          pr.codigo_practica,
-          pr.nombre_practica,
-          CASE WHEN pp.cantidad=1 THEN 'DEFINIDA' WHEN pp.cantidad>1 THEN 'AMBIGUA' ELSE 'SIN_DATOS' END AS relacion_practica,
-          to_char(p.fecha_inicio, 'YYYY-MM-DD') AS fecha_inicio,
-          to_char(p.fecha_cierre, 'YYYY-MM-DD') AS fecha_cierre,
-          p.estado_programa
-        FROM dm.DimPrograma p
-        LEFT JOIN prog_pract pp ON pp.sk_programa = p.sk_programa
-        LEFT JOIN dm.DimPractica pr ON pr.sk_practica = pp.sk_practica
-        ORDER BY p.fecha_inicio, p.id_programa
-      `, { skCorte: contexto?.skCorte ?? null }),
+        SELECT p.id_programa,p.codigo_programa,p.nombre_programa,p.periodo_academico,p.codigo_intervencion,p.nombre_intervencion,
+          to_char(p.fecha_inicio,'YYYY-MM-DD') fecha_inicio,to_char(p.fecha_cierre,'YYYY-MM-DD') fecha_cierre,p.estado_programa,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object('id_practica',t.id_practica,'codigo_practica',t.codigo_practica,'nombre_practica',t.nombre_practica) ORDER BY t.id_practica)
+            FROM dm.PuenteProgramaPractica pp JOIN dm.DimPractica t USING(sk_practica) WHERE pp.sk_programa=p.sk_programa),'[]') practicas
+        FROM dm.DimPrograma p ORDER BY p.fecha_inicio,p.id_programa
+      `),
       this.db.queryDm(`
         SELECT DISTINCT facultad_o_area AS facultad
         FROM dm.DimEstudiante
@@ -195,6 +169,7 @@ export class AnalyticsService {
     return {
       corte_aplicado: contexto?.fechaAplicada ?? null,
       practicas,
+      intervenciones: [...practicas.map(p=>({codigo_intervencion:p.codigo_practica,nombre_intervencion:p.nombre_practica})),{codigo_intervencion:'MIXTO',nombre_intervencion:'Combinación de técnicas'}],
       programas,
       facultades: facultades.map((f) => f.facultad),
       ciclos: ciclos.map((c) => Number(c.ciclo_academico)),
@@ -208,12 +183,13 @@ export class AnalyticsService {
   }
 
   async getResumen(f: FiltrosQuery) {
+    this.validarGrupo(f.grupoIntervencion);
     const { skCorte, fechaAplicada } = await this.resolveCorteDm(f.corte);
     const params: Record<string, any> = {
       skCorte,
       semestre: f.semestre ?? null,
       idPrograma: f.idPrograma ?? null,
-      idPractica: f.idPractica ?? null,
+      grupoIntervencion: f.grupoIntervencion ?? null,
       facultad: f.facultad ?? null,
     };
 
@@ -233,12 +209,12 @@ export class AnalyticsService {
         FROM dm.HechoResultadosEvaluacion h
         JOIN dm.DimInstrumento i ON i.sk_instrumento = h.sk_instrumento
         JOIN dm.DimPrograma    p ON p.sk_programa    = h.sk_programa
-        JOIN dm.DimPractica   pr ON pr.sk_practica   = h.sk_practica
+
         JOIN dm.DimEstudiante  e ON e.sk_estudiante  = h.sk_estudiante
         WHERE h.sk_tiempo_corte = @skCorte
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
-          AND (@idPractica IS NULL OR pr.id_practica = @idPractica)
+          AND (@grupoIntervencion IS NULL OR p.codigo_intervencion = @grupoIntervencion)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
         GROUP BY i.codigo_instrumento
         `,
@@ -258,13 +234,13 @@ export class AnalyticsService {
           COALESCE(SUM(CASE WHEN h.EsEvaluable = 0 THEN 1 ELSE 0 END), 0) AS no_evaluables
         FROM dm.HechoContinuidad h
         JOIN dm.DimPrograma          p  ON p.sk_programa           = h.sk_programa
-        JOIN dm.DimPractica          pr ON pr.sk_practica          = h.sk_practica
+
         JOIN dm.DimEstudiante        e  ON e.sk_estudiante         = h.sk_estudiante
         JOIN dm.DimEstadoContinuidad ec ON ec.sk_estado_continuidad = h.sk_estado_continuidad
         WHERE h.sk_tiempo_corte = @skCorte
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
-          AND (@idPractica IS NULL OR pr.id_practica = @idPractica)
+          AND (@grupoIntervencion IS NULL OR p.codigo_intervencion = @grupoIntervencion)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
         `,
         params,
@@ -282,12 +258,12 @@ export class AnalyticsService {
           COALESCE(SUM(CAST(h.EsPendiente AS INT)), 0) AS pendientes_en_ventana
         FROM dm.HechoCumplimientoEvaluaciones h
         JOIN dm.DimPrograma   p  ON p.sk_programa   = h.sk_programa
-        JOIN dm.DimPractica   pr ON pr.sk_practica  = h.sk_practica
+
         JOIN dm.DimEstudiante e  ON e.sk_estudiante = h.sk_estudiante
         WHERE h.sk_tiempo_corte = @skCorte
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
-          AND (@idPractica IS NULL OR pr.id_practica = @idPractica)
+          AND (@grupoIntervencion IS NULL OR p.codigo_intervencion = @grupoIntervencion)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
         `,
         params,
@@ -399,7 +375,7 @@ export class AnalyticsService {
     semestre?: string;
     facultad?: string;
     idPrograma?: number;
-    idPractica?: number;
+    grupoIntervencion?: string;
     grupoEtario?: string;
     sexo?: string;
     instrumento?: 'PSS-10' | 'PCL-5';
@@ -408,6 +384,7 @@ export class AnalyticsService {
     page?: number;
     pageSize?: number;
   }) {
+    this.validarGrupo(f.grupoIntervencion);
     const { skCorte, fechaAplicada } = await this.resolveCorteDm(f.corte);
     const agruparPor = f.agruparPor ?? 'programa';
     const page = f.page ?? 1;
@@ -419,7 +396,7 @@ export class AnalyticsService {
       semestre: f.semestre ?? null,
       facultad: f.facultad ?? null,
       idPrograma: f.idPrograma ?? null,
-      idPractica: f.idPractica ?? null,
+      grupoIntervencion: f.grupoIntervencion ?? null,
       grupoEtario: f.grupoEtario ?? null,
       sexo: f.sexo ?? null,
       instrumento: f.instrumento ?? null,
@@ -430,17 +407,17 @@ export class AnalyticsService {
 
     const dimSelect =
       agruparPor === 'facultad'
-        ? `facultad_o_area AS dim_clave, facultad_o_area AS dim_subtitulo, '' AS codigo_practica, '' AS estado_programa`
+        ? `facultad_o_area AS dim_clave, facultad_o_area AS dim_subtitulo, '' AS codigo_intervencion, '' AS estado_programa`
         : agruparPor === 'grupo_etario'
-          ? `grupo_etario AS dim_clave, 'Grupo etario (' || grupo_etario || ' años)' AS dim_subtitulo, '' AS codigo_practica, '' AS estado_programa`
-          : `codigo_programa AS dim_clave, codigo_practica || ' · ' || nombre_practica AS dim_subtitulo, codigo_practica, estado_programa`;
+          ? `grupo_etario AS dim_clave, 'Grupo etario (' || grupo_etario || ' años)' AS dim_subtitulo, '' AS codigo_intervencion, '' AS estado_programa`
+          : `codigo_programa AS dim_clave, codigo_intervencion || ' · ' || nombre_intervencion AS dim_subtitulo, codigo_intervencion, estado_programa`;
 
     const dimGroup =
       agruparPor === 'facultad'
         ? `facultad_o_area`
         : agruparPor === 'grupo_etario'
           ? `grupo_etario`
-          : `codigo_programa, codigo_practica, nombre_practica, estado_programa`;
+          : `codigo_programa, codigo_intervencion, nombre_intervencion, estado_programa`;
 
     const baseCte = `
       WITH pares AS (
@@ -450,8 +427,8 @@ export class AnalyticsService {
           p.id_programa,
           p.codigo_programa,
           p.estado_programa,
-          pr.codigo_practica,
-          pr.nombre_practica,
+          p.codigo_intervencion,
+          p.nombre_intervencion,
           e.facultad_o_area,
           e.grupo_etario,
           e.sexo_codificado,
@@ -465,14 +442,14 @@ export class AnalyticsService {
         FROM dm.HechoResultadosEvaluacion h
         JOIN dm.DimInstrumento  i  ON i.sk_instrumento   = h.sk_instrumento
         JOIN dm.DimPrograma     p  ON p.sk_programa      = h.sk_programa
-        JOIN dm.DimPractica     pr ON pr.sk_practica     = h.sk_practica
+
         JOIN dm.DimEstudiante   e  ON e.sk_estudiante    = h.sk_estudiante
         JOIN dm.DimEventoIndice ev ON ev.sk_evento_indice = h.sk_evento_indice
         WHERE h.sk_tiempo_corte = @skCorte
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
-          AND (@idPractica IS NULL OR pr.id_practica = @idPractica)
+          AND (@grupoIntervencion IS NULL OR p.codigo_intervencion = @grupoIntervencion)
           AND (@grupoEtario IS NULL OR e.grupo_etario = @grupoEtario)
           AND (@sexo IS NULL OR e.sexo_codificado = @sexo)
           AND (@instrumento IS NULL OR i.codigo_instrumento = @instrumento)
@@ -567,7 +544,7 @@ export class AnalyticsService {
     };
   }
 
-  async getImpactoPracticas(q: {
+  async getImpactoIntervenciones(q: {
     instrumento: 'PSS-10' | 'PCL-5';
     corte: string;
     semestre?: string;
@@ -583,17 +560,14 @@ export class AnalyticsService {
       facultadVista: q.facultad ?? 'TODAS',
     };
 
-    // RG-02: Lee directamente desde dm.vw_HechoEfectividadPractica filtrando por Facultad/Área
+    // RG-02: Lee directamente desde dm.vw_HechoEfectividadIntervencion filtrando por Facultad/Área
     // ANTES de agrupar por Práctica × Instrumento y exigiendo ParesValidos >= 5.
-    const [porPracticaRaw, porProgramaRaw] = await Promise.all([
+    const [porIntervencionRaw, porProgramaRaw] = await Promise.all([
       this.db.queryDm(
         `
         SELECT
-          pr.id_practica,
-          v.codigo_practica,
-          v.nombre_practica,
-          v.tipo_practica,
-          pr.es_mixto,
+          v.codigo_intervencion,
+          v.nombre_intervencion,
           v.ParesValidos        AS pares_validos,
           v.PromedioInicial     AS promedio_inicial,
           v.PromedioFinal       AS promedio_final,
@@ -604,11 +578,10 @@ export class AnalyticsService {
           COALESCE(det.disminuyeron, 0) AS disminuyeron,
           COALESCE(det.sin_cambio, 0)   AS sin_cambio,
           COALESCE(det.aumentaron, 0)   AS aumentaron
-        FROM dm.vw_HechoEfectividadPractica v
-        JOIN dm.DimPractica pr ON pr.sk_practica = v.sk_practica
+        FROM dm.vw_HechoEfectividadIntervencion v
         LEFT JOIN (
           SELECT
-            h.sk_practica,
+            p.codigo_intervencion,
             SUM(CAST(h.EsReduccion AS INT)) AS disminuyeron,
             SUM(CAST(h.EsSinCambio AS INT)) AS sin_cambio,
             SUM(CAST(h.EsIncremento AS INT)) AS aumentaron
@@ -620,8 +593,8 @@ export class AnalyticsService {
             AND i.codigo_instrumento = @instrumento
             AND (@semestre IS NULL OR p.periodo_academico = @semestre)
             AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
-          GROUP BY h.sk_practica
-        ) det ON det.sk_practica = v.sk_practica
+          GROUP BY p.codigo_intervencion
+        ) det ON det.codigo_intervencion = v.codigo_intervencion
         WHERE v.sk_tiempo_corte = @skCorte
           AND v.codigo_instrumento = @instrumento
           AND v.facultad_o_area = @facultadVista
@@ -629,7 +602,7 @@ export class AnalyticsService {
         ORDER BY
           CASE WHEN v.ParesValidos >= 5 THEN 0 ELSE 1 END,
           v.ReduccionPromedio DESC,
-          v.codigo_practica ASC
+          v.codigo_intervencion ASC
         `,
         params,
       ),
@@ -639,10 +612,8 @@ export class AnalyticsService {
           p.id_programa,
           p.codigo_programa,
           p.nombre_programa,
-          pr.codigo_practica,
-          pr.nombre_practica,
-          pr.tipo_practica,
-          pr.es_mixto,
+          p.codigo_intervencion,
+          p.nombre_intervencion,
           p.estado_programa,
           SUM(CAST(h.ParesValidos AS INT)) AS pares_validos,
           CAST(SUM(CAST(h.SumaInicial AS DECIMAL(12,4))) / NULLIF(SUM(CAST(h.ParesValidos AS DECIMAL(12,4))), 0) AS DECIMAL(6,2)) AS promedio_inicial,
@@ -654,13 +625,13 @@ export class AnalyticsService {
         FROM dm.HechoResultadosEvaluacion h
         JOIN dm.DimInstrumento i  ON i.sk_instrumento = h.sk_instrumento
         JOIN dm.DimPrograma    p  ON p.sk_programa    = h.sk_programa
-        JOIN dm.DimPractica    pr ON pr.sk_practica   = h.sk_practica
+
         JOIN dm.DimEstudiante  e  ON e.sk_estudiante  = h.sk_estudiante
         WHERE h.sk_tiempo_corte = @skCorte
           AND i.codigo_instrumento = @instrumento
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
-        GROUP BY p.id_programa, p.codigo_programa, p.nombre_programa, pr.codigo_practica, pr.nombre_practica, pr.tipo_practica, pr.es_mixto, p.estado_programa
+        GROUP BY p.id_programa, p.codigo_programa, p.nombre_programa, p.codigo_intervencion, p.nombre_intervencion, p.estado_programa
         ORDER BY
           CASE WHEN SUM(CAST(h.ParesValidos AS INT)) >= 5 THEN 0 ELSE 1 END,
           CAST(SUM(CAST(h.PuntosReduccion AS DECIMAL(12,4))) / NULLIF(SUM(CAST(h.ParesValidos AS DECIMAL(12,4))), 0) AS DECIMAL(6,2)) DESC
@@ -691,9 +662,9 @@ export class AnalyticsService {
       };
     };
 
-    const porPractica = porPracticaRaw.map(mapRow);
-    const practicasEvaluables = porPractica.filter((p) => p.pares_validos >= 5).length;
-    const practicasCumplen = porPractica.filter((p) => p.cumple_meta === true).length;
+    const porIntervencion = porIntervencionRaw.map(mapRow);
+    const practicasEvaluables = porIntervencion.filter((p) => p.pares_validos >= 5).length;
+    const practicasCumplen = porIntervencion.filter((p) => p.cumple_meta === true).length;
     const tasaCumplimientoMeta =
       practicasEvaluables > 0
         ? Number(((practicasCumplen / practicasEvaluables) * 100).toFixed(1))
@@ -704,14 +675,14 @@ export class AnalyticsService {
       corte: fechaAplicada,
       facultad: q.facultad ?? 'TODAS',
       meta_operativa_pts: metaPts,
-      kpi05_meta_practicas: {
-        practicas_evaluables: practicasEvaluables,
-        practicas_cumplen_meta: practicasCumplen,
+      kpi05_meta_intervenciones: {
+        grupos_evaluables: practicasEvaluables,
+        grupos_cumplen_meta: practicasCumplen,
         tasa_cumplimiento_meta: tasaCumplimientoMeta,
         meta_operativa: '≥ 80.0 %',
         semaforo: this.semaforoMetaPracticas(practicasEvaluables, tasaCumplimientoMeta),
       },
-      por_practica: porPractica,
+      por_intervencion: porIntervencion,
       por_programa: porProgramaRaw.map(mapRow),
     };
   }
@@ -720,7 +691,7 @@ export class AnalyticsService {
     corte: string;
     semestre?: string;
     idPrograma?: number;
-    idPractica?: number;
+    grupoIntervencion?: string;
     facultad?: string;
     ciclo?: number;
     estado?: string;
@@ -728,6 +699,7 @@ export class AnalyticsService {
     page?: number;
     pageSize?: number;
   }) {
+    this.validarGrupo(f.grupoIntervencion);
     const { skCorte, fechaAplicada } = await this.resolveCorteDm(f.corte);
     const page = f.page ?? 1;
     const pageSize = f.pageSize ?? 10;
@@ -737,7 +709,7 @@ export class AnalyticsService {
       skCorte,
       semestre: f.semestre ?? null,
       idPrograma: f.idPrograma ?? null,
-      idPractica: f.idPractica ?? null,
+      grupoIntervencion: f.grupoIntervencion ?? null,
       facultad: f.facultad ?? null,
       ciclo: f.ciclo ?? null,
       estado: f.estado ?? null,
@@ -756,8 +728,8 @@ export class AnalyticsService {
           p.id_programa,
           p.codigo_programa,
           p.nombre_programa,
-          pr.codigo_practica,
-          pr.nombre_practica,
+          p.codigo_intervencion,
+          p.nombre_intervencion,
           h.SesionesExigibles AS sesiones_exigibles,
           h.Asistencias       AS asistencias,
           h.Inasistencias     AS inasistencias,
@@ -772,12 +744,12 @@ export class AnalyticsService {
         FROM dm.HechoContinuidad h
         JOIN dm.DimEstudiante        e  ON e.sk_estudiante          = h.sk_estudiante
         JOIN dm.DimPrograma          p  ON p.sk_programa            = h.sk_programa
-        JOIN dm.DimPractica          pr ON pr.sk_practica           = h.sk_practica
+
         JOIN dm.DimEstadoContinuidad ec ON ec.sk_estado_continuidad = h.sk_estado_continuidad
         WHERE h.sk_tiempo_corte = @skCorte
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
-          AND (@idPractica IS NULL OR pr.id_practica = @idPractica)
+          AND (@grupoIntervencion IS NULL OR p.codigo_intervencion = @grupoIntervencion)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
           AND (@ciclo IS NULL OR e.ciclo_academico = @ciclo)
           AND (@estado IS NULL OR ec.codigo_estado = @estado)
@@ -811,8 +783,8 @@ export class AnalyticsService {
           facultad_o_area,
           ciclo_academico,
           codigo_programa,
-          codigo_practica,
-          nombre_practica,
+          codigo_intervencion,
+          nombre_intervencion,
           sesiones_exigibles,
           asistencias,
           inasistencias,
@@ -837,7 +809,7 @@ export class AnalyticsService {
       this.db.queryDm(
         `${baseCte}
         SELECT
-          id_programa, codigo_programa, nombre_programa, codigo_practica, nombre_practica,
+          id_programa, codigo_programa, nombre_programa, codigo_intervencion, nombre_intervencion,
           COALESCE(SUM(CAST(es_evaluable AS INT)), 0) AS evaluables,
           COALESCE(SUM(CAST(continua AS INT)), 0) AS continuan,
           COALESCE(SUM(CASE WHEN estado_continuidad = 'ACTIVO' THEN 1 ELSE 0 END), 0) AS activos,
@@ -846,7 +818,7 @@ export class AnalyticsService {
           COALESCE(SUM(CASE WHEN estado_continuidad = 'RETIRADO' THEN 1 ELSE 0 END), 0) AS retirados,
           COALESCE(SUM(CASE WHEN es_evaluable = 0 THEN 1 ELSE 0 END), 0) AS no_evaluables
         FROM filtrado
-        GROUP BY id_programa, codigo_programa, nombre_programa, codigo_practica, nombre_practica
+        GROUP BY id_programa, codigo_programa, nombre_programa, codigo_intervencion, nombre_intervencion
         ORDER BY id_programa`,
         params,
       ),
@@ -947,7 +919,7 @@ export class AnalyticsService {
           e.facultad_o_area,
           p.codigo_programa,
           p.periodo_academico,
-          pr.codigo_practica,
+          p.codigo_intervencion,
           i.codigo_instrumento,
           m.codigo_momento AS momento,
           CASE WHEN ev.es_no_aplica = 1 THEN NULL ELSE ev.codigo_evento_local END AS codigo_evento_local,
@@ -978,7 +950,7 @@ export class AnalyticsService {
         FROM dm.HechoCumplimientoEvaluaciones h
         JOIN dm.DimEstudiante       e  ON e.sk_estudiante        = h.sk_estudiante
         JOIN dm.DimPrograma         p  ON p.sk_programa          = h.sk_programa
-        JOIN dm.DimPractica         pr ON pr.sk_practica         = h.sk_practica
+
         JOIN dm.DimInstrumento      i  ON i.sk_instrumento       = h.sk_instrumento
         JOIN dm.DimEventoIndice     ev ON ev.sk_evento_indice    = h.sk_evento_indice
         JOIN dm.DimMomento          m  ON m.sk_momento           = h.sk_momento

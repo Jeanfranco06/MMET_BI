@@ -89,7 +89,11 @@ const TAB_HEADER_META: Record<
   },
 };
 
-export function OperacionView({ activeTab, filtros, userRole, onDataMutated }: OperacionViewProps) {
+export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataMutated }: OperacionViewProps) {
+  const [operativo,setOperativo] = useState<Awaited<ReturnType<typeof api.getCatalogoOperativo>>|null>(null);
+  const [catalogError,setCatalogError] = useState('');
+  useEffect(()=>{let active=true;api.getCatalogoOperativo().then(c=>{if(active)setOperativo(c);}).catch(e=>{if(active)setCatalogError(e.message);});return ()=>{active=false;};},[activeTab,filtrosBi]);
+  const filtros = operativo ? {...(filtrosBi || {intervenciones:[],facultades:[],gruposEtarios:[],sexos:[],semestres:[],rangoFechas:{fecha_min:'',fecha_max:''}}),programas:operativo.programas,practicas:operativo.practicas} : null;
   const canManageSessions = userRole === 'ADMIN' || userRole === 'COORDINACION';
   const canCorrectEval = userRole === 'ADMIN' || userRole === 'EVALUACION';
   const canManageEventos = userRole === 'ADMIN' || userRole === 'EVALUACION' || userRole === 'COORDINACION';
@@ -199,7 +203,8 @@ export function OperacionView({ activeTab, filtros, userRole, onDataMutated }: O
     incidencias_detectadas: number;
   } | null>(null);
 
-  const practicasUnicomponente = (filtros?.practicas || []).filter((p) => !p.es_mixto);
+  const practicasUnicomponente = operativo?.programas.find(p=>String(p.id_programa)===nsProgramaId)?.practicas || [];
+  useEffect(()=>{setNsPracticaId(String(practicasUnicomponente[0]?.id_practica || ''));},[nsProgramaId,operativo]);
 
   const cargar = async () => {
     setLoading(true);
@@ -992,6 +997,7 @@ export function OperacionView({ activeTab, filtros, userRole, onDataMutated }: O
 
   return (
     <div className="space-y-5">
+      {catalogError && <p role="alert" className="text-rose-700">No se pudo cargar el catálogo operativo: {catalogError}</p>}
       {/* Floating Toast Notification */}
       {toast && (
         <div
@@ -1096,7 +1102,7 @@ export function OperacionView({ activeTab, filtros, userRole, onDataMutated }: O
                   <option value="">Todos los programas</option>
                   {filtros?.programas.map((p) => (
                     <option key={p.id_programa} value={p.id_programa}>
-                      {p.codigo_programa} ({p.codigo_practica})
+                      {p.codigo_programa} ({p.codigo_intervencion})
                     </option>
                   ))}
                 </select>
@@ -1106,11 +1112,11 @@ export function OperacionView({ activeTab, filtros, userRole, onDataMutated }: O
                 <button
                   type="button"
                   onClick={() => {
-                    setNsProgramaId(
-                      (activeTab === 'asistencias' ? paseProgramaId : idPrograma) ||
-                        String(filtros?.programas[0]?.id_programa || ''),
-                    );
-                    setNsPracticaId(String(practicasUnicomponente[0]?.id_practica || ''));
+                    const abiertos = filtros?.programas.filter(p => ['PLANIFICADO', 'ACTIVO'].includes(p.estado_programa)) || [];
+                    const seleccionado = activeTab === 'asistencias' ? paseProgramaId : idPrograma;
+                    const programa = abiertos.find(p => String(p.id_programa) === seleccionado) || abiertos[0];
+                    setNsProgramaId(String(programa?.id_programa || ''));
+                    setNsPracticaId(String(programa?.practicas[0]?.id_practica || ''));
                     setSesionModalOpen(true);
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-700 transition-colors"
@@ -1280,7 +1286,7 @@ export function OperacionView({ activeTab, filtros, userRole, onDataMutated }: O
                   <option value="">Seleccione un programa…</option>
                   {(filtros?.programas || []).map((p) => (
                     <option key={p.id_programa} value={p.id_programa}>
-                      {p.codigo_practica} · {p.codigo_programa} — {p.nombre_programa} ({p.estado_programa})
+                      {p.codigo_intervencion} · {p.codigo_programa} — {p.nombre_programa} ({p.estado_programa})
                     </option>
                   ))}
                 </select>
@@ -1602,7 +1608,7 @@ export function OperacionView({ activeTab, filtros, userRole, onDataMutated }: O
                 onChange={(e) => setNsProgramaId(e.target.value)}
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
               >
-                {filtros?.programas.map((p) => (
+                {filtros?.programas.filter(p=>['PLANIFICADO','ACTIVO'].includes(p.estado_programa)).map((p) => (
                   <option key={p.id_programa} value={p.id_programa}>
                     {p.codigo_programa} · {p.nombre_programa}
                   </option>
@@ -1623,7 +1629,7 @@ export function OperacionView({ activeTab, filtros, userRole, onDataMutated }: O
             </label>
 
             <label className="block">
-              <span className="block text-xs font-semibold text-slate-700 mb-1">Técnica (P-01 a P-04)</span>
+              <span className="block text-xs font-semibold text-slate-700 mb-1">Técnica autorizada del programa</span>
               <select
                 required
                 value={nsPracticaId}
@@ -1919,9 +1925,9 @@ export function OperacionView({ activeTab, filtros, userRole, onDataMutated }: O
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
             >
               <option value="">Selecciona un programa…</option>
-              {(filtros?.programas || []).map((p) => (
+              {(filtros?.programas || []).filter(p=>['PLANIFICADO','ACTIVO'].includes(p.estado_programa)).map((p) => (
                 <option key={p.id_programa} value={p.id_programa}>
-                  {p.codigo_programa} · {p.codigo_practica} [{p.estado_programa}]
+                  {p.codigo_programa} · {p.codigo_intervencion} [{p.estado_programa}]
                 </option>
               ))}
             </select>

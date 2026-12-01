@@ -16,7 +16,8 @@ async function apply(db,file){const client=await db.connect();try{await client.q
   await apply(oltp,'10_cuestionarios_pendientes_legado.sql');
  }else if(mode==='verify'){
   await oltp.query(fs.readFileSync(path.join(root,'08_verificar_oltp.sql'),'utf8'));
-  await dm.query(fs.readFileSync(path.join(root,'07_verificar_datamart.sql'),'utf8'));console.log('Integridad de OLTP y Data Mart: OK');
+  await oltp.query(fs.readFileSync(path.join(root,'15_verificar_composicion_oltp.sql'),'utf8'));
+  await dm.query(fs.readFileSync(path.join(root,'16_verificar_composicion_dm.sql'),'utf8'));console.log('Integridad de OLTP y Data Mart: OK');
  }else if(mode==='etl'){
   require('reflect-metadata');const {ConfigService}=require('@nestjs/config');const {DatabaseService}=require('../dist/database/database.service');const {EtlService}=require('../dist/database/etl.service');const db=new DatabaseService(new ConfigService());await db.onModuleInit();try{console.log(JSON.stringify(await new EtlService(db).run(process.argv[3]||'2026-11-23'),null,2));}finally{await db.onModuleDestroy();}
  }else throw new Error('Uso: db.cjs init [--import export.json] | seed | forms | verify | etl [AAAA-MM-DD]');

@@ -34,10 +34,8 @@ test('contenido 20261130: migración, portal, correcciones y pares del DM', {
     async function pair(code, shared, event) {
       let base = shared;
       if (!base) {
-        const program = (await raw.query(`INSERT INTO dbo.programas(codigo_programa,nombre_programa,periodo_academico,id_practica_principal,
-          fecha_inicio,fecha_cierre,ventana_inicial_inicio,ventana_inicial_fin,ventana_final_inicio,ventana_final_fin,estado_programa)
-          VALUES($1,'Prueba contenido','2026-II',1,'2026-08-01','2026-11-23','2026-08-01','2026-08-15','2026-11-01','2026-11-23','FINALIZADO') RETURNING id_programa`,
-          ['FORM-'+suffix+'-'+(++index)])).rows[0].id_programa;
+        const {ProgramasService}=require('../dist/operacion/programas.service');
+        const program=(await new ProgramasService(db).save({codigo_programa:'FORM-'+suffix+'-'+(++index),nombre_programa:'Prueba contenido',periodo_academico:'2026-II',fecha_inicio:'2026-08-01',fecha_cierre:'2026-11-23',ventana_inicial_inicio:'2026-08-01',ventana_inicial_fin:'2026-08-15',ventana_final_inicio:'2026-11-01',ventana_final_fin:'2026-11-23',practicas:[1]})).id_programa;
         const assignment = (await raw.query(`INSERT INTO dbo.asignaciones(id_estudiante,id_programa,fecha_inscripcion)
           VALUES($1,$2,'2026-08-01') RETURNING id_asignacion`, [student,program])).rows[0].id_asignacion;
         base = { program, assignment };

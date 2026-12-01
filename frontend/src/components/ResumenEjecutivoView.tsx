@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
-import { api, type FiltrosResponse, type ResumenResponse, type ImpactoPracticasResponse, type ImpactoPracticaRow } from '@/lib/api';
+import { api, type FiltrosResponse, type ResumenResponse, type ImpactoIntervencionesResponse, type ImpactoIntervencionRow } from '@/lib/api';
 import { KpiCard } from './KpiCard';
 import { ChartCard } from './ChartCard';
 import { ChartSkeleton, KpiGridSkeleton } from './UiStates';
@@ -46,8 +46,8 @@ export function ResumenEjecutivoView({
   onNavigate,
 }: ResumenEjecutivoViewProps) {
   const [resumen, setResumen] = useState<ResumenResponse | null>(null);
-  const [impactoPss, setImpactoPss] = useState<ImpactoPracticasResponse | null>(null);
-  const [impactoPcl, setImpactoPcl] = useState<ImpactoPracticasResponse | null>(null);
+  const [impactoPss, setImpactoPss] = useState<ImpactoIntervencionesResponse | null>(null);
+  const [impactoPcl, setImpactoPcl] = useState<ImpactoIntervencionesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,16 +61,16 @@ export function ResumenEjecutivoView({
         corte,
         semestre: semestre || undefined,
         facultad: facultadGlobal || undefined,
-        id_practica: practicaGlobal || undefined,
+        grupo_intervencion: practicaGlobal || undefined,
         id_programa: programaGlobal || undefined,
       }),
-      api.getImpactoPracticas({
+      api.getImpactoIntervenciones({
         instrumento: 'PSS-10',
         corte,
         semestre: semestre || undefined,
         facultad: facultadGlobal || undefined,
       }),
-      api.getImpactoPracticas({
+      api.getImpactoIntervenciones({
         instrumento: 'PCL-5',
         corte,
         semestre: semestre || undefined,
@@ -96,11 +96,11 @@ export function ResumenEjecutivoView({
     };
   }, [corte, semestre, facultadGlobal, practicaGlobal, programaGlobal]);
 
-  const kpi05Pss = impactoPss?.kpi05_meta_practicas;
-  const kpi05Pcl = impactoPcl?.kpi05_meta_practicas;
+  const kpi05Pss = impactoPss?.kpi05_meta_intervenciones;
+  const kpi05Pcl = impactoPcl?.kpi05_meta_intervenciones;
 
   const chartPracticasPss = useMemo(() => {
-    const rows = (impactoPss?.por_practica || []).filter((r: ImpactoPracticaRow) => !r.suprimido && r.reduccion_promedio != null);
+    const rows = (impactoPss?.por_intervencion || []).filter((r: ImpactoIntervencionRow) => !r.suprimido && r.reduccion_promedio != null);
     return {
       grid: { left: 16, right: 20, top: 28, bottom: 26, containLabel: true },
       tooltip: {
@@ -109,14 +109,14 @@ export function ResumenEjecutivoView({
         formatter: (params: any[]) => {
           const p = params[0];
           const item = rows[p.dataIndex];
-          return `<div style="font-weight:700;margin-bottom:4px">${item.codigo_practica} · ${item.nombre_practica}</div>
+          return `<div style="font-weight:700;margin-bottom:4px">${item.codigo_intervencion} · ${item.nombre_intervencion}</div>
             <div>Reducción PSS-10: <strong style="color:#5EEAD4">+${Number(item.reduccion_promedio).toFixed(2)} pts</strong></div>
             <div style="color:#94A3B8;font-size:11px">Pares válidos: n = ${item.pares_validos} · Meta: ≥ 4.0 pts</div>`;
         },
       },
       xAxis: {
         type: 'category',
-        data: rows.map((r: any) => r.codigo_practica),
+        data: rows.map((r: any) => r.codigo_intervencion),
         axisLine: { lineStyle: { color: '#E2E8F0' } },
         axisTick: { show: false },
         axisLabel: EXECUTIVE_AXIS_LABEL,
@@ -251,8 +251,8 @@ export function ResumenEjecutivoView({
 
       {/* 5 Interactive KPI Cards */}
       <p className="text-xs text-slate-600">
-        KPI-01 a KPI-04 usan el corte, semestre, facultad y práctica del programa seleccionados.
-        KPI-05 compara todas las prácticas del semestre y facultad, sin aplicar el filtro de práctica.
+        KPI-01 a KPI-04 usan el corte, semestre, facultad y intervención del programa seleccionados.
+        KPI-05 compara todos los grupos de intervención del semestre y facultad, sin aplicar el filtro de intervención.
         Los totales institucionales del encabezado conservan su alcance general al corte.
       </p>
       {loading && !resumen ? (
@@ -349,7 +349,7 @@ export function ResumenEjecutivoView({
 
           <KpiCard
             code="KPI-05"
-            title="Prácticas en meta (PSS-10 / PCL-5)"
+            title="Intervenciones en meta (PSS-10 / PCL-5)"
             value={
               kpi05Pss?.tasa_cumplimiento_meta != null
                 ? `${Number(kpi05Pss.tasa_cumplimiento_meta).toFixed(0)}`
@@ -360,8 +360,8 @@ export function ResumenEjecutivoView({
             metaLabel="Meta: ≥ 80%"
             subtitle={
               kpi05Pss
-                ? `PSS: ${kpi05Pss.practicas_cumplen_meta}/${kpi05Pss.practicas_evaluables} · PCL: ${kpi05Pcl?.practicas_cumplen_meta ?? 0}/${kpi05Pcl?.practicas_evaluables ?? 0}`
-                : 'Evaluando prácticas'
+                ? `PSS: ${kpi05Pss.grupos_cumplen_meta}/${kpi05Pss.grupos_evaluables} · PCL: ${kpi05Pcl?.grupos_cumplen_meta ?? 0}/${kpi05Pcl?.grupos_evaluables ?? 0}`
+                : 'Evaluando intervenciones'
             }
             progressPct={kpi05Pss?.tasa_cumplimiento_meta ?? null}
             accent="teal"
@@ -382,12 +382,12 @@ export function ResumenEjecutivoView({
           <>
             <ChartCard
               className="lg:col-span-7"
-              title="Reducción promedio PSS-10 por Práctica del Programa"
-              subtitle="Comparativo contra meta operativa de 4.0 puntos (solo prácticas con n ≥ 5 pares válidos). Clic para abrir RG-02."
+              title="Reducción promedio PSS-10 por Intervención del Programa"
+              subtitle="Comparativo contra meta operativa de 4.0 puntos (solo grupos con n ≥ 5 pares válidos). Clic para abrir RG-02."
               contextBadge="PSS-10 · Meta ≥ 4.0 pts"
               option={chartPracticasPss}
               height={270}
-              ariaLabel="Gráfico de barras de reducción promedio PSS-10 por práctica del programa"
+              ariaLabel="Gráfico de barras de reducción promedio PSS-10 por intervención del programa"
               exportFilename={`resumen_practicas_pss10_${corte}.png`}
               interactiveHint
               onItemClick={() => onNavigate('practicas')}
@@ -441,7 +441,7 @@ export function ResumenEjecutivoView({
           {
             id: 'practicas' as const,
             code: 'RG-02',
-            title: 'Efectividad por Práctica',
+            title: 'Efectividad por Intervención',
             desc: 'Ranking P-01 a P-04 y MIXTO contra meta operativa (≥ 4 pts PSS-10, ≥ 10 pts PCL-5).',
             Icon: Award,
             badge: 'KPI-05',

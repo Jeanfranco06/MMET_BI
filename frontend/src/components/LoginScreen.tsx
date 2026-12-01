@@ -28,7 +28,7 @@ const KPI_HIGHLIGHTS = [
   { code: 'KPI-02 · PCL-5', desc: 'Reducción síntomas postraumáticos (Meta ≥ 10.0 pts)', Icon: ShieldCheck },
   { code: 'KPI-03 · RO-01', desc: 'Continuidad en estudiantes evaluables (Meta ≥ 80%)', Icon: Users },
   { code: 'KPI-04 · RO-02', desc: 'Cumplimiento de evaluaciones elegibles (Meta ≥ 90%)', Icon: ClipboardCheck },
-  { code: 'KPI-05 · RG-02', desc: 'Efectividad comparativa por práctica (P-01..P-04, MIXTO)', Icon: Award },
+  { code: 'KPI-05 · RG-02', desc: 'Efectividad por intervención del programa (técnica única o combinación)', Icon: Award },
 ];
 
 export function LoginScreen({ checking, busy, error, onSubmit }: LoginScreenProps) {
