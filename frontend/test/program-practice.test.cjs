@@ -7,7 +7,7 @@ const ts = require('typescript');
 const file = path.resolve(__dirname,'../src/lib/program-practice.ts');
 const compiled = ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
 const mod = new Module(file,module); mod._compile(compiled,file);
-const {normalizeProgramSelection,practiceLabel} = mod.exports;
+const {normalizeProgramSelection,practiceLabel,selectProgram} = mod.exports;
 const programs = [
   {id_programa:1,codigo_intervencion:'P-01',periodo_academico:'2026-II'},
   {id_programa:2,codigo_intervencion:'P-01',periodo_academico:'2026-II'},
@@ -20,6 +20,30 @@ test('un programa determina la práctica y elimina combinaciones contradictorias
 });
 test('Todos permite agrupar varios programas por la misma práctica, incluido MIXTO',()=>{
   for(const practica of ['P-01','MIXTO']) assert.deepEqual(normalizeProgramSelection(programs,'2026-II',{programa:'',practica}),{programa:'',practica});
+});
+
+test('seleccionar programa y volver a Todos restablece ambos filtros para técnica única y MIXTO',()=>{
+  for(const [programa,practica] of [['1','P-01'],['3','MIXTO']]) {
+    const selected=selectProgram(programs,'2026-II',programa);
+    assert.deepEqual(selected,{programa,practica});
+    assert.deepEqual(selectProgram(programs,'2026-II',''),{programa:'',practica:''});
+  }
+});
+
+test('no restaura la intervención manual anterior después de seleccionar un programa y volver a Todos',()=>{
+  const manual=normalizeProgramSelection(programs,'2026-II',{programa:'',practica:'MIXTO'});
+  assert.equal(manual.practica,'MIXTO');
+  assert.deepEqual(selectProgram(programs,'2026-II','3'),{programa:'3',practica:'MIXTO'});
+  const cleared=selectProgram(programs,'2026-II','');
+  assert.deepEqual(cleared,{programa:'',practica:''});
+  assert.deepEqual(normalizeProgramSelection(programs,'2026-II',{...cleared,practica:'P-01'}),{programa:'',practica:'P-01'});
+});
+
+test('cambiar de programa deriva la nueva intervención y respeta semestre y catálogo',()=>{
+  assert.deepEqual(selectProgram(programs,'2026-II','3'),{programa:'3',practica:'MIXTO'});
+  assert.deepEqual(selectProgram(programs,'2026-II','1'),{programa:'1',practica:'P-01'});
+  assert.deepEqual(selectProgram(programs,'2026-II','5'),{programa:'',practica:''});
+  assert.deepEqual(selectProgram([],'2026-II','1'),{programa:'',practica:''});
 });
 test('cambio de semestre o catálogo elimina selecciones no disponibles',()=>{
   assert.deepEqual(normalizeProgramSelection(programs,'2027-I',{programa:'1',practica:'P-01'}),{programa:'',practica:''});

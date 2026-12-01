@@ -16,6 +16,12 @@ export function normalizeProgramSelection(programs: Program[], semester: string,
   return { programa: '', practica: practice };
 }
 
+// An explicit program change replaces both filters. Normalization alone must
+// still preserve an intervention selected manually while viewing all programs.
+export function selectProgram(programs: Program[], semester: string, programa: string): ProgramSelection {
+  return normalizeProgramSelection(programs, semester, { programa, practica: '' });
+}
+
 export function practiceLabel(practice: { codigo_intervencion: string; nombre_intervencion: string }) {
   return `${practice.codigo_intervencion} · ${practiceName(practice.nombre_intervencion)}`;
 }

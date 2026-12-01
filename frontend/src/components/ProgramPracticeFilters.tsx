@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { api, type FiltrosResponse } from '@/lib/api';
-import { emptyProgramSelection, normalizeProgramSelection, practiceLabel, type ProgramSelection } from '@/lib/program-practice';
+import { emptyProgramSelection, normalizeProgramSelection, practiceLabel, selectProgram, type ProgramSelection } from '@/lib/program-practice';
 
 export function useProgramPracticeFilters(corte: string, semestre: string) {
   const context = `${corte}|${semestre}`;
@@ -34,7 +34,7 @@ export function useProgramPracticeFilters(corte: string, semestre: string) {
   const change = (next: ProgramSelection) => setSelection({ context, ...next });
   return {
     idPrograma: current.programa, idPractica: current.practica,
-    setIdPrograma: (programa: string) => change(normalizeProgramSelection(programs, semestre, { ...current, programa })),
+    setIdPrograma: (programa: string) => change(selectProgram(programs, semestre, programa)),
     setIdPractica: (practica: string) => change({ programa: '', practica }),
     reset: () => change(emptyProgramSelection), ready,
     error: failure?.corte === corte ? failure.message : null,
@@ -71,7 +71,7 @@ export function ProgramPracticeFilters({ filters }: { filters: ReturnType<typeof
       </select>
       <p id={`${id}-help`} className="mt-1 text-[11px] text-slate-600" role="status">
         {filters.loading ? 'Consultando clasificación del corte…' : filters.idPrograma
-          ? `${selectedPractice ? practiceLabel(selectedPractice) : ''}. Definida por el programa; selecciona Todos los programas para cambiarla.`
+          ? `${selectedPractice ? practiceLabel(selectedPractice) : ''}. Definida por el programa; Todos los programas restablece ambos filtros.`
           : 'Agrupa programas por técnica única o combinación de técnicas (MIXTO).'}
       </p>
       {filters.error && <div role="alert" className="mt-1 text-xs text-rose-700">{filters.error} <button type="button" onClick={filters.reload} className="underline">Reintentar</button></div>}
