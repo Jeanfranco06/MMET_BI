@@ -176,6 +176,12 @@ const SECCION_TO_OP_TAB: Partial<Record<SeccionId, OpTab>> = {
   'etl-control': 'etl',
 };
 
+function readSeccionFromUrl(): SeccionId {
+  if (typeof window === 'undefined') return 'resumen';
+  const param = new URLSearchParams(window.location.search).get('seccion');
+  return NAV_ITEMS.some((item) => item.id === param) ? (param as SeccionId) : 'resumen';
+}
+
 function getInitials(name: string): string {
   const cleaned = name.replace(/[^a-zA-Z0-9]/g, ' ').trim();
   const parts = cleaned.split(/\s+/).filter(Boolean);
@@ -211,6 +217,26 @@ export function DashboardApp() {
   const [error, setError] = useState<string | null>(null);
 
   const mobileDrawerRef = useRef<HTMLDialogElement | null>(null);
+
+  useEffect(() => {
+    setSeccion(readSeccionFromUrl());
+    const onPopState = () => setSeccion(readSeccionFromUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateTo = useCallback(
+    (target: SeccionId) => {
+      setSeccion(target);
+      if (typeof window !== 'undefined' && target !== readSeccionFromUrl()) {
+        const url = new URL(window.location.href);
+        if (target === 'resumen') url.searchParams.delete('seccion');
+        else url.searchParams.set('seccion', target);
+        window.history.pushState({ seccion: target }, '', url.toString());
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     api
@@ -262,6 +288,12 @@ export function DashboardApp() {
     await api.logout();
     setCurrentUser(null);
     setAuthState('signed-out');
+    setSeccion('resumen');
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('seccion');
+      window.history.replaceState({}, '', url.toString());
+    }
   };
 
   const cargarCabecera = useCallback(async () => {
@@ -301,10 +333,21 @@ export function DashboardApp() {
     setProgramaGlobal('');
   };
 
-  if (authState !== 'signed-in') {
+  if (authState === 'checking') {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6">
+        <div className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/90 px-5 py-3.5 text-sm font-medium text-slate-200 shadow-lg">
+          <RefreshCw className="w-4 h-4 animate-spin text-teal-400" aria-hidden="true" />
+          <span>Verificando sesión…</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (authState === 'signed-out') {
     return (
       <LoginScreen
-        checking={authState === 'checking'}
+        checking={false}
         busy={loginBusy}
         error={loginError}
         onSubmit={handleLogin}
@@ -389,7 +432,7 @@ export function DashboardApp() {
                     aria-current={active ? 'page' : undefined}
                     title={!isMobile && sidebarCollapsed ? shortLabel : undefined}
                     onClick={() => {
-                      setSeccion(id);
+                      navigateTo(id);
                       if (isMobile) setMobileNavOpen(false);
                     }}
                     className={`w-full flex items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition-all ${
@@ -660,7 +703,7 @@ export function DashboardApp() {
               facultadGlobal={facultadGlobal}
               practicaGlobal={practicaGlobal}
               programaGlobal={programaGlobal}
-              onNavigate={(target) => setSeccion(target)}
+              onNavigate={(target) => navigateTo(target)}
             />
           )}
 
@@ -673,7 +716,7 @@ export function DashboardApp() {
               facultadGlobal={facultadGlobal}
               practicaGlobal={practicaGlobal}
               programaGlobal={programaGlobal}
-              onNavigateReport={(target) => setSeccion(target)}
+              onNavigateReport={(target) => navigateTo(target)}
             />
           )}
 
