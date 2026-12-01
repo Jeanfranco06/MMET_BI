@@ -44,6 +44,7 @@ export class DatabaseTransaction {
     private finished = false;
     constructor(public readonly client: PoolClient) { }
     request() { return new TransactionRequest(this.client); }
+    // NestJS solicita COMMIT al servidor y devuelve la conexión al pool; no confirma dos bases a la vez.
     async commit() { if (this.finished)
         return; try {
         await this.client.query('COMMIT');
@@ -52,6 +53,7 @@ export class DatabaseTransaction {
         this.finished = true;
         this.client.release();
     } }
+    // Revierte solo una transacción aún abierta; después de commit() no intenta deshacer lo publicado.
     async rollback() { if (this.finished)
         return; try {
         await this.client.query('ROLLBACK');
@@ -67,6 +69,12 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     private pool: Pool;
     private dmPool: Pool;
     constructor(private readonly config: ConfigService) { }
+    // CONEXIONES: crea un pool pg independiente según OLTP_PG_* o DM_PG_*.
+    // El destino depende del perfil cargado: .env local o variables del perfil .env.oci.local.
+    // En OCI, 127.0.0.1:5433 es la entrada del túnel Bastion; PostgreSQL sigue en la nube.
+    // Este método no abre el túnel SSH: debe estar activo antes de conectar.
+    // *_PG_SSL=true activa TLS. verify-full valida certificado/nombre; require cifra sin validarlos.
+    // El código solo admite require con SSL activo y HOST=127.0.0.1; no verifica que exista un túnel.
     private createPool(prefix: 'OLTP' | 'DM') {
         const get = (key: string, fallback?: string) => this.config.get<string>(`${prefix}_PG_${key}`) || fallback;
         const tls = get('SSL', 'false') === 'true';
@@ -80,6 +88,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         pool.on('error', error => this.logger.error(`Conexión PostgreSQL ${prefix}: ${error.message}`));
         return pool;
     }
+    // Al arrancar NestJS, conecta a ambas bases y comprueba sus nombres; esto no dispara el ETL.
     async onModuleInit() {
         this.pool = this.createPool('OLTP');
         this.dmPool = this.createPool('DM');
@@ -97,6 +106,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     async onModuleDestroy() { await Promise.all([this.pool?.end(), this.dmPool?.end()]); }
     async query<T = any>(sql: string, params: Record<string, any> = {}): Promise<T[]> { return normalizeRows((await this.pool.query(bindParameters(sql, params))).rows); }
     async queryDm<T = any>(sql: string, params: Record<string, any> = {}): Promise<T[]> { return normalizeRows((await this.dmPool.query(bindParameters(sql, params))).rows); }
+    // ORIGEN: reserva una conexión OLTP y abre BEGIN. EtlService establece después el aislamiento.
     async beginTransaction() { const client = await this.pool.connect(); try {
         await client.query('BEGIN');
         return new DatabaseTransaction(client);
@@ -105,6 +115,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         client.release();
         throw e;
     } }
+    // DESTINO: abre otra transacción en el DM para función SQL, auditoría y confirmación conjunta.
     async beginDmTransaction() { const client = await this.dmPool.connect(); try {
         await client.query('BEGIN');
         return new DatabaseTransaction(client);

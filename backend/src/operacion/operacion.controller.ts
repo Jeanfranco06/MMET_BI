@@ -273,7 +273,8 @@ export class OperacionController {
   registrarAsistencia(@Body() dto: RegistrarAsistenciaDto) {
     return this.operacionService.registrarAsistencia(dto);
   }
-
+  // ENTRADA HTTP: POST /api/operacion/etl/ejecutar, restringida al rol ADMIN.
+  // Recibe la fecha y delega en OperacionService; la coordinación está en EtlService.run().
   @Post('etl/ejecutar')
   @Roles('ADMIN')
   ejecutarEtl(@Body() dto: EjecutarEtlDto) {

@@ -8,19 +8,21 @@ export class AnalyticsController {
   constructor(private readonly analyticsService: AnalyticsService) {}
 
   @Get('filtros')
-  getFiltros() {
-    return this.analyticsService.getFiltros();
+  getFiltros(@Query('corte') corte?: string) {
+    return this.analyticsService.getFiltros(corte);
   }
 
   @Get('resumen')
   getResumen(
     @Query('corte') corte?: string,
+    @Query('semestre') semestre?: string,
     @Query('id_programa') idPrograma?: string,
     @Query('id_practica') idPractica?: string,
     @Query('facultad') facultad?: string,
   ) {
     return this.analyticsService.getResumen({
       corte: corte || '2026-11-23',
+      semestre: semestre || undefined,
       idPrograma: idPrograma ? Number(idPrograma) : undefined,
       idPractica: idPractica ? Number(idPractica) : undefined,
       facultad: facultad || undefined,

@@ -9,6 +9,7 @@ import {
   type ImpactoPracticaRow,
   type ImpactoPracticasResponse,
 } from '@/lib/api';
+import { practiceName } from '@/lib/program-practice';
 import { AiReportButton } from './AiReportButton';
 import { SemaforoBadge } from './SemaforoBadge';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
@@ -109,19 +110,19 @@ export function EfectividadPracticaReport({
       {
         id: 'entidad',
         accessorFn: (r) =>
-          vista === 'practica' ? `${r.codigo_practica} ${r.nombre_practica}` : r.codigo_programa || '',
-        header: vista === 'practica' ? 'Práctica principal' : 'Programa / Cohorte',
+          vista === 'practica' ? `${r.codigo_practica} ${practiceName(r.nombre_practica)}` : r.codigo_programa || '',
+        header: vista === 'practica' ? 'Práctica del programa' : 'Programa / Cohorte',
         cell: ({ row }) =>
           vista === 'practica' ? (
             <div>
               <div className="font-bold text-slate-900">{row.original.codigo_practica}</div>
-              <div className="text-[11px] text-slate-500">{row.original.nombre_practica}</div>
+              <div className="text-[11px] text-slate-500">{practiceName(row.original.nombre_practica)}</div>
             </div>
           ) : (
             <div>
               <div className="font-bold text-slate-900">{compactPrograma(row.original.codigo_programa)}</div>
               <div className="text-[11px] text-slate-500">
-                {row.original.codigo_practica} · {row.original.nombre_practica}
+                {row.original.codigo_practica} · {practiceName(row.original.nombre_practica)}
               </div>
             </div>
           ),
@@ -132,7 +133,7 @@ export function EfectividadPracticaReport({
           vista === 'practica'
             ? r.tipo_practica || (r.es_mixto ? 'Mixto' : 'Unicomponente')
             : r.estado_programa || '—',
-        header: vista === 'practica' ? 'Tipo' : 'Estado',
+        header: vista === 'practica' ? 'Tipo de práctica' : 'Estado',
         cell: ({ getValue }) => (
           <span className="inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold">
             {String(getValue())}
@@ -230,10 +231,10 @@ export function EfectividadPracticaReport({
             </span>
           </div>
           <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight mt-1">
-            Efectividad Comparativa por Práctica de Bienestar
+            Efectividad Comparativa por Práctica del Programa
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Reporte tabular oficial de desempeño por técnica (P-01 a P-04 y MIXTO) frente a la meta operativa de KPI-05.
+            Reporte tabular oficial de desempeño por práctica del programa: técnica única (P-01 a P-04) o combinación de técnicas (MIXTO) frente a la meta operativa de KPI-05.
           </p>
         </div>
 
@@ -321,7 +322,7 @@ export function EfectividadPracticaReport({
               onChange={(e) => setVista(e.target.value as 'practica' | 'programa')}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             >
-              <option value="practica">Por Práctica Principal</option>
+              <option value="practica">Por Práctica del Programa</option>
               <option value="programa">Por Programa / Cohorte</option>
             </select>
           </div>
@@ -370,10 +371,11 @@ export function EfectividadPracticaReport({
           csvFilename={`RG02_efectividad_${vista}_${instrumento}_${corte}.csv`}
           csvColumns={[
             {
-              header: vista === 'practica' ? 'Código Práctica' : 'Código Programa',
+              header: vista === 'practica' ? 'Código Práctica del Programa' : 'Código Programa',
               accessor: (r) => (vista === 'practica' ? r.codigo_practica : r.codigo_programa),
             },
-            { header: 'Nombre Práctica', accessor: (r) => r.nombre_practica },
+            { header: 'Práctica del programa', accessor: (r) => practiceName(r.nombre_practica) },
+            { header: 'Tipo de práctica', accessor: (r) => r.tipo_practica || (r.es_mixto ? 'Mixto' : 'Unicomponente') },
             { header: 'Pares Válidos', accessor: (r) => r.pares_validos },
             { header: 'Promedio Inicial', accessor: (r) => (r.suprimido ? 'SUPRIMIDO' : r.promedio_inicial) },
             { header: 'Promedio Final', accessor: (r) => (r.suprimido ? 'SUPRIMIDO' : r.promedio_final) },

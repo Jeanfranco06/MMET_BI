@@ -1,5 +1,9 @@
--- PostgreSQL 17. Execute in mmet_bi_dm. Source snapshot is supplied by the backend.
--- One target transaction, serialized loads; an error preserves the previous published cut.
+-- TRANSFORMACIÓN Y CARGA: definición de la función instalada en PostgreSQL, base mmet_bi_dm.
+-- NestJS la invoca con SELECT dm.ejecutar_etl(fecha, snapshot_json); no ejecuta este archivo en cada ETL.
+-- Todo el cuerpo se procesa en el servidor DM (OCI cuando se usa ese perfil), no en NestJS.
+-- Recibe registros por JSON: no consulta directamente otra base OLTP ni abre conexiones hacia ella.
+-- Este script está controlado por checksum en db:init; incluso editar comentarios cambia su huella.
+-- Documentar el archivo no actualiza la función ya instalada ni requiere ejecutarlo sobre la base.
 CREATE OR REPLACE FUNCTION dm.ejecutar_etl(p_fecha_corte date, p_snapshot jsonb) RETURNS bigint
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -12,11 +16,16 @@ DECLARE
  v_incidencias integer := 0;
  v_count integer;
 BEGIN
+ -- Serializa las cargas del DM hasta terminar la transacción; no bloquea la extracción previa del OLTP.
  PERFORM pg_advisory_xact_lock(726384);
  INSERT INTO dm.etl_log_ejecuciones(fecha_corte,estado,mensaje) VALUES(p_fecha_corte,'EN_PROCESO','Carga desde snapshot PostgreSQL OLTP') RETURNING id_ejecucion_etl INTO v_id_ejecucion_etl;
+ -- El log queda fuera del bloque protegido: un fallo interno revierte la carga y permite registrar ERROR.
  BEGIN
+ -- 1. VALIDACIÓN Y STAGING: exige las 11 colecciones y una fecha presente en el calendario del DM.
  IF jsonb_typeof(p_snapshot) IS DISTINCT FROM 'object' OR EXISTS(SELECT 1 FROM unnest(ARRAY['estudiantes','programas','cat_practicas','cat_instrumentos','cat_categorias_evento_indice','eventos_indice','asignaciones','sesiones','asistencias','oportunidades_evaluacion','resultados_evaluacion']) AS k(name) WHERE jsonb_typeof(p_snapshot->k.name) IS DISTINCT FROM 'array') THEN RAISE EXCEPTION 'Snapshot OLTP incompleto o inválido'; END IF;
  IF NOT EXISTS(SELECT 1 FROM dm.DimTiempo WHERE sk_tiempo=v_sk_tiempo_corte) THEN RAISE EXCEPTION 'Fecha fuera del calendario del Data Mart'; END IF;
+  -- Convierte cada colección JSON en filas tipadas. Estas tablas residen en PostgreSQL DM,
+  -- son temporales de esta sesión y ON COMMIT DROP las elimina al confirmar la transacción externa.
   CREATE TEMP TABLE src_estudiantes (id_estudiante BIGINT, codigo_estudiante VARCHAR(50), edad_anios SMALLINT, sexo_codificado VARCHAR(20), facultad_o_area VARCHAR(80), carrera VARCHAR(120), ciclo_academico SMALLINT) ON COMMIT DROP;
   INSERT INTO pg_temp.src_estudiantes SELECT * FROM jsonb_populate_recordset(NULL::pg_temp.src_estudiantes, p_snapshot->'estudiantes');
   CREATE TEMP TABLE src_programas (id_programa BIGINT, codigo_programa VARCHAR(40), nombre_programa VARCHAR(150), periodo_academico VARCHAR(20), fecha_inicio DATE, fecha_cierre DATE, estado_programa VARCHAR(20), id_practica_principal SMALLINT) ON COMMIT DROP;
@@ -40,6 +49,7 @@ BEGIN
   CREATE TEMP TABLE src_resultados_evaluacion (id_resultado BIGINT, id_oportunidad BIGINT, puntaje_total SMALLINT, numero_version SMALLINT, fecha_realizacion DATE, en_ventana SMALLINT, es_vigente SMALLINT, estado_validez VARCHAR(15)) ON COMMIT DROP;
   INSERT INTO pg_temp.src_resultados_evaluacion SELECT * FROM jsonb_populate_recordset(NULL::pg_temp.src_resultados_evaluacion, p_snapshot->'resultados_evaluacion');
 
+ -- Índices y estadísticas para optimizar las uniones y agregaciones de las tablas temporales.
  CREATE INDEX ON pg_temp.src_resultados_evaluacion(id_oportunidad);
  CREATE INDEX ON pg_temp.src_oportunidades_evaluacion(id_asignacion,id_instrumento,momento);
  CREATE INDEX ON pg_temp.src_asistencias(id_asignacion,id_sesion);
@@ -56,6 +66,8 @@ BEGIN
  ANALYZE pg_temp.src_oportunidades_evaluacion;
  ANALYZE pg_temp.src_resultados_evaluacion;
         -- 2. SINCRONIZACIÓN IDEMPOTENTE DE DIMENSIONES DINÁMICAS (MERGE)
+        -- MERGE actualiza atributos existentes o inserta nuevos sin reemplazar las claves sustitutas.
+        -- No crea versiones históricas de atributos: se utilizan los valores actuales del snapshot.
         -- ====================================================================
 
         -- 2.1 DimEstudiante (minimización de datos: NO copia nombres, apellidos ni correo_institucional;
@@ -179,6 +191,8 @@ BEGIN
 
         -- ====================================================================
         -- 3. IDEMPOTENCIA: LIMPIAR CARGA PREVIA DEL MISMO CORTE
+        -- Solo reemplaza hechos del corte solicitado; conserva otros cortes y el historial de ejecuciones.
+        -- Reconstruye con estados actuales/vigentes del origen, no con una historia bitemporal completa.
         -- ====================================================================
         DELETE FROM dm.HechoResultadosEvaluacion     WHERE sk_tiempo_corte = v_sk_tiempo_corte;
         DELETE FROM dm.HechoCumplimientoEvaluaciones WHERE sk_tiempo_corte = v_sk_tiempo_corte;
@@ -285,6 +299,7 @@ BEGIN
               LEFT JOIN PrimeraAsistencia pa ON pa.id_asignacion = ba.id_asignacion
               LEFT JOIN ResumenAsistencia ra ON ra.id_asignacion = ba.id_asignacion
         )
+        -- CARGA: una fila por asignación y corte, vinculada a dimensiones y a esta ejecución ETL.
         INSERT INTO dm.HechoContinuidad (
             sk_tiempo_corte, sk_estudiante, sk_programa, sk_practica, sk_estado_continuidad,
             id_asignacion, EsEvaluable, Continua,
@@ -403,6 +418,8 @@ BEGIN
              WHERE op.aplicable = 1
                AND op.fecha_ventana_inicio <= v_fecha_corte
         )
+        -- CARGA: una fila por oportunidad y corte. Puede incluir oportunidades aún no elegibles,
+        -- siempre que su ventana ya haya iniciado; EsElegible determina su aporte al KPI-04.
         INSERT INTO dm.HechoCumplimientoEvaluaciones (
             id_oportunidad, sk_tiempo_corte, sk_tiempo_previsto, sk_tiempo_realizacion,
             sk_estudiante, sk_programa, sk_practica, sk_instrumento, sk_evento_indice,
@@ -618,6 +635,7 @@ BEGIN
               JOIN pg_temp.src_programas p ON p.id_programa = ini.id_programa
              WHERE ini.momento = 'INICIAL'
         )
+        -- CARGA: inserta pares compatibles y sus medidas; no recalcula puntajes desde respuestas por ítem.
         INSERT INTO dm.HechoResultadosEvaluacion (
             sk_tiempo_corte, sk_tiempo_final, sk_estudiante, sk_programa, sk_practica,
             sk_instrumento, sk_evento_indice,
@@ -656,10 +674,15 @@ BEGIN
         GET DIAGNOSTICS v_filas_resultados = ROW_COUNT;
 
 
+ -- AUDITORÍA: los contadores describen filas insertadas e incidencias de esta ejecución.
  UPDATE dm.etl_log_ejecuciones SET fin_ejecucion=clock_timestamp(),estado='EXITOSO',filas_continuidad=v_filas_continuidad,filas_cumplimiento=v_filas_cumplimiento,filas_resultados=v_filas_resultados,incidencias_detectadas=v_incidencias,mensaje='Carga completa' WHERE id_ejecucion_etl=v_id_ejecucion_etl;
  EXCEPTION WHEN OTHERS THEN
+ -- PostgreSQL revierte el bloque interno, incluidas dimensiones, hechos e incidencias allí generadas.
+ -- Conserva el corte previo y registra ERROR; el log persiste solo si la transacción externa confirma.
  UPDATE dm.etl_log_ejecuciones SET fin_ejecucion=clock_timestamp(),estado='ERROR',mensaje=left(SQLERRM,500) WHERE id_ejecucion_etl=v_id_ejecucion_etl;
  END;
+ -- Devuelve el ID, no todos los hechos. NestJS consulta el log, confirma y evalúa EXITOSO/ERROR.
+ -- La función no hace COMMIT: esa responsabilidad pertenece al coordinador EtlService.run().
  RETURN v_id_ejecucion_etl;
 END;
 $$;

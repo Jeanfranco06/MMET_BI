@@ -117,6 +117,44 @@ Las dos bases restauradas en OCI se alcanzan por el mismo túnel `127.0.0.1:5433
 
 ## Comprobaciones
 
+### Filtros Programa / Práctica del programa
+
+RO-01 y RG-01 comparten selectores dependientes: elegir una práctica limita los programas; elegir un programa determina y bloquea su práctica. Volver a «Todos los programas» habilita la práctica conservando la selección; «Limpiar filtros» restablece ambas. Cambiar semestre o corte limpia la selección. MIXTO se presenta como «Combinación de técnicas», conservando su código y las dimensiones PROGRAMA/PRÁCTICA.
+
+`GET /api/analytics/filtros?corte=AAAA-MM-DD` devuelve `corte_aplicado` usando la misma resolución de corte que los reportes. La relación programa/práctica se obtiene de los tres hechos únicamente en ese corte. Devuelve una fila por programa y `relacion_practica=DEFINIDA|AMBIGUA|SIN_DATOS`; en los dos últimos casos el identificador de práctica es NULL y el selector no permite elegir ese programa. Sin `corte`, conserva el catálogo de programas con la última relación disponible por programa, sin mezclar diferentes cortes. No se deducen técnicas desde códigos ni se convierte una selección múltiple de programas en MIXTO.
+
+El filtro global de práctica afecta a evolución/continuidad del tablero y KPI-01 a KPI-04 del resumen. Efectividad/KPI-05 conserva todas las prácticas del semestre/facultad para mantener su conjunto de comparación; cumplimiento del tablero no aplica práctica. La interfaz informa el alcance de cada pestaña. El resumen ahora admite y aplica `semestre` a KPI-01 a KPI-04; los totales institucionales mantienen su alcance general.
+
+Este cambio requiere desplegar **backend y frontend juntos** en OCI; no requiere SQL, migraciones de BD, recarga ETL ni modificación de las dimensiones. La protección adicional de coherencia técnica/sesión de programas unicomponente es un trabajo separado y no forma parte de este cambio de filtros.
+
+Validación: `npm.cmd run test:filters` en frontend; `npm.cmd test` en backend; con dos bases demo de prueba, `RUN_POSTGRES_INTEGRATION=1 node --test test/practica-filtros.integration.cjs`. Estas pruebas comprueban equivalencia de filtros compatibles, separación de cortes y detección de relaciones ambiguas; las simulaciones de históricos se revierten con ROLLBACK.
+
+### Actualización de preguntas PSS-10 / PCL-5 (30/11/2026)
+
+En una instalación existente, desde `backend`, ejecutar **solo**:
+
+```powershell
+npm.cmd run db:forms
+```
+
+Aplica `sql_postgres/09_cuestionarios_textos_20261130.sql` únicamente al OLTP del perfil cargado, con registro de checksum y transacción. No ejecutar `db:init` ni `db:seed` para actualizar una instalación existente. No cambia tablas/columnas, el esquema del Data Mart ni los puntajes históricos. Las instalaciones demo nuevas lo reciben al finalizar `db:seed`.
+
+El mismo comando aplica después `10_cuestionarios_pendientes_legado.sql`: actualiza también una oportunidad sin respuestas ni borrador cuando su pareja tiene un resultado importado sin versión de contenido. Mantiene ese resultado histórico con versión NULL; esa combinación ya era incompatible y continúa excluida de los pares del DM. No migra oportunidades cuyo par ya se inició con una versión conocida.
+
+Publica las versiones `MMET-ES-2026-11-30` de ambos instrumentos con los textos facilitados por el responsable del proyecto. Conserva literalmente el ítem 8 PSS-10 («ha sentido al control de todo»); no se corrige su redacción silenciosamente ni se presenta como una nueva validación psicométrica. PSS-10 invierte 4, 5, 7 y 8; PCL-5 suma directamente sus 20 respuestas.
+
+Las nuevas inscripciones PSS-10 seleccionan la última versión publicada. Las oportunidades existentes cambian juntas (inicial/final, misma inscripción/instrumento/evento) solo si ninguna tiene resultados, ni siquiera reemplazados, ni borradores. Si falta una de las oportunidades o el par ya comenzó, conserva la versión anterior para preservar respuestas, correcciones y compatibilidad analítica. No se crean oportunidades PCL-5 ni se modifican ventanas o eventos mediante esta migración. El portal y la corrección siguen leyendo el contenido de la versión asignada; recargar la página tras actualizar.
+
+Para OCI, desplegar este SQL y el nuevo comando de backend y ejecutar `npm.cmd run db:forms` con el perfil **OLTP de OCI** cargado y su túnel activo, durante mantenimiento sin envíos ni formularios abiertos. La migración toma bloqueos de escritura para proteger los registros concurrentes. No hace falta modificar ni recargar el Data Mart por este cambio de contenido; las nuevas respuestas entran en el siguiente ETL ordinario. No se ha aplicado a OCI desde esta actualización local.
+
+Pruebas de integración del contenido (solo bases de prueba inicializadas con la demo; establecer ambos nombres `*_PG_DATABASE` a bases que contengan `test`):
+
+```powershell
+$env:RUN_FORM_MIGRATION_INTEGRATION='1'
+npm.cmd run build
+node --test test/formularios-migracion.test.cjs
+```
+
 ```powershell
 cd backend
 npm.cmd test

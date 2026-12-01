@@ -59,6 +59,7 @@ export function ResumenEjecutivoView({
     Promise.all([
       api.getResumen({
         corte,
+        semestre: semestre || undefined,
         facultad: facultadGlobal || undefined,
         id_practica: practicaGlobal || undefined,
         id_programa: programaGlobal || undefined,
@@ -249,6 +250,11 @@ export function ResumenEjecutivoView({
       )}
 
       {/* 5 Interactive KPI Cards */}
+      <p className="text-xs text-slate-600">
+        KPI-01 a KPI-04 usan el corte, semestre, facultad y práctica del programa seleccionados.
+        KPI-05 compara todas las prácticas del semestre y facultad, sin aplicar el filtro de práctica.
+        Los totales institucionales del encabezado conservan su alcance general al corte.
+      </p>
       {loading && !resumen ? (
         <KpiGridSkeleton count={5} />
       ) : resumen ? (
@@ -376,12 +382,12 @@ export function ResumenEjecutivoView({
           <>
             <ChartCard
               className="lg:col-span-7"
-              title="Reducción promedio PSS-10 por Práctica Principal"
+              title="Reducción promedio PSS-10 por Práctica del Programa"
               subtitle="Comparativo contra meta operativa de 4.0 puntos (solo prácticas con n ≥ 5 pares válidos). Clic para abrir RG-02."
               contextBadge="PSS-10 · Meta ≥ 4.0 pts"
               option={chartPracticasPss}
               height={270}
-              ariaLabel="Gráfico de barras de reducción promedio PSS-10 por práctica principal"
+              ariaLabel="Gráfico de barras de reducción promedio PSS-10 por práctica del programa"
               exportFilename={`resumen_practicas_pss10_${corte}.png`}
               interactiveHint
               onItemClick={() => onNavigate('practicas')}

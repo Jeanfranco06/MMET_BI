@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
 import {
   AlertTriangle,
@@ -13,6 +13,8 @@ import {
   UserX,
 } from 'lucide-react';
 import { api, type FiltrosResponse } from '@/lib/api';
+import { practiceName } from '@/lib/program-practice';
+import { ProgramPracticeFilters, useProgramPracticeFilters } from './ProgramPracticeFilters';
 import { AiReportButton } from './AiReportButton';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
@@ -95,8 +97,9 @@ function EstadoContinuidadBadge({ estado }: { estado: string }) {
 
 export function ContinuidadReport({ filtros, corteInicial, semestre }: ContinuidadReportProps) {
   const [corte, setCorte] = useState(corteInicial);
-  const [idPrograma, setIdPrograma] = useState('');
-  const [idPractica, setIdPractica] = useState('');
+  const programFilters = useProgramPracticeFilters(corte, semestre);
+  const { idPrograma, idPractica, ready: filtersReady } = programFilters;
+  const latestRequest = useRef(0);
   const [facultad, setFacultad] = useState('');
   const [ciclo, setCiclo] = useState('');
   const [estado, setEstado] = useState('');
@@ -106,6 +109,8 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
   const [error, setError] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
+    const request = ++latestRequest.current;
+    if (!filtersReady) { setData(null); setLoading(false); return; }
     setLoading(true);
     setError(null);
     try {
@@ -120,24 +125,22 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
         page: 1,
         pageSize: 250,
       });
-      setData(res);
+      if (request === latestRequest.current) setData(res);
     } catch (e: any) {
-      setError(e.message || 'No se pudo cargar el reporte RO-01.');
+      if (request === latestRequest.current) setError(e.message || 'No se pudo cargar el reporte RO-01.');
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
-  }, [corte, semestre, idPrograma, idPractica, facultad, ciclo, estado]);
+  }, [corte, semestre, idPrograma, idPractica, facultad, ciclo, estado, filtersReady]);
 
   useEffect(() => {
     cargar();
+    return () => { latestRequest.current++; };
   }, [cargar]);
 
   const rt = data?.resumen_total;
   const estudiantes: EstudianteContinuidadRow[] = data?.estudiantes || [];
 
-  const programasFiltrados = (filtros?.programas || []).filter(
-    (p) => !semestre || p.periodo_academico === semestre,
-  );
 
   const columns = useMemo<ColumnDef<EstudianteContinuidadRow, any>[]>(
     () => [
@@ -156,14 +159,15 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
         ),
       },
       {
-        accessorKey: 'codigo_programa',
-        header: 'Programa / Práctica',
+        id: 'codigo_programa',
+        accessorFn: (r) => `${r.codigo_programa} ${practiceName(r.nombre_practica)}`,
+        header: 'Programa / Práctica del programa',
         cell: ({ row }) => (
           <div>
             <div className="font-semibold text-slate-800">
               {compactPrograma(row.original.codigo_programa)}
             </div>
-            <div className="text-[11px] text-slate-500">{row.original.nombre_practica}</div>
+            <div className="text-[11px] text-slate-500">{practiceName(row.original.nombre_practica)}</div>
           </div>
         ),
       },
@@ -247,6 +251,8 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
           corte={data?.corte || corte}
           filtros={{
             semestre: semestre || 'TODOS',
+            id_programa: idPrograma || 'TODOS',
+            id_practica: idPractica || 'TODAS',
             facultad: facultad || 'TODAS',
             estado: estado || 'TODOS',
           }}
@@ -273,8 +279,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
           <button
             type="button"
             onClick={() => {
-              setIdPrograma('');
-              setIdPractica('');
+              programFilters.reset();
               setFacultad('');
               setCiclo('');
               setEstado('');
@@ -298,40 +303,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             />
           </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Programa
-            </label>
-            <select
-              value={idPrograma}
-              onChange={(e) => setIdPrograma(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todos</option>
-              {programasFiltrados.map((p) => (
-                <option key={p.id_programa} value={String(p.id_programa)}>
-                  {p.codigo_programa}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Práctica
-            </label>
-            <select
-              value={idPractica}
-              onChange={(e) => setIdPractica(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todas</option>
-              {(filtros?.practicas || []).map((p) => (
-                <option key={p.id_practica} value={String(p.id_practica)}>
-                  {p.codigo_practica} · {p.nombre_practica}
-                </option>
-              ))}
-            </select>
-          </div>
+          <ProgramPracticeFilters filters={programFilters} />
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
               Facultad / Área
@@ -410,7 +382,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
             { header: 'Facultad / Área', accessor: (r) => r.facultad_o_area },
             { header: 'Ciclo', accessor: (r) => r.ciclo_academico },
             { header: 'Programa', accessor: (r) => r.codigo_programa },
-            { header: 'Práctica', accessor: (r) => r.nombre_practica },
+            { header: 'Práctica del programa', accessor: (r) => practiceName(r.nombre_practica) },
             { header: 'Asistencias', accessor: (r) => r.asistencias },
             { header: 'Sesiones Exigibles', accessor: (r) => r.sesiones_exigibles },
             { header: '% Asistencia', accessor: (r) => r.asistencia_pct.toFixed(1) },

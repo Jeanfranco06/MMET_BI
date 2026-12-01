@@ -9,10 +9,15 @@ async function apply(db,file){const client=await db.connect();try{await client.q
   await apply(oltp,'02_reglas.sql');await apply(dm,'03_datamart.sql');await apply(dm,'04_etl.sql');
  }else if(mode==='seed'){
   await apply(oltp,'05_catalogos_y_formularios.sql');await apply(oltp,'06_datos_demo.sql');
+  await apply(oltp,'09_cuestionarios_textos_20261130.sql');
+  await apply(oltp,'10_cuestionarios_pendientes_legado.sql');
+ }else if(mode==='forms'){
+  await apply(oltp,'09_cuestionarios_textos_20261130.sql');
+  await apply(oltp,'10_cuestionarios_pendientes_legado.sql');
  }else if(mode==='verify'){
   await oltp.query(fs.readFileSync(path.join(root,'08_verificar_oltp.sql'),'utf8'));
   await dm.query(fs.readFileSync(path.join(root,'07_verificar_datamart.sql'),'utf8'));console.log('Integridad de OLTP y Data Mart: OK');
  }else if(mode==='etl'){
   require('reflect-metadata');const {ConfigService}=require('@nestjs/config');const {DatabaseService}=require('../dist/database/database.service');const {EtlService}=require('../dist/database/etl.service');const db=new DatabaseService(new ConfigService());await db.onModuleInit();try{console.log(JSON.stringify(await new EtlService(db).run(process.argv[3]||'2026-11-23'),null,2));}finally{await db.onModuleDestroy();}
- }else throw new Error('Uso: db.cjs init [--import export.json] | seed | verify | etl [AAAA-MM-DD]');
+ }else throw new Error('Uso: db.cjs init [--import export.json] | seed | forms | verify | etl [AAAA-MM-DD]');
 }finally{await Promise.all([oltp.end(),dm.end()]);}})().catch(e=>{console.error(e.message);process.exitCode=1;});

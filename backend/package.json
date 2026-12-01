@@ -11,6 +11,7 @@
     "start:prod": "node dist/main",
     "db:init": "node scripts/db.cjs init",
     "db:seed": "node scripts/db.cjs seed",
+    "db:forms": "node scripts/db.cjs forms",
     "db:etl": "npm run build && node scripts/db.cjs etl",
     "db:verify": "node scripts/db.cjs verify",
     "test:postgres": "npm run build && node --test test/postgres.integration.cjs",

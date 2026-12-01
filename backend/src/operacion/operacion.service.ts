@@ -697,7 +697,9 @@ WITH anterior AS MATERIALIZED (
       throw new BadRequestException(err?.message || 'Error al crear la sesión en PostgreSQL.');
     }
   }
-
+  // INICIO DEL ETL: el controlador delega aquí y este método llama al coordinador EtlService.run().
+  // Publica continuidad, cumplimiento y resultados; no ejecuta sus reglas analíticas en este método.
+  // Si no llega fecha, usa el corte fijo 2026-11-23 (no la fecha actual).
   async ejecutarEtl(fechaCorte?: string) {
     return this.etl.run(fechaCorte || '2026-11-23');
   }

@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { Calendar, Filter, Info, RotateCcw } from 'lucide-react';
 import { api, type FiltrosResponse } from '@/lib/api';
+import { ProgramPracticeFilters, useProgramPracticeFilters } from './ProgramPracticeFilters';
 import { AiReportButton } from './AiReportButton';
 import { SemaforoBadge } from './SemaforoBadge';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
@@ -40,9 +41,10 @@ function formatFechaEs(iso: string | null | undefined): string {
 
 export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionReportProps) {
   const [corte, setCorte] = useState(corteInicial);
+  const programFilters = useProgramPracticeFilters(corte, semestre);
+  const { idPrograma, idPractica, ready: filtersReady } = programFilters;
+  const latestRequest = useRef(0);
   const [facultad, setFacultad] = useState('');
-  const [idPractica, setIdPractica] = useState('');
-  const [idPrograma, setIdPrograma] = useState('');
   const [grupoEtario, setGrupoEtario] = useState('');
   const [sexo, setSexo] = useState('');
   const [instrumento, setInstrumento] = useState<'' | 'PSS-10' | 'PCL-5'>('');
@@ -54,6 +56,8 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
   const [error, setError] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
+    const request = ++latestRequest.current;
+    if (!filtersReady) { setData(null); setLoading(false); return; }
     setLoading(true);
     setError(null);
     try {
@@ -71,11 +75,11 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
         page: 1,
         pageSize: 100,
       });
-      setData(res);
+      if (request === latestRequest.current) setData(res);
     } catch (e: any) {
-      setError(e.message || 'No se pudo cargar el reporte RG-01.');
+      if (request === latestRequest.current) setError(e.message || 'No se pudo cargar el reporte RG-01.');
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [
     corte,
@@ -88,16 +92,17 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
     instrumento,
     categoriaEvento,
     agruparPor,
+    filtersReady,
   ]);
 
   useEffect(() => {
     cargar();
+    return () => { latestRequest.current++; };
   }, [cargar]);
 
   const limpiarFiltros = () => {
     setFacultad('');
-    setIdPractica('');
-    setIdPrograma('');
+    programFilters.reset();
     setGrupoEtario('');
     setSexo('');
     setInstrumento('');
@@ -105,9 +110,6 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
     setAgruparPor('programa');
   };
 
-  const programasFiltrados = (filtros?.programas || []).filter(
-    (p) => !semestre || p.periodo_academico === semestre,
-  );
 
   const filas: EvolucionRow[] = data?.filas || [];
   const totales: EvolucionRow[] = data?.totales_por_instrumento || [];
@@ -277,6 +279,8 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
           corte={data?.corte || corte}
           filtros={{
             semestre: semestre || 'TODOS',
+            id_programa: idPrograma || 'TODOS',
+            id_practica: idPractica || 'TODAS',
             facultad: facultad || 'TODAS',
             instrumento: instrumento || 'AMBOS',
             agrupar_por: agruparPor,
@@ -353,6 +357,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
               <option value="grupo_etario">Grupo etario</option>
             </select>
           </div>
+          <ProgramPracticeFilters filters={programFilters} />
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
               Facultad / Área
@@ -366,40 +371,6 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
               {(filtros?.facultades || []).map((f) => (
                 <option key={f} value={f}>
                   {f}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Práctica principal
-            </label>
-            <select
-              value={idPractica}
-              onChange={(e) => setIdPractica(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todas</option>
-              {(filtros?.practicas || []).map((p) => (
-                <option key={p.id_practica} value={String(p.id_practica)}>
-                  {p.codigo_practica} · {p.nombre_practica}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Programa / Cohorte
-            </label>
-            <select
-              value={idPrograma}
-              onChange={(e) => setIdPrograma(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todos</option>
-              {programasFiltrados.map((p) => (
-                <option key={p.id_programa} value={String(p.id_programa)}>
-                  {p.codigo_programa}
                 </option>
               ))}
             </select>

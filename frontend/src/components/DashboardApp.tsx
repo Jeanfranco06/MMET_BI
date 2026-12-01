@@ -285,9 +285,9 @@ export function DashboardApp() {
   const globalFilterCount = [
     semestre !== '2026-II' ? semestre || 'ALL' : '',
     corte !== '2026-11-23' ? corte : '',
-    facultadGlobal,
-    practicaGlobal,
-    programaGlobal,
+    seccion === 'resumen' || seccion === 'tablero' ? facultadGlobal : '',
+    seccion === 'resumen' || seccion === 'tablero' ? practicaGlobal : '',
+    seccion === 'resumen' || seccion === 'tablero' ? programaGlobal : '',
   ].filter(Boolean).length;
 
   const clearGlobalFilters = () => {
@@ -602,7 +602,7 @@ export function DashboardApp() {
                   </label>
 
                   <label className="block min-w-[170px]">
-                    <span className="block text-[11px] font-semibold text-slate-500 mb-1">Práctica</span>
+                    <span className="block text-[11px] font-semibold text-slate-500 mb-1">Práctica del programa</span>
                     <select
                       value={practicaGlobal}
                       onChange={(e) => setPracticaGlobal(e.target.value)}
@@ -611,7 +611,7 @@ export function DashboardApp() {
                       <option value="">Todas las prácticas</option>
                       {filtros?.practicas.map((p) => (
                         <option key={p.id_practica} value={p.id_practica}>
-                          {p.codigo_practica} · {p.nombre_practica}
+                          {p.codigo_practica} · {p.codigo_practica === 'MIXTO' ? 'Combinación de técnicas' : p.nombre_practica}
                         </option>
                       ))}
                     </select>
@@ -619,6 +619,13 @@ export function DashboardApp() {
                 </>
               )}
 
+              {(seccion === 'resumen' || seccion === 'tablero') && (
+                <p className="w-full text-xs text-slate-600">
+                  {seccion === 'resumen'
+                    ? 'Práctica del programa: filtra KPI-01 a KPI-04. KPI-05 compara todas las prácticas del semestre y facultad seleccionados.'
+                    : 'Práctica del programa: filtra Evolución y Continuidad. Efectividad y Control de Evaluaciones indican su alcance dentro de cada pestaña.'}
+                </p>
+              )}
               {globalFilterCount > 0 && (
                 <button
                   type="button"

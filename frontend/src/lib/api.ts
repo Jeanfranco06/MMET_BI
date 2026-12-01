@@ -45,11 +45,13 @@ async function apiPut<T>(path: string, body: Record<string, unknown>): Promise<T
 export type SemaforoEstado = 'BUENO' | 'REGULAR' | 'MALO' | 'SIN_DATOS' | 'SUPRIMIDO';
 
 export interface FiltrosResponse {
+  corte_aplicado?: string | null;
   practicas: Array<{
     id_practica: number;
     codigo_practica: string;
     nombre_practica: string;
     descripcion: string;
+    tipo_practica?: string;
     es_mixto: boolean;
   }>;
   programas: Array<{
@@ -57,9 +59,10 @@ export interface FiltrosResponse {
     codigo_programa: string;
     nombre_programa: string;
     periodo_academico: string;
-    id_practica_principal: number;
-    codigo_practica: string;
-    nombre_practica: string;
+    id_practica_principal: number | null;
+    relacion_practica?: 'DEFINIDA' | 'AMBIGUA' | 'SIN_DATOS';
+    codigo_practica: string | null;
+    nombre_practica: string | null;
     fecha_inicio: string;
     fecha_cierre: string;
     estado_programa: string;
@@ -281,8 +284,8 @@ export const api = {
   getMyEvaluation: (id: number) => apiGet<any>(`/estudiante/evaluaciones/${id}`),
   saveMyEvaluationDraft: (id: number, respuestas: Array<{ numero_item: number; valor: number }>) => apiPut<any>(`/estudiante/evaluaciones/${id}/borrador`, { respuestas }),
   submitMyEvaluation: (id: number, respuestas: Array<{ numero_item: number; valor: number }>, fecha_realizacion: string) => apiPost<any>(`/estudiante/evaluaciones/${id}/enviar`, { respuestas, fecha_realizacion }),
-  getFiltros: () => apiGet<FiltrosResponse>('/analytics/filtros'),
-  getResumen: (params: { corte: string; id_programa?: string; id_practica?: string; facultad?: string }) =>
+  getFiltros: (corte?: string) => apiGet<FiltrosResponse>(`/analytics/filtros${corte ? `?corte=${encodeURIComponent(corte)}` : ''}`),
+  getResumen: (params: { corte: string; semestre?: string; id_programa?: string; id_practica?: string; facultad?: string }) =>
     apiGet<ResumenResponse>('/analytics/resumen', params),
   getEvolucion: (params: {
     corte: string;

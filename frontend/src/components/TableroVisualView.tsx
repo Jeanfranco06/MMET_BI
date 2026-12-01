@@ -1080,6 +1080,13 @@ export function TableroVisualView({
         </div>
       )}
 
+      <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+        {activeTab === 'practicas'
+          ? 'Alcance: corte, semestre y facultad. Compara todas las prácticas del programa; el filtro global de práctica no se aplica para conservar el conjunto de comparación de KPI-05.'
+          : activeTab === 'cumplimiento'
+            ? 'Alcance: corte, semestre, facultad e instrumento. El filtro global de práctica del programa no se aplica a esta pestaña.'
+            : 'Alcance: corte, semestre, facultad y práctica del programa. MIXTO reúne programas que combinan técnicas; no representa una técnica de sesión.'}
+      </p>
       {/* =================================================================== */}
       {/* PANEL 1: EVOLUCIÓN ESTRÉS Y TRAUMA (KPI-01 · KPI-02)                */}
       {/* =================================================================== */}
@@ -1258,14 +1265,14 @@ export function TableroVisualView({
               value={prVista}
               onChange={(v) => setPrVista(v)}
               options={[
-                { value: 'practica', label: 'Por Práctica' },
+                { value: 'practica', label: 'Por Práctica del Programa' },
                 { value: 'programa', label: 'Por Programa / Cohorte' },
               ]}
             />
           </div>
 
           <CrossFilterBanner
-            items={prCrossKey ? [{ label: prVista === 'practica' ? 'Práctica' : 'Programa', value: prCrossKey, onClear: () => setPrCrossKey(null) }] : []}
+            items={prCrossKey ? [{ label: prVista === 'practica' ? 'Práctica del programa' : 'Programa', value: prCrossKey, onClear: () => setPrCrossKey(null) }] : []}
             onClearAll={() => setPrCrossKey(null)}
           />
 

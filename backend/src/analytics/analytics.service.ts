@@ -5,6 +5,7 @@ export type SemaforoEstado = 'BUENO' | 'REGULAR' | 'MALO' | 'SIN_DATOS' | 'SUPRI
 
 interface FiltrosQuery {
   corte: string;
+  semestre?: string;
   idPrograma?: number;
   idPractica?: number;
   facultad?: string;
@@ -92,7 +93,8 @@ export class AnalyticsService {
     return { skCorte: targetSk, fechaAplicada: clean };
   }
 
-  async getFiltros() {
+  async getFiltros(corte?: string) {
+    const contexto = corte ? await this.resolveCorteDm(corte) : null;
     const [
       practicas,
       programas,
@@ -115,9 +117,21 @@ export class AnalyticsService {
         ORDER BY id_practica
       `),
       this.db.queryDm(`
-        WITH prog_pract AS (
-          SELECT DISTINCT sk_programa, sk_practica
-          FROM dm.HechoContinuidad
+        WITH relaciones AS (
+          SELECT sk_programa, sk_practica, sk_tiempo_corte FROM dm.HechoContinuidad
+          UNION
+          SELECT sk_programa, sk_practica, sk_tiempo_corte FROM dm.HechoCumplimientoEvaluaciones
+          UNION
+          SELECT sk_programa, sk_practica, sk_tiempo_corte FROM dm.HechoResultadosEvaluacion
+        ), cortes AS (
+          SELECT sk_programa, MAX(sk_tiempo_corte) AS corte FROM relaciones
+          WHERE (@skCorte IS NULL OR sk_tiempo_corte = @skCorte)
+          GROUP BY sk_programa
+        ), prog_pract AS (
+          SELECT r.sk_programa, COUNT(DISTINCT r.sk_practica) AS cantidad,
+            CASE WHEN COUNT(DISTINCT r.sk_practica)=1 THEN MIN(r.sk_practica) END AS sk_practica
+          FROM relaciones r JOIN cortes c ON c.sk_programa=r.sk_programa AND c.corte=r.sk_tiempo_corte
+          GROUP BY r.sk_programa
         )
         SELECT
           p.id_programa,
@@ -127,6 +141,7 @@ export class AnalyticsService {
           pr.id_practica AS id_practica_principal,
           pr.codigo_practica,
           pr.nombre_practica,
+          CASE WHEN pp.cantidad=1 THEN 'DEFINIDA' WHEN pp.cantidad>1 THEN 'AMBIGUA' ELSE 'SIN_DATOS' END AS relacion_practica,
           to_char(p.fecha_inicio, 'YYYY-MM-DD') AS fecha_inicio,
           to_char(p.fecha_cierre, 'YYYY-MM-DD') AS fecha_cierre,
           p.estado_programa
@@ -134,7 +149,7 @@ export class AnalyticsService {
         LEFT JOIN prog_pract pp ON pp.sk_programa = p.sk_programa
         LEFT JOIN dm.DimPractica pr ON pr.sk_practica = pp.sk_practica
         ORDER BY p.fecha_inicio, p.id_programa
-      `),
+      `, { skCorte: contexto?.skCorte ?? null }),
       this.db.queryDm(`
         SELECT DISTINCT facultad_o_area AS facultad
         FROM dm.DimEstudiante
@@ -178,6 +193,7 @@ export class AnalyticsService {
     ]);
 
     return {
+      corte_aplicado: contexto?.fechaAplicada ?? null,
       practicas,
       programas,
       facultades: facultades.map((f) => f.facultad),
@@ -195,6 +211,7 @@ export class AnalyticsService {
     const { skCorte, fechaAplicada } = await this.resolveCorteDm(f.corte);
     const params: Record<string, any> = {
       skCorte,
+      semestre: f.semestre ?? null,
       idPrograma: f.idPrograma ?? null,
       idPractica: f.idPractica ?? null,
       facultad: f.facultad ?? null,
@@ -219,6 +236,7 @@ export class AnalyticsService {
         JOIN dm.DimPractica   pr ON pr.sk_practica   = h.sk_practica
         JOIN dm.DimEstudiante  e ON e.sk_estudiante  = h.sk_estudiante
         WHERE h.sk_tiempo_corte = @skCorte
+          AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
           AND (@idPractica IS NULL OR pr.id_practica = @idPractica)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
@@ -244,6 +262,7 @@ export class AnalyticsService {
         JOIN dm.DimEstudiante        e  ON e.sk_estudiante         = h.sk_estudiante
         JOIN dm.DimEstadoContinuidad ec ON ec.sk_estado_continuidad = h.sk_estado_continuidad
         WHERE h.sk_tiempo_corte = @skCorte
+          AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
           AND (@idPractica IS NULL OR pr.id_practica = @idPractica)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
@@ -266,6 +285,7 @@ export class AnalyticsService {
         JOIN dm.DimPractica   pr ON pr.sk_practica  = h.sk_practica
         JOIN dm.DimEstudiante e  ON e.sk_estudiante = h.sk_estudiante
         WHERE h.sk_tiempo_corte = @skCorte
+          AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
           AND (@idPractica IS NULL OR pr.id_practica = @idPractica)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
@@ -621,6 +641,8 @@ export class AnalyticsService {
           p.nombre_programa,
           pr.codigo_practica,
           pr.nombre_practica,
+          pr.tipo_practica,
+          pr.es_mixto,
           p.estado_programa,
           SUM(CAST(h.ParesValidos AS INT)) AS pares_validos,
           CAST(SUM(CAST(h.SumaInicial AS DECIMAL(12,4))) / NULLIF(SUM(CAST(h.ParesValidos AS DECIMAL(12,4))), 0) AS DECIMAL(6,2)) AS promedio_inicial,
@@ -638,7 +660,7 @@ export class AnalyticsService {
           AND i.codigo_instrumento = @instrumento
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
-        GROUP BY p.id_programa, p.codigo_programa, p.nombre_programa, pr.codigo_practica, pr.nombre_practica, p.estado_programa
+        GROUP BY p.id_programa, p.codigo_programa, p.nombre_programa, pr.codigo_practica, pr.nombre_practica, pr.tipo_practica, pr.es_mixto, p.estado_programa
         ORDER BY
           CASE WHEN SUM(CAST(h.ParesValidos AS INT)) >= 5 THEN 0 ELSE 1 END,
           CAST(SUM(CAST(h.PuntosReduccion AS DECIMAL(12,4))) / NULLIF(SUM(CAST(h.ParesValidos AS DECIMAL(12,4))), 0) AS DECIMAL(6,2)) DESC
