@@ -269,6 +269,8 @@ export type Tecnica={id_practica:number;codigo_practica:string;nombre_practica:s
 export type ProgramaForm={codigo_programa:string;nombre_programa:string;periodo_academico:string;fecha_inicio:string;fecha_cierre:string;ventana_inicial_inicio:string;ventana_inicial_fin:string;ventana_final_inicio:string;ventana_final_fin:string;practicas:number[]};
 export type ProgramaOltp=Omit<ProgramaForm,'practicas'> & {id_programa:number;estado_programa:string;codigo_intervencion:string;nombre_intervencion:string;practicas:Tecnica[];composicion_editable:boolean};
 export const api = {
+  estadoSesion: (id: number, body: {estado: 'REALIZADA'|'CANCELADA'|'NO_REALIZADA'; estado_esperado: string; revision_esperada: string; motivo?: string}) =>
+    apiPost<{ok:boolean;sin_cambio:boolean;mensaje:string}>(`/operacion/sesiones/${id}/estado`,body),
   getProgramas:()=>apiGet<ProgramaOltp[]>('/operacion/programas'),
   getCatalogoOperativo:()=>apiGet<{programas:ProgramaOltp[];practicas:Tecnica[]}>('/operacion/programas/catalogo'),
   crearPrograma:(body:ProgramaForm)=>apiPost<ProgramaOltp>('/operacion/programas',body),

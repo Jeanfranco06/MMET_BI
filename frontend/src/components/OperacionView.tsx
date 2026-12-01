@@ -36,6 +36,7 @@ import {
 } from '@/lib/api';
 import { ResponsiveTable, type TableColumn } from './ResponsiveTable';
 import { ModalDialog } from './ModalDialog';
+import { SessionStateActions } from './SessionStateActions';
 import { TableSkeleton } from './UiStates';
 
 export type OpTab = 'estudiantes' | 'asistencias' | 'sesiones' | 'correcciones' | 'etl';
@@ -45,6 +46,7 @@ interface OperacionViewProps {
   filtros: FiltrosResponse | null;
   userRole: string;
   onDataMutated: () => void;
+  onOpenAttendance: () => void;
 }
 
 const TAB_HEADER_META: Record<
@@ -89,7 +91,7 @@ const TAB_HEADER_META: Record<
   },
 };
 
-export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataMutated }: OperacionViewProps) {
+export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataMutated, onOpenAttendance }: OperacionViewProps) {
   const [operativo,setOperativo] = useState<Awaited<ReturnType<typeof api.getCatalogoOperativo>>|null>(null);
   const [catalogError,setCatalogError] = useState('');
   useEffect(()=>{let active=true;api.getCatalogoOperativo().then(c=>{if(active)setOperativo(c);}).catch(e=>{if(active)setCatalogError(e.message);});return ()=>{active=false;};},[activeTab,filtrosBi]);
@@ -429,7 +431,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
         const realizadas = list.filter((s) => s.estado_sesion === 'REALIZADA');
         const defaultSes = realizadas.length ? realizadas[realizadas.length - 1] : list[0];
         if (defaultSes) {
-          setPaseSesionId(String(defaultSes.id_sesion));
+          setPaseSesionId(previous => list.some(s=>String(s.id_sesion)===previous) ? previous : String(defaultSes.id_sesion));
         } else {
           setPaseSesionId('');
           setPaseSesionMeta(null);
@@ -858,6 +860,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       ),
     },
     { key: 'asis', header: 'Asistieron / Faltaron', render: (r) => `${r.total_asistieron} / ${r.total_faltaron}` },
+    { key: 'acciones', header: 'Gestión de estado', render: (r) => <SessionStateActions session={r} role={userRole} onSaved={async()=>{await cargar(); if(paseProgramaId) setPaseSesiones(await api.getSesiones(paseProgramaId)); if(paseSesionId) await cargarParticipantesSesion(Number(paseSesionId));}} onAttendance={()=>{setPaseProgramaId(String(r.id_programa));setPaseSesionId(String(r.id_sesion));onOpenAttendance();}}/> },
   ];
 
   const sesionSeleccionadaEsRealizada = paseSesionMeta?.estado_sesion === 'REALIZADA';

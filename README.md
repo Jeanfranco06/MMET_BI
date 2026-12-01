@@ -193,3 +193,35 @@ npm.cmd run test:postgres
 ```
 
 Las pruebas de integración esperan la instalación demo en esas bases. Prueban dos conexiones, filtros/reportes, idempotencia y reversión ETL, operaciones, login, borradores y correcciones. No son pruebas destructivas sobre las bases del usuario.
+
+## Cierre y corrección de sesiones
+
+En **Operación Transaccional → Sesiones**, seleccione el programa y use la columna **Gestión de estado** para marcar la misma sesión como realizada, cancelada o no realizada. Los estados REALIZADA y NO_REALIZADA requieren que haya terminado el horario previsto, según el reloj del servidor. **Actualizar** vuelve a consultar esa disponibilidad. Al realizarla, **Ir al pase de lista** abre exactamente esa sesión.
+
+ADMIN y COORDINACION gestionan programas abiertos; solo ADMIN regulariza programas finalizados/cancelados. Cancelación, no realización, correcciones y regularizaciones requieren motivo. Una realizada con cualquier registro de asistencia o retiro no puede pasar a un estado no realizado. No se borran marcas ni se reabre el programa. Historial registra autor, instante, motivo y estados anterior/nuevo; los autores históricos desconocidos permanecen nulos.
+
+### Actualización de la base existente
+
+Después de las migraciones de composición 11–14, detener API/ETL y ejecutar desde `backend`:
+
+```powershell
+npm.cmd run db:migrate-sessions -- --backup-dir "../.local/respaldo-sesiones-17"
+```
+
+El directorio debe ser nuevo. La migración 17 respalda el OLTP, verifica conservación de sesiones/historial y registra checksum; una reejecución verificada no repite cambios. Reiniciar backend y frontend con código compatible. La base local de trabajo ya fue actualizada el 01/12/2026; evidencia y respaldo: `.local/sessions-local-migration-1796166924816`. No requiere volver a poblar datos ni ejecutar ETL por la migración.
+
+Para OCI, respaldar y aplicar el mismo comando con las conexiones de ese entorno, con API/ETL detenidos, y desplegar código compatible. No se ejecutó esta actualización en la nube. La migración añade autor/motivo al historial, reglas transaccionales y los permisos mínimos de transición/bloqueo si existe `mmet_oltp_app`. Docker demo ejecuta la migración después del seed y la composición. Para revertir, detener la aplicación nueva y restaurar el respaldo OLTP con el código anterior; no restaurar sobre una base con nuevos registros sin plan de recuperación.
+
+BI conserva la última carga hasta ejecutar ETL para el corte correspondiente. La corrección no modifica puntajes, ventanas ni formación de pares. El ETL actual utiliza el estado vigente de la sesión; una regularización retrospectiva puede cambiar un corte al recargarlo. Esta mejora no incorpora reconstrucción bitemporal ni corrige la reactivación por asistencia detectada en A02.
+
+Prueba adicional en copias aisladas, después de aplicar migración 17:
+
+```powershell
+$env:RUN_SESSIONS_INTEGRATION='1'
+$env:OLTP_PG_DATABASE='mmet_sessions_test_oltp'
+$env:DM_PG_DATABASE='mmet_sessions_test_dm'
+npm.cmd run build
+node --test test/sesiones.integration.cjs
+```
+
+La validación incluye permisos, futuro y fin previsto, corrección/motivo, conservación de retiros, reintentos, dos cierres simultáneos, asistencia concurrente con corrección y conservación de pares tras ETL. Se comprobó además instalación demo nueva, reejecución de migración y navegación en navegador por los tres estados y el pase de lista de una sesión distinta de la última.

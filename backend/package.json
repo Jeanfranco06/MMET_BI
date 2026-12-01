@@ -13,6 +13,7 @@
     "db:seed": "node scripts/db.cjs seed",
     "db:forms": "node scripts/db.cjs forms",
     "db:migrate-programs": "node scripts/migrate-programs.cjs",
+    "db:migrate-sessions": "node scripts/migrate-sessions.cjs",
     "db:etl": "npm run build && node scripts/db.cjs etl",
     "db:verify": "node scripts/db.cjs verify",
     "test:postgres": "npm run build && node --test test/postgres.integration.cjs",

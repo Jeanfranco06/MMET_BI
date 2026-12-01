@@ -767,6 +767,7 @@ export function DashboardApp() {
               filtros={filtros}
               userRole={currentUser?.rol || ''}
               onDataMutated={handleDataMutated}
+              onOpenAttendance={() => navigateTo('oltp-asistencias')}
             />
           )}
 

@@ -59,7 +59,7 @@ services:
     restart: unless-stopped
   db-init:
     <<: *backend
-    command: ["sh", "-c", "npm run db:init && npm run db:seed && npm run db:migrate-programs -- --backup-dir /app/backups/$(date +%s) && node scripts/db.cjs etl 2026-11-23"]
+    command: ["sh", "-c", "npm run db:init && npm run db:seed && npm run db:migrate-programs -- --backup-dir /app/backups/$(date +%s) && npm run db:migrate-sessions -- --backup-dir /app/backups/sessions-$(date +%s) && node scripts/db.cjs etl 2026-11-23"]
     volumes: ["mmet_migration_backups:/app/backups"]
     restart: "no"
   backend:

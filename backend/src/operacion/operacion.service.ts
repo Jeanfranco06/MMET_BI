@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EtlService } from '../database/etl.service';
 import { DatabaseService } from '../database/database.service';
 import {
@@ -6,6 +6,7 @@ import {
   CrearEstudianteDto,
   CrearEventoIndiceDto,
   CrearSesionDto,
+  EstadoSesionDto,
   RegistrarAsistenciaDto,
   RegistrarResultadoDto,
 } from './operacion.controller';
@@ -417,6 +418,12 @@ WITH instrumento AS (
         s.duracion_programada_min,
         to_char(s.fecha_sesion, 'YYYY-MM-DD') AS fecha_sesion,
         s.estado_sesion,
+        p.estado_programa,
+        s.fecha_cambio_estado::text AS revision_estado,
+        to_char(s.fecha_hora_inicio AT TIME ZONE 'America/Lima','HH24:MI') AS hora_inicio,
+        s.fecha_hora_inicio + make_interval(mins=>s.duracion_programada_min) AS fin_previsto,
+        clock_timestamp() >= s.fecha_hora_inicio + make_interval(mins=>s.duracion_programada_min) AS puede_confirmar,
+        (SELECT COUNT(*) FROM dbo.asistencias a WHERE a.id_sesion=s.id_sesion) AS registros_asistencia,
         (SELECT COUNT(*) FROM dbo.asistencias a WHERE a.id_sesion = s.id_sesion AND a.estado_asistencia = 'ASISTIO') AS total_asistieron,
         (SELECT COUNT(*) FROM dbo.asistencias a WHERE a.id_sesion = s.id_sesion AND a.estado_asistencia = 'INASISTENCIA') AS total_faltaron
       FROM dbo.sesiones s
@@ -592,6 +599,10 @@ WITH instrumento AS (
 
     const tx = await this.db.beginTransaction();
     try {
+      // Mismo orden que el cierre: programa, sesión y después inscripción.
+      await tx.client.query('SELECT id_programa FROM dbo.programas WHERE id_programa=$1 FOR UPDATE', [ses.id_programa]);
+      const actual = (await tx.client.query('SELECT estado_sesion FROM dbo.sesiones WHERE id_sesion=$1 FOR UPDATE', [dto.id_sesion])).rows[0];
+      if (!actual || (actual.estado_sesion !== 'REALIZADA' && estado !== 'RETIRO_BAJA')) throw new ConflictException('El estado de la sesión cambió; actualice el pase de lista.');
       const req = tx.request();
       req.input('idProg', Number(ses.id_programa));
       req.input('idAsig', dto.id_asignacion);
@@ -642,7 +653,35 @@ WITH anterior AS MATERIALIZED (
     }
   }
 
-  async crearSesion(dto: CrearSesionDto) {
+  async cambiarEstadoSesion(id: number, dto: EstadoSesionDto, actor: number) {
+    const tx = await this.db.beginTransaction();
+    try {
+      const ref = (await tx.client.query('SELECT id_programa FROM dbo.sesiones WHERE id_sesion=$1', [id])).rows[0];
+      if (!ref) throw new NotFoundException('Sesión no encontrada.');
+      await tx.client.query('SELECT id_programa FROM dbo.programas WHERE id_programa=$1 FOR UPDATE', [ref.id_programa]);
+      const current = (await tx.client.query('SELECT *,fecha_cambio_estado::text revision FROM dbo.sesiones WHERE id_sesion=$1 FOR UPDATE', [id])).rows[0];
+      const user = (await tx.client.query("SELECT rol FROM dbo.usuarios_sistema WHERE id_usuario=$1 AND activo=1 AND rol IN ('ADMIN','COORDINACION')", [actor])).rows[0];
+      if (!user) throw new ForbiddenException('No tiene permiso para gestionar sesiones.');
+      const program = (await tx.client.query('SELECT estado_programa FROM dbo.programas WHERE id_programa=$1', [ref.id_programa])).rows[0];
+      if (['FINALIZADO','CANCELADO'].includes(program.estado_programa) && user.rol !== 'ADMIN') throw new ForbiddenException('Solo ADMIN puede regularizar sesiones de programas cerrados.');
+      if (current.estado_sesion === dto.estado) {
+        await tx.commit();
+        return { ok: true, sin_cambio: true, mensaje: 'La sesión ya tiene ese estado; no se creó otro historial.' };
+      }
+      if (current.estado_sesion !== dto.estado_esperado || current.revision !== dto.revision_esperada) throw new ConflictException('Otro usuario cambió la sesión. Actualice y vuelva a revisar.');
+      await tx.client.query("SELECT set_config('mmet.actor_sesion',$1,true),set_config('mmet.motivo_sesion',$2,true)", [String(actor),dto.motivo?.trim() || '']);
+      await tx.client.query('UPDATE dbo.sesiones SET estado_sesion=$1 WHERE id_sesion=$2', [dto.estado,id]);
+      await tx.commit();
+      return { ok: true, sin_cambio: false, mensaje: 'Estado e historial guardados. Los reportes BI se actualizarán al ejecutar el ETL del corte correspondiente.' };
+    } catch (e) {
+      await tx.rollback();
+      if (e.getStatus) throw e;
+      if (e.code === '42501') throw new ForbiddenException(e.message);
+      throw new BadRequestException(e.message);
+    }
+  }
+
+  async crearSesion(dto: CrearSesionDto, actor?: number) {
     const [progRows, practRows] = await Promise.all([
       this.db.query(
         `SELECT id_programa, codigo_programa, estado_programa FROM dbo.programas WHERE id_programa = @id`,
@@ -667,28 +706,17 @@ WITH anterior AS MATERIALIZED (
     const estado = dto.estado_sesion || 'PROGRAMADA';
     const motivo = estado === 'REALIZADA' ? 'EJECUCION_NORMAL' : 'PROGRAMACION_INICIAL';
 
+    const tx = await this.db.beginTransaction();
     try {
-      const inserted = await this.db.query<any>(
-        `WITH nueva AS (INSERT INTO dbo.sesiones(id_programa,numero_sesion,id_practica_tecnica,modalidad,duracion_programada_min,fecha_sesion,fecha_hora_inicio,estado_sesion,motivo_estado_codigo) VALUES(@idPrograma,@numeroSesion,@idPractica,@modalidad,@duracion,CAST(@fecha AS DATE),CAST(@fechaHoraInicio AS TIMESTAMPTZ),@estado,@motivo) RETURNING *), historial AS (INSERT INTO dbo.historial_estados_sesion(id_sesion,estado_anterior,estado_nuevo,motivo_codigo) SELECT id_sesion,NULL,estado_sesion,motivo_estado_codigo FROM nueva) SELECT s.*,p.codigo_programa,cp.codigo_practica,cp.nombre_practica FROM nueva s JOIN dbo.programas p USING(id_programa) JOIN dbo.cat_practicas cp ON cp.id_practica=s.id_practica_tecnica`,
-        {
-          idPrograma: dto.id_programa,
-          numeroSesion: dto.numero_sesion,
-          idPractica: dto.id_practica_tecnica,
-          modalidad: dto.modalidad,
-          duracion: dto.duracion_programada_min,
-          fecha,
-          fechaHoraInicio,
-          estado,
-          motivo,
-        },
+      await tx.client.query("SELECT set_config('mmet.actor_sesion',$1,true),set_config('mmet.motivo_sesion','',true)", [actor ? String(actor) : '']);
+      const inserted = await tx.request().input('idPrograma',dto.id_programa).input('numeroSesion',dto.numero_sesion).input('idPractica',dto.id_practica_tecnica).input('modalidad',dto.modalidad).input('duracion',dto.duracion_programada_min).input('fecha',fecha).input('fechaHoraInicio',fechaHoraInicio).input('estado',estado).input('motivo',motivo).query(
+        `WITH nueva AS (INSERT INTO dbo.sesiones(id_programa,numero_sesion,id_practica_tecnica,modalidad,duracion_programada_min,fecha_sesion,fecha_hora_inicio,estado_sesion,motivo_estado_codigo) VALUES(@idPrograma,@numeroSesion,@idPractica,@modalidad,@duracion,CAST(@fecha AS DATE),CAST(@fechaHoraInicio AS TIMESTAMPTZ),@estado,@motivo) RETURNING *) SELECT s.*,p.codigo_programa,cp.codigo_practica,cp.nombre_practica FROM nueva s JOIN dbo.programas p USING(id_programa) JOIN dbo.cat_practicas cp ON cp.id_practica=s.id_practica_tecnica`
       );
+      await tx.commit();
+      return { ok: true, mensaje: 'Sesión guardada correctamente.', sesion: inserted.recordset[0] };
 
-      return {
-        ok: true,
-        mensaje: 'Sesión programada correctamente.',
-        sesion: inserted[0],
-      };
     } catch (err: any) {
+      await tx.rollback();
       if (err?.code === '23505') {
         throw new BadRequestException(
           `Ya existe la sesión número ${dto.numero_sesion} en el programa ${progRows[0].codigo_programa}.`,

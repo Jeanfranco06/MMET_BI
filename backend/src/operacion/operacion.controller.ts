@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, ParseIntPipe, Post, Query, Req } from '@nestjs/common';
 import {
   IsBoolean,
   IsDateString,
@@ -131,6 +131,17 @@ export class RegistrarAsistenciaDto {
   minutos?: number;
 }
 
+export class EstadoSesionDto {
+  @IsIn(['REALIZADA', 'CANCELADA', 'NO_REALIZADA'])
+  estado: 'REALIZADA' | 'CANCELADA' | 'NO_REALIZADA';
+  @IsIn(['PROGRAMADA', 'REALIZADA', 'CANCELADA', 'NO_REALIZADA'])
+  estado_esperado: string;
+  @IsString() @MinLength(1) @MaxLength(100)
+  revision_esperada: string;
+  @IsOptional() @IsString() @MaxLength(500)
+  motivo?: string;
+}
+
 export class CrearSesionDto {
   @IsInt()
   @Min(1)
@@ -258,8 +269,14 @@ export class OperacionController {
 
   @Post('sesiones')
   @Roles('ADMIN', 'COORDINACION')
-  crearSesion(@Body() dto: CrearSesionDto) {
-    return this.operacionService.crearSesion(dto);
+  crearSesion(@Body() dto: CrearSesionDto, @Req() req: any) {
+    return this.operacionService.crearSesion(dto, req.user.id_usuario);
+  }
+
+  @Post('sesiones/:id/estado')
+  @Roles('ADMIN', 'COORDINACION')
+  cambiarEstadoSesion(@Param('id', ParseIntPipe) id: number, @Body() dto: EstadoSesionDto, @Req() req: any) {
+    return this.operacionService.cambiarEstadoSesion(id, dto, req.user.id_usuario);
   }
 
   @Get('oportunidades-abiertas')
