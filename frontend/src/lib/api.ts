@@ -243,8 +243,10 @@ export interface ParticipanteSesionRow {
   facultad_o_area: string;
   carrera: string;
   estado_asignacion: string;
+  estado_en_sesion?: string;
   fecha_inscripcion?: string | null;
   fecha_retiro: string | null;
+  reincorporacion_programada?: string | null;
   estado: EstadoAsistenciaOltp;
   minutos_asistidos: number | null;
 }
@@ -262,6 +264,9 @@ export interface ParticipantesSesionResponse {
     duracion_programada_min: number;
     fecha_sesion: string;
     estado_sesion: string;
+    estado_programa?: string;
+    programa_fecha_inicio?: string | null;
+    programa_fecha_cierre?: string | null;
   };
   participantes: ParticipanteSesionRow[];
 }
@@ -424,10 +429,15 @@ export const api = {
       fecha_retiro: string | null;
     }>('/operacion/asistencias', body),
   reincorporarAsignacion: (idAsignacion: number, body: { fecha_reincorporacion?: string; motivo: string }) =>
-    apiPost<{ ok: boolean; mensaje: string; asignacion: { id_asignacion: number; estado_asignacion: string; fecha_retiro: string | null } }>(
-      `/operacion/asignaciones/${idAsignacion}/reincorporar`,
-      body,
-    ),
+    apiPost<{
+      ok: boolean;
+      programada: boolean;
+      fecha_reincorporacion: string;
+      mensaje: string;
+      asignacion: { id_asignacion: number; estado_asignacion: string; fecha_retiro: string | null };
+    }>(`/operacion/asignaciones/${idAsignacion}/reincorporar`, body),
+  cancelarReincorporacionProgramada: (idAsignacion: number, body: { motivo: string }) =>
+    apiPost<{ ok: boolean; mensaje: string }>(`/operacion/asignaciones/${idAsignacion}/reincorporacion/cancelar`, body),
   crearSesion: (body: {
     id_programa: number;
     numero_sesion: number;

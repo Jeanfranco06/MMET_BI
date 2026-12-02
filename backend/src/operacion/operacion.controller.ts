@@ -193,6 +193,13 @@ export class ReincorporarAsignacionDto {
   motivo: string;
 }
 
+export class CancelarReincorporacionDto {
+  @IsString()
+  @MinLength(6, { message: 'El motivo de cancelación debe tener al menos 6 caracteres.' })
+  @MaxLength(500)
+  motivo: string;
+}
+
 export class AsignarPcl5Dto {
   @IsInt()
   @Min(1)
@@ -276,6 +283,16 @@ export class OperacionController {
     @Req() req: any,
   ) {
     return this.operacionService.reincorporarAsignacion(id, dto, req.user?.id_usuario);
+  }
+
+  @Post('asignaciones/:id/reincorporacion/cancelar')
+  @Roles('ADMIN', 'COORDINACION')
+  cancelarReincorporacionProgramada(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CancelarReincorporacionDto,
+    @Req() req: any,
+  ) {
+    return this.operacionService.cancelarReincorporacionProgramada(id, dto, req.user?.id_usuario);
   }
 
   @Get('categorias-evento')

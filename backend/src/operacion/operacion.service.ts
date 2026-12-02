@@ -623,7 +623,10 @@ WITH instrumento AS (
         s.modalidad,
         s.duracion_programada_min,
         to_char(s.fecha_sesion, 'YYYY-MM-DD') AS fecha_sesion,
-        s.estado_sesion
+        s.estado_sesion,
+        p.estado_programa,
+        to_char(p.fecha_inicio, 'YYYY-MM-DD') AS programa_fecha_inicio,
+        to_char(p.fecha_cierre, 'YYYY-MM-DD') AS programa_fecha_cierre
       FROM dbo.sesiones s
       JOIN dbo.programas p ON p.id_programa = s.id_programa
       JOIN dbo.cat_practicas cp ON cp.id_practica = s.id_practica_tecnica
@@ -648,8 +651,11 @@ WITH instrumento AS (
         e.facultad_o_area,
         e.carrera,
         asig.estado_asignacion,
+        dbo.estado_asignacion_en_fecha(asig.id_asignacion, CAST(@fechaSesion AS DATE)) AS estado_en_sesion,
+        dbo.estado_asignacion_en_fecha(asig.id_asignacion, (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date) AS estado_hoy,
         to_char(asig.fecha_inscripcion, 'YYYY-MM-DD') AS fecha_inscripcion,
-        to_char(asig.fecha_retiro, 'YYYY-MM-DD') AS fecha_retiro,
+        COALESCE(ret.fecha_retiro_hist, to_char(asig.fecha_retiro, 'YYYY-MM-DD')) AS fecha_retiro,
+        reinc.fecha_reincorporacion AS reincorporacion_programada,
         COALESCE(asis.estado_asistencia, 'PENDIENTE') AS estado,
         asis.minutos_asistidos
       FROM dbo.asignaciones asig
@@ -657,6 +663,26 @@ WITH instrumento AS (
       LEFT JOIN dbo.asistencias asis
         ON asis.id_asignacion = asig.id_asignacion
        AND asis.id_sesion = @idSesion
+      LEFT JOIN LATERAL (
+        SELECT to_char(h.fecha_efectiva, 'YYYY-MM-DD') AS fecha_retiro_hist
+        FROM dbo.historial_estados_asignacion h
+        WHERE h.id_asignacion = asig.id_asignacion
+          AND h.estado_registro = 'VIGENTE'
+          AND h.estado_nuevo = 'RETIRADO'
+          AND h.fecha_efectiva <= (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date
+        ORDER BY h.fecha_efectiva DESC, h.id_historial_asignacion DESC
+        LIMIT 1
+      ) ret ON true
+      LEFT JOIN LATERAL (
+        SELECT to_char(h.fecha_efectiva, 'YYYY-MM-DD') AS fecha_reincorporacion
+        FROM dbo.historial_estados_asignacion h
+        WHERE h.id_asignacion = asig.id_asignacion
+          AND h.estado_registro = 'VIGENTE'
+          AND h.estado_nuevo = 'ACTIVO'
+          AND h.fecha_efectiva > (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date
+        ORDER BY h.fecha_efectiva ASC, h.id_historial_asignacion ASC
+        LIMIT 1
+      ) reinc ON true
       WHERE asig.id_programa = @idPrograma
         AND (asig.fecha_inscripcion <= CAST(@fechaSesion AS DATE) OR asis.id_asistencia IS NOT NULL)
       ORDER BY e.apellidos ASC, e.nombres ASC, e.codigo_estudiante ASC
@@ -680,9 +706,11 @@ WITH instrumento AS (
         apellidos: r.apellidos,
         facultad_o_area: r.facultad_o_area,
         carrera: r.carrera,
-        estado_asignacion: r.estado_asignacion,
+        estado_asignacion: r.estado_hoy || r.estado_asignacion,
+        estado_en_sesion: r.estado_en_sesion || r.estado_asignacion,
         fecha_inscripcion: r.fecha_inscripcion || null,
         fecha_retiro: r.fecha_retiro || null,
+        reincorporacion_programada: r.reincorporacion_programada || null,
         estado: r.estado as 'ASISTIO' | 'INASISTENCIA' | 'RETIRO_BAJA' | 'PENDIENTE',
         minutos_asistidos: r.minutos_asistidos != null ? Number(r.minutos_asistidos) : null,
       })),
@@ -747,11 +775,12 @@ WITH instrumento AS (
           id_programa,
           estado_asignacion,
           to_char(fecha_inscripcion, 'YYYY-MM-DD') AS fecha_inscripcion,
-          to_char(fecha_retiro, 'YYYY-MM-DD') AS fecha_retiro
+          to_char(fecha_retiro, 'YYYY-MM-DD') AS fecha_retiro,
+          dbo.estado_asignacion_en_fecha(id_asignacion, CAST(@fechaSes AS DATE)) AS estado_en_sesion
         FROM dbo.asignaciones
         WHERE id_asignacion = @idAsig
         `,
-        { idAsig: dto.id_asignacion },
+        { idAsig: dto.id_asignacion, fechaSes: '1900-01-01' },
       ),
     ]);
 
@@ -781,17 +810,6 @@ WITH instrumento AS (
       );
     }
 
-    if (
-      estado !== 'RETIRO_BAJA' &&
-      asig.estado_asignacion === 'RETIRADO' &&
-      asig.fecha_retiro &&
-      ses.fecha_sesion > asig.fecha_retiro
-    ) {
-      throw new BadRequestException(
-        `El estudiante se retiró el ${asig.fecha_retiro}. Para registrar ${estado} en sesiones posteriores, reincorpora primero su inscripción.`,
-      );
-    }
-
     const minutosInput = dto.minutos_asistidos ?? dto.minutos;
     const mins = estado === 'ASISTIO' ? minutosInput ?? Number(ses.duracion_programada_min) : 0;
 
@@ -811,33 +829,39 @@ WITH instrumento AS (
 
       const res = await req.query(`
 WITH anterior AS MATERIALIZED (
- SELECT * FROM dbo.asignaciones WHERE id_asignacion=@idAsig FOR UPDATE
+ SELECT a.*,
+        dbo.estado_asignacion_en_fecha(a.id_asignacion, CAST(@fechaSes AS DATE)) AS estado_en_sesion
+ FROM dbo.asignaciones a WHERE a.id_asignacion=@idAsig FOR UPDATE
 ), asistencia AS (
  INSERT INTO dbo.asistencias(id_programa,id_asignacion,id_sesion,estado_asistencia,minutos_asistidos)
  SELECT @idProg,@idAsig,@idSes,@estado,@mins FROM anterior
  WHERE @estado='RETIRO_BAJA'
     OR (
       (anterior.fecha_inscripcion IS NULL OR CAST(@fechaSes AS DATE)>=anterior.fecha_inscripcion)
-      AND (anterior.estado_asignacion<>'RETIRADO' OR anterior.fecha_retiro IS NULL OR CAST(@fechaSes AS DATE)<=anterior.fecha_retiro)
+      AND COALESCE(anterior.estado_en_sesion, anterior.estado_asignacion)<>'RETIRADO'
     )
  ON CONFLICT(id_asignacion,id_sesion) DO UPDATE SET estado_asistencia=EXCLUDED.estado_asistencia,minutos_asistidos=EXCLUDED.minutos_asistidos,actualizado_en=CURRENT_TIMESTAMP
  RETURNING id_asistencia
-), actualizada AS (
- UPDATE dbo.asignaciones a SET
- estado_asignacion='RETIRADO',
- fecha_retiro=COALESCE(p.fecha_retiro,GREATEST(CAST(@fechaSes AS DATE),p.fecha_inscripcion)),
- motivo_retiro_codigo=COALESCE(p.motivo_retiro_codigo,'RETIRO_EN_SESION'),
- actualizado_en=CURRENT_TIMESTAMP FROM anterior p
- WHERE @estado='RETIRO_BAJA' AND a.id_asignacion=p.id_asignacion AND EXISTS(SELECT 1 FROM asistencia) RETURNING a.*
 ), historial AS (
  INSERT INTO dbo.historial_estados_asignacion(id_asignacion,estado_anterior,estado_nuevo,fecha_efectiva,motivo_codigo)
- SELECT n.id_asignacion,p.estado_asignacion,n.estado_asignacion,GREATEST(CAST(@fechaSes AS DATE),p.fecha_inscripcion),'RETIRO_EN_SESION'
- FROM actualizada n JOIN anterior p USING(id_asignacion) WHERE n.estado_asignacion<>p.estado_asignacion
+ SELECT p.id_asignacion,COALESCE(p.estado_en_sesion,p.estado_asignacion),'RETIRADO',GREATEST(CAST(@fechaSes AS DATE),p.fecha_inscripcion),'RETIRO_EN_SESION'
+ FROM anterior p
+ WHERE @estado='RETIRO_BAJA'
+   AND COALESCE(p.estado_en_sesion,p.estado_asignacion)<>'RETIRADO'
+   AND EXISTS(SELECT 1 FROM asistencia)
+), actualizada AS (
+ UPDATE dbo.asignaciones a SET
+ estado_asignacion=CASE WHEN @estado='RETIRO_BAJA' AND GREATEST(CAST(@fechaSes AS DATE),p.fecha_inscripcion)<=(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date THEN 'RETIRADO' ELSE p.estado_asignacion END,
+ fecha_retiro=CASE WHEN @estado='RETIRO_BAJA' AND GREATEST(CAST(@fechaSes AS DATE),p.fecha_inscripcion)<=(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date THEN COALESCE(p.fecha_retiro,GREATEST(CAST(@fechaSes AS DATE),p.fecha_inscripcion)) ELSE p.fecha_retiro END,
+ motivo_retiro_codigo=CASE WHEN @estado='RETIRO_BAJA' THEN COALESCE(p.motivo_retiro_codigo,'RETIRO_EN_SESION') ELSE p.motivo_retiro_codigo END,
+ actualizado_en=CURRENT_TIMESTAMP FROM anterior p
+ WHERE @estado='RETIRO_BAJA' AND a.id_asignacion=p.id_asignacion AND EXISTS(SELECT 1 FROM asistencia) RETURNING a.*
 )
 SELECT
  COALESCE(u.estado_asignacion,a.estado_asignacion) AS estado_asignacion,
  to_char(COALESCE(u.fecha_retiro,a.fecha_retiro),'YYYY-MM-DD') AS fecha_retiro,
  to_char(a.fecha_inscripcion,'YYYY-MM-DD') AS fecha_inscripcion,
+ a.estado_en_sesion,
  EXISTS(SELECT 1 FROM asistencia) AS registrada
 FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
 `);
@@ -850,7 +874,7 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
           );
         }
         throw new ConflictException(
-          `El estudiante se retiró el ${updatedAsig?.fecha_retiro || 'registro previo'}. Reincorpora primero su inscripción para sesiones posteriores.`,
+          `El estudiante estuvo retirado en la fecha de esta sesión (${ses.fecha_sesion}).`,
         );
       }
 
@@ -860,9 +884,9 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
         ok: true,
         mensaje:
           estado === 'RETIRO_BAJA'
-            ? 'Retiro registrado y fecha de baja actualizada correctamente.'
-            : asig.estado_asignacion === 'RETIRADO'
-              ? 'Asistencia histórica corregida conservando el retiro posterior.'
+            ? 'Retiro registrado en el historial correctamente.'
+            : asig.estado_asignacion === 'RETIRADO' || updatedAsig?.estado_en_sesion !== asig.estado_asignacion
+              ? 'Asistencia histórica registrada conservando el historial de retiros y reincorporaciones.'
               : 'Asistencia registrada correctamente.',
         estado,
         minutos_asistidos: mins,
@@ -890,18 +914,40 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
     try {
       const row = (
         await tx.client.query(
-          `SELECT id_asignacion,
-                  estado_asignacion,
-                  to_char(fecha_inscripcion,'YYYY-MM-DD') AS fecha_inscripcion,
-                  to_char(fecha_retiro,'YYYY-MM-DD') AS fecha_retiro,
-                  to_char(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima','YYYY-MM-DD') AS hoy_lima
-           FROM dbo.asignaciones WHERE id_asignacion=$1 FOR UPDATE`,
+          `SELECT a.id_asignacion,
+                  a.estado_asignacion,
+                  p.estado_programa,
+                  to_char(p.fecha_inicio,'YYYY-MM-DD') AS programa_fecha_inicio,
+                  to_char(p.fecha_cierre,'YYYY-MM-DD') AS programa_fecha_cierre,
+                  to_char(a.fecha_inscripcion,'YYYY-MM-DD') AS fecha_inscripcion,
+                  to_char(a.fecha_retiro,'YYYY-MM-DD') AS fecha_retiro,
+                  to_char(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima','YYYY-MM-DD') AS hoy_lima,
+                  dbo.estado_asignacion_en_fecha(a.id_asignacion, (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date) AS estado_hoy,
+                  (
+                    SELECT to_char(h.fecha_efectiva,'YYYY-MM-DD')
+                    FROM dbo.historial_estados_asignacion h
+                    WHERE h.id_asignacion = a.id_asignacion
+                      AND h.estado_registro = 'VIGENTE'
+                      AND h.estado_nuevo = 'RETIRADO'
+                    ORDER BY h.fecha_efectiva DESC, h.id_historial_asignacion DESC
+                    LIMIT 1
+                  ) AS fecha_ultimo_retiro
+           FROM dbo.asignaciones a
+           JOIN dbo.programas p ON p.id_programa = a.id_programa
+           WHERE a.id_asignacion=$1 FOR UPDATE OF a`,
           [idAsignacion],
         )
       ).rows[0];
       if (!row) throw new NotFoundException('La inscripción no existe.');
-      if (row.estado_asignacion !== 'RETIRADO') {
-        throw new BadRequestException('Solo se puede reincorporar una inscripción en estado RETIRADO.');
+      if (['FINALIZADO', 'CANCELADO'].includes(row.estado_programa)) {
+        throw new BadRequestException(
+          `No se permite reincorporación ordinaria en un programa ${row.estado_programa.toLowerCase()}.`,
+        );
+      }
+
+      const estadoHoy = row.estado_hoy || row.estado_asignacion;
+      if (estadoHoy !== 'RETIRADO') {
+        throw new BadRequestException('Solo se puede reincorporar una inscripción que se encuentra RETIRADA.');
       }
 
       const hoyLima =
@@ -909,15 +955,11 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
       const fecha = dto.fecha_reincorporacion
         ? String(dto.fecha_reincorporacion).slice(0, 10)
         : hoyLima;
+      const ultimoRetiro = row.fecha_ultimo_retiro || row.fecha_retiro;
 
-      if (fecha > hoyLima) {
+      if (ultimoRetiro && fecha < ultimoRetiro) {
         throw new BadRequestException(
-          `La fecha de reincorporación (${fecha}) no puede ser futura (hoy: ${hoyLima}).`,
-        );
-      }
-      if (row.fecha_retiro && fecha < row.fecha_retiro) {
-        throw new BadRequestException(
-          `La fecha de reincorporación (${fecha}) no puede ser anterior al retiro (${row.fecha_retiro}).`,
+          `La fecha de reincorporación (${fecha}) no puede ser anterior al retiro (${ultimoRetiro}).`,
         );
       }
       if (row.fecha_inscripcion && fecha < row.fecha_inscripcion) {
@@ -925,16 +967,30 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
           `La fecha de reincorporación (${fecha}) no puede ser anterior a la inscripción (${row.fecha_inscripcion}).`,
         );
       }
+      if (row.programa_fecha_inicio && fecha < row.programa_fecha_inicio) {
+        throw new BadRequestException(
+          `La fecha de reincorporación (${fecha}) es anterior al inicio del programa (${row.programa_fecha_inicio}).`,
+        );
+      }
+      if (row.programa_fecha_cierre && fecha > row.programa_fecha_cierre) {
+        throw new BadRequestException(
+          `La fecha de reincorporación (${fecha}) excede el cierre del programa (${row.programa_fecha_cierre}).`,
+        );
+      }
 
-      const updated = (
-        await tx.client.query(
-          `UPDATE dbo.asignaciones
-           SET estado_asignacion='ACTIVO', fecha_retiro=NULL, motivo_retiro_codigo=NULL, actualizado_en=CURRENT_TIMESTAMP
-           WHERE id_asignacion=$1
-           RETURNING id_asignacion, estado_asignacion, to_char(fecha_retiro,'YYYY-MM-DD') AS fecha_retiro`,
-          [idAsignacion],
-        )
-      ).rows[0];
+      // Si existía una reincorporación programada futura, se anula dejando trazabilidad.
+      await tx.client.query(
+        `UPDATE dbo.historial_estados_asignacion
+         SET estado_registro='ANULADO',
+             anulado_en=CURRENT_TIMESTAMP,
+             anulado_por=$2,
+             motivo_anulacion=$3
+         WHERE id_asignacion=$1
+           AND estado_registro='VIGENTE'
+           AND estado_nuevo='ACTIVO'
+           AND fecha_efectiva > CAST($4 AS DATE)`,
+        [idAsignacion, actorId ?? null, `Reprogramada: ${motivo}`, hoyLima],
+      );
 
       await tx.client.query(
         `INSERT INTO dbo.historial_estados_asignacion(id_asignacion,estado_anterior,estado_nuevo,fecha_efectiva,motivo_codigo,id_usuario,motivo_detalle)
@@ -942,16 +998,78 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
         [idAsignacion, fecha, actorId ?? null, motivo],
       );
 
+      const programada = fecha > hoyLima;
+      const updated = (
+        await tx.client.query(
+          `UPDATE dbo.asignaciones
+           SET estado_asignacion=CASE WHEN $2 THEN 'RETIRADO' ELSE 'ACTIVO' END,
+               fecha_retiro=CASE WHEN $2 THEN COALESCE(fecha_retiro, CAST($3 AS DATE)) ELSE NULL END,
+               motivo_retiro_codigo=CASE WHEN $2 THEN motivo_retiro_codigo ELSE NULL END,
+               actualizado_en=CURRENT_TIMESTAMP
+           WHERE id_asignacion=$1
+           RETURNING id_asignacion, estado_asignacion, to_char(fecha_retiro,'YYYY-MM-DD') AS fecha_retiro`,
+          [idAsignacion, programada, ultimoRetiro || null],
+        )
+      ).rows[0];
+
       await tx.commit();
       return {
         ok: true,
-        mensaje: 'Estudiante reincorporado correctamente.',
+        programada,
+        fecha_reincorporacion: fecha,
+        mensaje: programada
+          ? `Reincorporación programada para el ${fecha}. Hasta un día antes continuará retirada.`
+          : 'Estudiante reincorporado inmediatamente a estado ACTIVO.',
         asignacion: updated,
       };
     } catch (err: any) {
       await tx.rollback();
       if (err instanceof NotFoundException || err instanceof BadRequestException) throw err;
       throw new BadRequestException(err?.message || 'No se pudo reincorporar la inscripción.');
+    }
+  }
+
+  async cancelarReincorporacionProgramada(
+    idAsignacion: number,
+    dto: { motivo?: string },
+    actorId?: number,
+  ) {
+    const motivo = dto.motivo?.trim() || '';
+    if (motivo.length < 6) {
+      throw new BadRequestException('Indique un motivo de cancelación de al menos 6 caracteres.');
+    }
+
+    const tx = await this.db.beginTransaction();
+    try {
+      const updated = (
+        await tx.client.query(
+          `UPDATE dbo.historial_estados_asignacion
+           SET estado_registro='ANULADO',
+               anulado_en=CURRENT_TIMESTAMP,
+               anulado_por=$2,
+               motivo_anulacion=$3
+           WHERE id_asignacion=$1
+             AND estado_registro='VIGENTE'
+             AND estado_nuevo='ACTIVO'
+             AND fecha_efectiva > (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date
+           RETURNING id_historial_asignacion, to_char(fecha_efectiva,'YYYY-MM-DD') AS fecha_efectiva`,
+          [idAsignacion, actorId ?? null, motivo],
+        )
+      ).rows;
+
+      if (!updated.length) {
+        throw new BadRequestException('No existe una reincorporación programada futura para cancelar.');
+      }
+
+      await tx.commit();
+      return {
+        ok: true,
+        mensaje: `Reincorporación programada (${updated[0].fecha_efectiva}) cancelada con trazabilidad.`,
+      };
+    } catch (err: any) {
+      await tx.rollback();
+      if (err instanceof BadRequestException) throw err;
+      throw new BadRequestException(err?.message || 'No se pudo cancelar la reincorporación programada.');
     }
   }
 

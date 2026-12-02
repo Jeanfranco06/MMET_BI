@@ -193,6 +193,9 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const [reincorpFecha, setReincorpFecha] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
   const [reincorpMotivo, setReincorpMotivo] = useState<string>('');
   const [reincorpBusy, setReincorpBusy] = useState<boolean>(false);
+  const [cancelReincorpTarget, setCancelReincorpTarget] = useState<ParticipanteSesionRow | null>(null);
+  const [cancelReincorpMotivo, setCancelReincorpMotivo] = useState<string>('');
+  const [cancelReincorpBusy, setCancelReincorpBusy] = useState<boolean>(false);
 
   // 2. Nueva sesión modal
   const [sesionModalOpen, setSesionModalOpen] = useState(false);
@@ -531,7 +534,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const openReincorporarModal = (part: ParticipanteSesionRow) => {
     const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
     setReincorpTarget(part);
-    setReincorpFecha(hoy);
+    setReincorpFecha(part.reincorporacion_programada || hoy);
     setReincorpMotivo('');
   };
 
@@ -548,17 +551,50 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       setPaseParticipantes((prev) =>
         prev.map((row) =>
           row.id_asignacion === reincorpTarget.id_asignacion
-            ? { ...row, estado_asignacion: res.asignacion.estado_asignacion, fecha_retiro: null }
+            ? {
+                ...row,
+                estado_asignacion: res.asignacion.estado_asignacion,
+                fecha_retiro: res.asignacion.fecha_retiro,
+                reincorporacion_programada: res.programada ? res.fecha_reincorporacion : null,
+              }
             : row,
         ),
       );
-      showToast('success', `${reincorpTarget.nombres} ${reincorpTarget.apellidos}: inscripción reincorporada a ACTIVO.`);
+      showToast('success', res.mensaje);
       setReincorpTarget(null);
+      if (paseSesionId) await cargarParticipantesSesion(Number(paseSesionId));
       onDataMutated();
     } catch (err: any) {
       showToast('error', err.message || 'No se pudo reincorporar la inscripción.');
     } finally {
       setReincorpBusy(false);
+      setSavingAsigId(null);
+    }
+  };
+
+  const handleCancelarReincorporacion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelReincorpTarget) return;
+    setCancelReincorpBusy(true);
+    setSavingAsigId(cancelReincorpTarget.id_asignacion);
+    try {
+      const res = await api.cancelarReincorporacionProgramada(cancelReincorpTarget.id_asignacion, {
+        motivo: cancelReincorpMotivo.trim(),
+      });
+      setPaseParticipantes((prev) =>
+        prev.map((row) =>
+          row.id_asignacion === cancelReincorpTarget.id_asignacion
+            ? { ...row, reincorporacion_programada: null }
+            : row,
+        ),
+      );
+      showToast('success', res.mensaje);
+      setCancelReincorpTarget(null);
+      setCancelReincorpMotivo('');
+    } catch (err: any) {
+      showToast('error', err.message || 'No se pudo cancelar la reincorporación programada.');
+    } finally {
+      setCancelReincorpBusy(false);
       setSavingAsigId(null);
     }
   };
@@ -1076,9 +1112,17 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       render: (r) => (
         <div className="flex flex-wrap items-center gap-2">
           {renderEstadoBadge(r)}
-          {r.estado_asignacion === 'RETIRADO' && r.estado !== 'RETIRO_BAJA' && (
+          {(r.estado_asignacion === 'RETIRADO' || r.estado_en_sesion === 'RETIRADO') && r.estado !== 'RETIRO_BAJA' && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-              Retirado{r.fecha_retiro ? ` · ${r.fecha_retiro}` : ''}
+              {r.estado_en_sesion === 'RETIRADO' && r.estado_asignacion !== 'RETIRADO'
+                ? 'Retirado en esta fecha'
+                : `Retirado${r.fecha_retiro ? ` · ${r.fecha_retiro}` : ''}`}
+            </span>
+          )}
+          {r.reincorporacion_programada && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+              <Calendar className="w-3 h-3" aria-hidden="true" />
+              Reincorporación prevista: {r.reincorporacion_programada}
             </span>
           )}
           {savingAsigId === r.id_asignacion && (
@@ -1095,16 +1139,13 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       header: 'Registro rápido',
       render: (r) => {
         const isSaving = savingAsigId === r.id_asignacion;
+        const programaCerrado = ['FINALIZADO', 'CANCELADO'].includes(paseSesionMeta?.estado_programa || '');
         const antesDeInscripcion =
           Boolean(r.fecha_inscripcion) &&
           Boolean(paseSesionMeta?.fecha_sesion) &&
           paseSesionMeta!.fecha_sesion < r.fecha_inscripcion!;
-        const retiradoDespues =
-          r.estado_asignacion === 'RETIRADO' &&
-          Boolean(r.fecha_retiro) &&
-          Boolean(paseSesionMeta?.fecha_sesion) &&
-          paseSesionMeta!.fecha_sesion > r.fecha_retiro!;
-        const disableAsist = isSaving || !sesionSeleccionadaEsRealizada || retiradoDespues || antesDeInscripcion;
+        const retiradoEnSesion = r.estado_en_sesion === 'RETIRADO';
+        const disableAsist = isSaving || !sesionSeleccionadaEsRealizada || retiradoEnSesion || antesDeInscripcion;
         return (
           <div className="flex flex-wrap items-center gap-2">
             {/* Segmented attendance toggle */}
@@ -1120,8 +1161,8 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
                 title={
                   antesDeInscripcion
                     ? `Sesión anterior a la inscripción (${r.fecha_inscripcion}).`
-                    : retiradoDespues
-                      ? `Retirado el ${r.fecha_retiro}. Reincorpora primero para sesiones posteriores.`
+                    : retiradoEnSesion
+                      ? `Estuvo retirado en la fecha de esta sesión (${paseSesionMeta?.fecha_sesion}).`
                       : sesionSeleccionadaEsRealizada
                         ? `Marcar asistencia (${paseSesionMeta?.duracion_programada_min ?? 45} min)`
                         : 'Solo disponible para sesiones en estado REALIZADA'
@@ -1142,8 +1183,8 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
                 title={
                   antesDeInscripcion
                     ? `Sesión anterior a la inscripción (${r.fecha_inscripcion}).`
-                    : retiradoDespues
-                      ? `Retirado el ${r.fecha_retiro}. Reincorpora primero para sesiones posteriores.`
+                    : retiradoEnSesion
+                      ? `Estuvo retirado en la fecha de esta sesión (${paseSesionMeta?.fecha_sesion}).`
                       : sesionSeleccionadaEsRealizada
                         ? 'Marcar inasistencia (0 min)'
                         : 'Solo disponible para sesiones en estado REALIZADA'
@@ -1160,16 +1201,39 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             </div>
 
             {r.estado_asignacion === 'RETIRADO' ? (
-              <button
-                type="button"
-                disabled={isSaving}
-                onClick={() => openReincorporarModal(r)}
-                title="Reincorporar inscripción a estado ACTIVO"
-                className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors disabled:opacity-45"
-              >
-                <UserCheck className="w-3 h-3" aria-hidden="true" />
-                Reincorporar
-              </button>
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={isSaving || programaCerrado}
+                  onClick={() => openReincorporarModal(r)}
+                  title={
+                    programaCerrado
+                      ? `Programa ${paseSesionMeta?.estado_programa?.toLowerCase()}: no admite reincorporación ordinaria.`
+                      : r.reincorporacion_programada
+                        ? 'Cambiar fecha de reincorporación programada'
+                        : 'Reincorporar inscripción a estado ACTIVO'
+                  }
+                  className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  <UserCheck className="w-3 h-3" aria-hidden="true" />
+                  {r.reincorporacion_programada ? 'Reprogramar' : 'Reincorporar'}
+                </button>
+                {r.reincorporacion_programada && (
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => {
+                      setCancelReincorpTarget(r);
+                      setCancelReincorpMotivo('');
+                    }}
+                    title="Cancelar reincorporación programada"
+                    className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition-colors disabled:opacity-45"
+                  >
+                    <X className="w-3 h-3" aria-hidden="true" />
+                    Cancelar
+                  </button>
+                )}
+              </div>
             ) : (
               <button
                 type="button"
@@ -2724,20 +2788,39 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               </p>
             </div>
 
-            <label className="block">
-              <span className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block space-y-1.5">
+              <span className="block text-xs font-semibold text-slate-700">
                 Fecha efectiva de reincorporación
               </span>
               <input
                 type="date"
                 required
-                min={reincorpTarget.fecha_retiro || undefined}
-                max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })}
+                min={
+                  reincorpTarget.fecha_retiro && paseSesionMeta?.programa_fecha_inicio
+                    ? reincorpTarget.fecha_retiro > paseSesionMeta.programa_fecha_inicio
+                      ? reincorpTarget.fecha_retiro
+                      : paseSesionMeta.programa_fecha_inicio
+                    : reincorpTarget.fecha_retiro || paseSesionMeta?.programa_fecha_inicio || undefined
+                }
+                max={paseSesionMeta?.programa_fecha_cierre || undefined}
                 value={reincorpFecha}
                 onChange={(e) => setReincorpFecha(e.target.value)}
                 disabled={reincorpBusy}
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800"
               />
+              {reincorpFecha && (
+                <p className="text-[11px] text-slate-600">
+                  {reincorpFecha > new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' }) ? (
+                    <span className="font-semibold text-indigo-700">
+                      Reincorporación programada: hasta un día antes continuará retirado.
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-emerald-700">
+                      Reincorporación inmediata: se habilitará desde hoy conservando el período retirado previo.
+                    </span>
+                  )}
+                </p>
+              )}
             </label>
 
             <div className="space-y-2">
@@ -2795,6 +2878,60 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               >
                 <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
                 {reincorpBusy ? 'Reincorporando…' : 'Confirmar reincorporación'}
+              </button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
+
+      {/* Modal: Cancelar reincorporación programada */}
+      <ModalDialog
+        open={Boolean(cancelReincorpTarget)}
+        onClose={() => !cancelReincorpBusy && setCancelReincorpTarget(null)}
+        title="Cancelar reincorporación programada"
+        subtitle={
+          cancelReincorpTarget
+            ? `${cancelReincorpTarget.codigo_estudiante} · Prevista para ${cancelReincorpTarget.reincorporacion_programada}`
+            : undefined
+        }
+      >
+        {cancelReincorpTarget && (
+          <form onSubmit={handleCancelarReincorporacion} className="space-y-4 text-sm">
+            <p className="text-xs text-slate-600 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              La reincorporación prevista para el <strong>{cancelReincorpTarget.reincorporacion_programada}</strong> pasará a estado <strong>ANULADO</strong> conservando su registro en auditoría.
+            </p>
+            <div>
+              <label htmlFor="cancel-reincorp-motivo" className="block text-xs font-semibold text-slate-700 mb-1">
+                Motivo de cancelación (obligatorio, mín. 6 caracteres)
+              </label>
+              <textarea
+                id="cancel-reincorp-motivo"
+                rows={3}
+                required
+                minLength={6}
+                maxLength={500}
+                value={cancelReincorpMotivo}
+                onChange={(e) => setCancelReincorpMotivo(e.target.value)}
+                disabled={cancelReincorpBusy}
+                placeholder="Indica por qué se cancela la reincorporación programada…"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-900 focus:bg-white focus:border-rose-400 focus:outline-none"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={cancelReincorpBusy}
+                onClick={() => setCancelReincorpTarget(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Volver
+              </button>
+              <button
+                type="submit"
+                disabled={cancelReincorpBusy || cancelReincorpMotivo.trim().length < 6}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {cancelReincorpBusy ? 'Cancelando…' : 'Confirmar cancelación'}
               </button>
             </div>
           </form>
