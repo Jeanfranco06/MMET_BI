@@ -11,11 +11,17 @@ export class CuestionariosService {
     return this.db.query(
       `SELECT op.id_oportunidad,op.codigo_instrumento,op.momento,iv.numero_version,iv.idioma,
               iv.estado_contenido,iv.texto_periodo,iv.instrucciones,
+              p.codigo_programa,p.nombre_programa,p.periodo_academico,
+              op.id_evento_indice,ev.codigo_evento_local,ev.anio_ocurrencia_aprox,
+              cat.nombre_categoria AS categoria_evento,
               to_char(op.fecha_ventana_inicio, 'YYYY-MM-DD') fecha_ventana_inicio,
               to_char(op.fecha_ventana_fin, 'YYYY-MM-DD') fecha_ventana_fin,
               CASE WHEN r.id_resultado IS NOT NULL THEN 'COMPLETADA' WHEN b.id_oportunidad IS NOT NULL THEN 'BORRADOR' ELSE 'PENDIENTE' END estado
        FROM dbo.oportunidades_evaluacion op
+       JOIN dbo.programas p ON p.id_programa=op.id_programa
        JOIN dbo.instrumento_versiones iv ON iv.id_version_instrumento=op.id_version_instrumento AND iv.estado_contenido='PUBLICADO'
+       LEFT JOIN dbo.eventos_indice ev ON ev.id_evento_indice=op.id_evento_indice AND ev.id_estudiante=op.id_estudiante
+       LEFT JOIN dbo.cat_categorias_evento_indice cat ON cat.id_categoria_evento=ev.id_categoria_evento
        LEFT JOIN dbo.resultados_evaluacion r ON r.id_oportunidad=op.id_oportunidad AND r.es_vigente=1 AND r.estado_validez='VALIDO'
        LEFT JOIN dbo.respuestas_borrador b ON b.id_oportunidad=op.id_oportunidad AND b.id_estudiante=op.id_estudiante
        WHERE op.id_estudiante=@studentId AND op.aplicable=1
@@ -117,12 +123,18 @@ export class CuestionariosService {
   private async getOpportunity(studentId: number, opportunityId: number, privileged = false) {
     const rows = await this.db.query<any>(
       `SELECT op.id_oportunidad,op.id_estudiante,op.id_version_instrumento,op.codigo_instrumento,op.momento,op.aplicable,
+              p.codigo_programa,p.nombre_programa,p.periodo_academico,
+              op.id_evento_indice,ev.codigo_evento_local,ev.anio_ocurrencia_aprox,
+              cat.nombre_categoria AS categoria_evento,
               iv.numero_version,iv.idioma,iv.estado_contenido,iv.periodo_referencia,iv.texto_periodo,iv.instrucciones,
               to_char(op.fecha_ventana_inicio, 'YYYY-MM-DD') fecha_ventana_inicio,
               to_char(op.fecha_ventana_fin, 'YYYY-MM-DD') fecha_ventana_fin,
               to_char(CAST(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima' AS date), 'YYYY-MM-DD') hoy_lima,
               CASE WHEN r.id_resultado IS NULL THEN 0 ELSE 1 END completed
        FROM dbo.oportunidades_evaluacion op
+       JOIN dbo.programas p ON p.id_programa=op.id_programa
+       LEFT JOIN dbo.eventos_indice ev ON ev.id_evento_indice=op.id_evento_indice AND ev.id_estudiante=op.id_estudiante
+       LEFT JOIN dbo.cat_categorias_evento_indice cat ON cat.id_categoria_evento=ev.id_categoria_evento
        LEFT JOIN dbo.instrumento_versiones iv ON iv.id_version_instrumento=op.id_version_instrumento
        LEFT JOIN dbo.resultados_evaluacion r ON r.id_oportunidad=op.id_oportunidad AND r.es_vigente=1 AND r.estado_validez='VALIDO'
        WHERE op.id_oportunidad=@id AND (@privileged=1 OR op.id_estudiante=@student) AND op.aplicable=1`,

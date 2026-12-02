@@ -34,6 +34,13 @@ type Opportunity = {
   instrucciones: string;
   fecha_ventana_inicio: string;
   fecha_ventana_fin: string;
+  codigo_programa?: string;
+  nombre_programa?: string;
+  periodo_academico?: string;
+  id_evento_indice?: number | null;
+  codigo_evento_local?: string | null;
+  anio_ocurrencia_aprox?: number | null;
+  categoria_evento?: string | null;
 };
 
 type FormModel = {
@@ -497,6 +504,39 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
                   </div>
                 </div>
 
+                {/* Contexto de Programa y Evento Índice (A05) */}
+                {(form.oportunidad.codigo_programa || form.oportunidad.codigo_evento_local) && (
+                  <div className="rounded-2xl border border-indigo-100 bg-slate-50/80 p-3.5 space-y-1.5 text-xs">
+                    {form.oportunidad.codigo_programa && (
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                          Programa
+                        </span>
+                        <span className="font-semibold text-slate-800">
+                          {form.oportunidad.codigo_programa} · {form.oportunidad.nombre_programa}
+                        </span>
+                        {form.oportunidad.periodo_academico && (
+                          <span className="text-[11px] text-slate-500 ml-1">
+                            ({form.oportunidad.periodo_academico})
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {form.oportunidad.codigo_evento_local && (
+                      <div className="pt-1 border-t border-slate-200/70">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block">
+                          Evento índice asignado
+                        </span>
+                        <span className="font-semibold text-slate-900">
+                          {form.oportunidad.codigo_evento_local}
+                          {form.oportunidad.categoria_evento ? ` · ${form.oportunidad.categoria_evento}` : ''}
+                          {form.oportunidad.anio_ocurrencia_aprox ? ` (${form.oportunidad.anio_ocurrencia_aprox})` : ''}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Instructions Box */}
                 <div className="rounded-2xl bg-indigo-50/70 border border-indigo-100 p-3.5 space-y-1.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-800">
@@ -796,6 +836,22 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
                             ? 'Escala de Estrés Percibido (10 ítems)'
                             : 'Lista de Síntomas Postraumáticos (20 ítems)'}
                         </h3>
+                        {op.codigo_programa && (
+                          <p className="text-xs font-semibold text-indigo-700">
+                            {op.codigo_programa} · {op.nombre_programa}
+                            {op.periodo_academico ? ` (${op.periodo_academico})` : ''}
+                          </p>
+                        )}
+                        {op.codigo_evento_local && (
+                          <div className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50/90 border border-amber-200/80 px-2.5 py-1 text-[11px] font-semibold text-amber-900">
+                            <ShieldAlert className="w-3.5 h-3.5 text-amber-600 shrink-0" aria-hidden="true" />
+                            <span>
+                              Evento {op.codigo_evento_local}
+                              {op.categoria_evento ? ` · ${op.categoria_evento}` : ''}
+                              {op.anio_ocurrencia_aprox ? ` (${op.anio_ocurrencia_aprox})` : ''}
+                            </span>
+                          </div>
+                        )}
                         <p className="text-xs text-slate-500">
                           Ventana: <strong className="text-slate-700">{op.fecha_ventana_inicio}</strong> al{' '}
                           <strong className="text-slate-700">{op.fecha_ventana_fin}</strong> · v{op.numero_version}
@@ -835,10 +891,22 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
                       key={op.id_oportunidad}
                       className="rounded-2xl border border-indigo-100/70 bg-white/90 p-5 shadow-card flex items-center justify-between gap-3"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-sm font-bold text-slate-900">
                           {op.codigo_instrumento} · {op.momento}
                         </div>
+                        {op.codigo_programa && (
+                          <div className="text-xs font-semibold text-indigo-700 truncate">
+                            {op.codigo_programa} · {op.nombre_programa}
+                          </div>
+                        )}
+                        {op.codigo_evento_local && (
+                          <div className="text-[11px] font-medium text-amber-800 truncate">
+                            {op.codigo_evento_local}
+                            {op.categoria_evento ? ` · ${op.categoria_evento}` : ''}
+                            {op.anio_ocurrencia_aprox ? ` (${op.anio_ocurrencia_aprox})` : ''}
+                          </div>
+                        )}
                         <div className="text-xs text-slate-500 mt-0.5">
                           Ventana: {op.fecha_ventana_inicio} – {op.fecha_ventana_fin}
                         </div>
