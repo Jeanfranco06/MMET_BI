@@ -1,7 +1,8 @@
 'use client';
+import { useCutCatalog } from './useCutCatalog';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { type ColumnDef } from '@tanstack/react-table';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ColumnDef, type SortingState } from '@tanstack/react-table';
 import {
   AlertTriangle,
   Calendar,
@@ -17,6 +18,7 @@ import { AiReportButton } from './AiReportButton';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
+import { fetchAllPages } from '@/lib/fetch-all-pages';
 
 interface CumplimientoReportProps {
   filtros: FiltrosResponse | null;
@@ -91,18 +93,28 @@ function EstadoEvaluacionBadge({ estado }: { estado: string }) {
 
 export function CumplimientoReport({ filtros, corteInicial, semestre }: CumplimientoReportProps) {
   const [corte, setCorte] = useState(corteInicial);
+  const { data: cutCatalog, error: catalogError } = useCutCatalog(corte);
   const [idPrograma, setIdPrograma] = useState('');
   const [facultad, setFacultad] = useState('');
   const [instrumento, setInstrumento] = useState<'' | 'PSS-10' | 'PCL-5'>('');
   const [momento, setMomento] = useState<'' | 'INICIAL' | 'FINAL'>('');
   const [categoriaEvento, setCategoriaEvento] = useState('');
   const [estado, setEstado] = useState('');
+  const [buscar, setBuscar] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const latestRequest = useRef(0);
 
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => { setFacultad(''); setIdPrograma(''); setCategoriaEvento(''); setPage(1); }, [corte, semestre]);
+  useEffect(() => { setPage(1); }, [idPrograma, facultad, instrumento, momento, categoriaEvento, estado, buscar]);
+
   const cargar = useCallback(async () => {
+    const request = ++latestRequest.current;
     setLoading(true);
     setError(null);
     try {
@@ -114,29 +126,47 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
         instrumento: instrumento || undefined,
         categoria_evento: categoriaEvento || undefined,
         estado: estado || undefined,
-        page: 1,
-        pageSize: 300,
+        momento: momento || undefined,
+        buscar: buscar || undefined,
+        page,
+        pageSize,
+        sortBy: sorting[0]?.id,
+        sortDirection: sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined,
       });
-      setData(res);
+      if (request === latestRequest.current) setData(res);
     } catch (e: any) {
-      setError(e.message || 'No se pudo cargar el reporte RO-02.');
+      if (request === latestRequest.current) setError(e.message || 'No se pudo cargar el reporte RO-02.');
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
-  }, [corte, semestre, idPrograma, facultad, instrumento, categoriaEvento, estado]);
+  }, [corte, semestre, idPrograma, facultad, instrumento, momento, categoriaEvento, estado, buscar, page, pageSize, sorting]);
 
   useEffect(() => {
     cargar();
+    return () => { latestRequest.current++; };
   }, [cargar]);
 
   const rt = data?.resumen_total;
   const oportunidadesRaw: OportunidadRow[] = data?.oportunidades || [];
-  const oportunidades = useMemo(
-    () => (momento ? oportunidadesRaw.filter((o) => o.momento === momento) : oportunidadesRaw),
-    [oportunidadesRaw, momento],
-  );
+  const oportunidades = oportunidadesRaw;
+  const paginacion = data?.paginacion;
 
-  const programasFiltrados = (filtros?.programas || []).filter(
+  const exportAll = useCallback(async () => {
+    const { rows } = await fetchAllPages(
+      (exportPage, exportPageSize) => api.getCumplimiento({
+        corte, semestre: semestre || undefined, id_programa: idPrograma || undefined,
+        facultad: facultad || undefined, instrumento: instrumento || undefined,
+        categoria_evento: categoriaEvento || undefined, estado: estado || undefined,
+        momento: momento || undefined, buscar: buscar || undefined,
+        page: exportPage, pageSize: exportPageSize,
+        sortBy: sorting[0]?.id, sortDirection: sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined,
+      }),
+      (response) => response.oportunidades as OportunidadRow[],
+    );
+    return rows;
+  }, [corte, semestre, idPrograma, facultad, instrumento, categoriaEvento, estado, momento, buscar, sorting]);
+
+  const programasFiltrados = (cutCatalog?.programas || []).filter(
     (p) => !semestre || p.periodo_academico === semestre,
   );
 
@@ -271,9 +301,13 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
           corte={data?.corte || corte}
           filtros={{
             semestre: semestre || 'TODOS',
+            programa: idPrograma || 'TODOS',
+            facultad: facultad || 'TODAS',
             instrumento: instrumento || 'AMBOS',
             momento: momento || 'AMBOS',
+            categoria_evento: categoriaEvento || 'TODAS',
             estado: estado || 'TODOS',
+            busqueda_tabla: buscar || '',
           }}
           kpis={rt || null}
           grupos={
@@ -399,7 +433,7 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             >
               <option value="">Todas</option>
-              {(filtros?.facultades || []).map((f) => (
+              {(cutCatalog?.facultades || []).map((f) => (
                 <option key={f} value={f}>
                   {f}
                 </option>
@@ -416,7 +450,7 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             >
               <option value="">Todas</option>
-              {(filtros?.categoriasEvento || []).map((c) => (
+              {(cutCatalog?.categoriasEvento || []).map((c) => (
                 <option key={c.codigo_categoria} value={c.codigo_categoria}>
                   {c.codigo_categoria} · {c.nombre_categoria}
                 </option>
@@ -426,7 +460,7 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
         </div>
       </section>
 
-      {error && (
+      {(error || catalogError) && (
         <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
           {error}
         </div>
@@ -438,11 +472,19 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
       ) : (
         <PowerDataTable
           title="Matriz Oficial RO-02 · Registro de Oportunidades de Evaluación"
-          subtitle="Ordena por puntaje, fecha o estado, busca por estudiante y exporta la selección actual a Excel (CSV UTF-8)."
+          subtitle="Ordena en el servidor. La búsqueda limita filas y CSV; KPI e interpretación conservan los filtros del reporte."
           caption="Tabla operativa RO-02 de control de evaluaciones PSS-10 y PCL-5"
           data={oportunidades}
           columns={columns}
-          initialSorting={[{ id: 'estado_evaluacion', desc: true }]}
+          serverPagination={paginacion ? {
+            page: paginacion.page, pageSize: paginacion.pageSize,
+            totalRegistros: paginacion.totalRegistros, totalPaginas: paginacion.totalPaginas,
+            onPageChange: setPage,
+            onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+            onSortingChange: (next) => { setSorting(next); setPage(1); },
+          } : undefined}
+          externalSearch={{ value: buscar, onChange: (value) => { setBuscar(value); setPage(1); } }}
+          onExportAll={exportAll}
           searchPlaceholder="Buscar código, facultad o programa..."
           csvFilename={`RO02_cumplimiento_${corte}.csv`}
           csvColumns={[

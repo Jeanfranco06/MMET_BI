@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api, type FiltrosResponse, type ResumenResponse, type ImpactoIntervencionesResponse, type ImpactoIntervencionRow } from '@/lib/api';
+import { InstrumentVersionFilter, useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
 import { KpiCard } from './KpiCard';
 import { ChartCard } from './ChartCard';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
@@ -47,7 +48,7 @@ export function ResumenEjecutivoView({
   programaGlobal,
   onNavigate,
 }: ResumenEjecutivoViewProps) {
-  const [resumen, setResumen] = useState<ResumenResponse | null>(null);
+  const [rawResumen, setResumen] = useState<ResumenResponse | null>(null);
   const [impactoPss, setImpactoPss] = useState<ImpactoIntervencionesResponse | null>(null);
   const [impactoPcl, setImpactoPcl] = useState<ImpactoIntervencionesResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -98,11 +99,14 @@ export function ResumenEjecutivoView({
     };
   }, [corte, semestre, facultadGlobal, practicaGlobal, programaGlobal]);
 
-  const kpi05Pss = impactoPss?.kpi05_meta_intervenciones;
-  const kpi05Pcl = impactoPcl?.kpi05_meta_intervenciones;
+  const pssVersions = useInstrumentVersion(rawResumen?.kpi01_por_version || []);
+  const pclVersions = useInstrumentVersion(rawResumen?.kpi02_por_version || []);
+  const resumen = rawResumen ? { ...rawResumen, kpi01_pss10: pssVersions.rows[0] || rawResumen.kpi01_pss10, kpi02_pcl5: pclVersions.rows[0] || rawResumen.kpi02_pcl5 } : null;
+  const kpi05Pss = impactoPss?.kpi05_por_version?.find(r => String(r.sk_instrumento) === pssVersions.value);
+  const kpi05Pcl = impactoPcl?.kpi05_por_version?.find(r => String(r.sk_instrumento) === pclVersions.value);
 
   const chartPracticasPss = useMemo(() => {
-    const rows = (impactoPss?.por_intervencion || []).filter((r: ImpactoIntervencionRow) => !r.suprimido && r.reduccion_promedio != null);
+    const rows = (impactoPss?.por_intervencion || []).filter((r: ImpactoIntervencionRow) => String(r.sk_instrumento) === pssVersions.value && !r.suprimido && r.reduccion_promedio != null);
     return {
       grid: { left: 16, right: 20, top: 28, bottom: 26, containLabel: true },
       tooltip: {
@@ -156,7 +160,7 @@ export function ResumenEjecutivoView({
         },
       ],
     };
-  }, [impactoPss]);
+  }, [impactoPss, pssVersions.value]);
 
   const chartContinuidadDonut = useMemo(() => {
     const c = resumen?.kpi03_continuidad;
@@ -216,6 +220,7 @@ export function ResumenEjecutivoView({
 
   return (
     <div className="space-y-6">
+      <div className="grid gap-3 sm:grid-cols-2"><InstrumentVersionFilter label="PSS-10" filter={pssVersions} /><InstrumentVersionFilter label="PCL-5" filter={pclVersions} /></div>
       {/* Executive Welcome Hero Banner with UNT Campus Entrance */}
       <section className="relative overflow-hidden rounded-3xl bg-white border border-indigo-100/80 shadow-card">
         {/* Right-side UNT campus photo (LCP hero image) */}
@@ -439,7 +444,7 @@ export function ResumenEjecutivoView({
               className="lg:col-span-7"
               title="Reducción promedio PSS-10 por Intervención del Programa"
               subtitle="Comparativo contra meta operativa de 4.0 puntos (solo grupos con n ≥ 5 pares válidos). Clic para abrir RG-02."
-              contextBadge="PSS-10 · Meta ≥ 4.0 pts"
+              contextBadge={`PSS-10 · ${pssVersions.rows[0] ? versionLabel(pssVersions.rows[0]) : 'Seleccione versión'} · Meta ≥ 4.0 pts`}
               option={chartPracticasPss}
               height={270}
               ariaLabel="Gráfico de barras de reducción promedio PSS-10 por intervención del programa"

@@ -95,6 +95,8 @@ export class AnalyticsController {
     @Query('buscar') buscar?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortDirection') sortDirection?: string,
   ) {
     if (legado !== undefined) throw new BadRequestException('Use grupo_intervencion en lugar de id_practica.');
     return this.analyticsService.getContinuidad({
@@ -108,6 +110,8 @@ export class AnalyticsController {
       buscar: buscar?.trim() || undefined,
       page: page ? Math.max(1, Number(page)) : 1,
       pageSize: pageSize ? Math.min(100, Math.max(5, Number(pageSize))) : 10,
+      sortBy,
+      sortDirection: sortDirection === 'desc' ? 'desc' : 'asc',
     });
   }
 
@@ -120,9 +124,12 @@ export class AnalyticsController {
     @Query('instrumento') instrumento?: string,
     @Query('categoria_evento') categoriaEvento?: string,
     @Query('estado') estado?: string,
+    @Query('momento') momento?: string,
     @Query('buscar') buscar?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
+    @Query('sortBy') sortBy?: string,
+    @Query('sortDirection') sortDirection?: string,
   ) {
     return this.analyticsService.getCumplimiento({
       corte: corte || '2026-11-23',
@@ -132,9 +139,12 @@ export class AnalyticsController {
       instrumento: instrumento === 'PSS-10' || instrumento === 'PCL-5' ? instrumento : undefined,
       categoriaEvento: categoriaEvento || undefined,
       estado: estado || undefined,
+      momento: momento === 'INICIAL' || momento === 'FINAL' ? momento : undefined,
       buscar: buscar?.trim() || undefined,
       page: page ? Math.max(1, Number(page)) : 1,
       pageSize: pageSize ? Math.min(100, Math.max(5, Number(pageSize))) : 10,
+      sortBy,
+      sortDirection: sortDirection === 'desc' ? 'desc' : 'asc',
     });
   }
 }

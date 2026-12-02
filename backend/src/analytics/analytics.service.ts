@@ -2,6 +2,8 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 
 export type SemaforoEstado = 'BUENO' | 'REGULAR' | 'MALO' | 'SIN_DATOS' | 'SUPRIMIDO';
+const KPI04_UMBRAL_BUENO = 90;
+const KPI04_UMBRAL_REGULAR = 70;
 
 interface FiltrosQuery {
   corte: string;
@@ -45,8 +47,8 @@ export class AnalyticsService {
   private semaforoCumplimiento(elegibles: number, tasa: number | null): SemaforoEstado {
     if (elegibles === 0 || tasa === null) return 'SIN_DATOS';
     if (elegibles < 5) return 'SUPRIMIDO';
-    if (tasa >= 90) return 'BUENO';
-    if (tasa >= 70) return 'REGULAR';
+    if (tasa >= KPI04_UMBRAL_BUENO) return 'BUENO';
+    if (tasa >= KPI04_UMBRAL_REGULAR) return 'REGULAR';
     return 'MALO';
   }
 
@@ -253,6 +255,20 @@ export class AnalyticsService {
     };
   }
 
+  private resumenVersion(row: any) {
+    const n = Number(row.pares_validos || 0), red = n >= 5 ? Number(row.reduccion_promedio) : null;
+    return { ...row, seleccion_requerida: false, pares_validos: n, suprimido: n > 0 && n < 5,
+      promedio_inicial: n >= 5 ? Number(row.promedio_inicial) : null,
+      promedio_final: n >= 5 ? Number(row.promedio_final) : null,
+      reduccion_promedio: red,
+      reduccion_pct: red !== null && Number(row.promedio_inicial)>0 ? Number((red/Number(row.promedio_inicial)*100).toFixed(1)) : null,
+      disminuyeron: n >= 5 ? Number(row.disminuyeron || 0) : null,
+      sin_cambio: n >= 5 ? Number(row.sin_cambio || 0) : null,
+      aumentaron: n >= 5 ? Number(row.aumentaron || 0) : null,
+      meta_operativa: row.codigo_instrumento === 'PSS-10' ? '≥ 4.0 pts' : '≥ 10.0 pts',
+      semaforo: row.codigo_instrumento === 'PSS-10' ? this.semaforoPss(n, red) : this.semaforoPcl(n, red) };
+  }
+
   async getResumen(f: FiltrosQuery) {
     this.validarGrupo(f.grupoIntervencion);
     const corteCtx = await this.resolveCorteDm(f.corte);
@@ -347,8 +363,8 @@ export class AnalyticsService {
       this.db.queryDm(
         `
         SELECT
-          (SELECT COUNT(*) FROM dm.DimEstudiante WHERE es_actual = 1) AS total_estudiantes,
-          (SELECT COUNT(*) FROM dm.DimPrograma WHERE es_actual = 1) AS total_programas,
+          (SELECT COUNT(*) FROM dm.DimEstudiante WHERE to_date(@skCorte::text,'YYYYMMDD') BETWEEN fecha_vigencia_desde AND COALESCE(fecha_vigencia_hasta, DATE '9999-12-31')) AS total_estudiantes,
+          (SELECT COUNT(*) FROM dm.DimPrograma WHERE to_date(@skCorte::text,'YYYYMMDD') BETWEEN fecha_vigencia_desde AND COALESCE(fecha_vigencia_hasta, DATE '9999-12-31')) AS total_programas,
           COALESCE((SELECT sesiones_realizadas FROM dm.ResumenSesionesCorte WHERE sk_tiempo_corte = @skCorte), 0) AS sesiones_realizadas,
           (SELECT COALESCE(SUM(Asistencias), 0) FROM dm.HechoContinuidad WHERE sk_tiempo_corte = @skCorte) AS total_asistencias
         `,
@@ -362,8 +378,8 @@ export class AnalyticsService {
     const pclRows = paresRows
       .filter((r) => r.codigo_instrumento === 'PCL-5')
       .sort((a, b) => Number(b.pares_validos || 0) - Number(a.pares_validos || 0));
-    const pssRow = pssRows[0];
-    const pclRow = pclRows[0];
+    const pssRow = pssRows.length === 1 ? pssRows[0] : undefined;
+    const pclRow = pclRows.length === 1 ? pclRows[0] : undefined;
 
     const cont = contRows[0] || {};
     const evaluables = Number(cont.evaluables || 0);
@@ -399,6 +415,9 @@ export class AnalyticsService {
           }
         : totalesBase,
       kpi01_pss10: {
+        seleccion_requerida: pssRows.length > 1,
+        sk_instrumento: pssRow?.sk_instrumento ?? null,
+        version_instrumento: pssRow?.version_instrumento ?? null,
         pares_validos: pssPares,
         suprimido: pssPares > 0 && pssPares < 5,
         promedio_inicial: pssPares >= 5 ? Number(pssRow.promedio_inicial) : null,
@@ -415,6 +434,9 @@ export class AnalyticsService {
         semaforo: this.semaforoPss(pssPares, pssRed),
       },
       kpi02_pcl5: {
+        seleccion_requerida: pclRows.length > 1,
+        sk_instrumento: pclRow?.sk_instrumento ?? null,
+        version_instrumento: pclRow?.version_instrumento ?? null,
         pares_validos: pclPares,
         suprimido: pclPares > 0 && pclPares < 5,
         promedio_inicial: pclPares >= 5 ? Number(pclRow.promedio_inicial) : null,
@@ -430,6 +452,8 @@ export class AnalyticsService {
         meta_operativa: '≥ 10.0 pts',
         semaforo: this.semaforoPcl(pclPares, pclRed),
       },
+      kpi01_por_version: pssRows.map(row => this.resumenVersion(row)),
+      kpi02_por_version: pclRows.map(row => this.resumenVersion(row)),
       kpi03_continuidad: {
         evaluables,
         continuan: evaluables >= 5 ? continuan : null,
@@ -453,6 +477,7 @@ export class AnalyticsService {
         vencidas: elegibles >= 5 ? Number(cump.vencidas || 0) : null,
         pendientes_en_ventana: elegibles >= 5 ? Number(cump.pendientes_en_ventana || 0) : null,
         tasa_cumplimiento: elegibles >= 5 ? tasaCumplimiento : null,
+        umbrales_semaforo: { regular_desde: KPI04_UMBRAL_REGULAR, bueno_desde: KPI04_UMBRAL_BUENO },
         suprimido: elegibles > 0 && elegibles < 5,
         meta_operativa: '≥ 90.0 %',
         semaforo: this.semaforoCumplimiento(elegibles, tasaCumplimiento),
@@ -666,6 +691,7 @@ export class AnalyticsService {
         `
         SELECT
           v.sk_instrumento,
+          (SELECT id_version_instrumento FROM dm.DimInstrumento WHERE sk_instrumento=v.sk_instrumento) AS id_version_instrumento,
           v.version_instrumento,
           v.codigo_intervencion,
           v.nombre_intervencion,
@@ -768,25 +794,24 @@ export class AnalyticsService {
     };
 
     const porIntervencion = porIntervencionRaw.map(mapRow);
-    const practicasEvaluables = porIntervencion.filter((p) => p.pares_validos >= 5).length;
-    const practicasCumplen = porIntervencion.filter((p) => p.cumple_meta === true).length;
-    const tasaCumplimientoMeta =
-      practicasEvaluables > 0
-        ? Number(((practicasCumplen / practicasEvaluables) * 100).toFixed(1))
-        : null;
+    const versiones = [...new Map(porIntervencion.map(r => [Number(r.sk_instrumento), r])).values()];
+    const kpiVersion = (rows: any[]) => {
+      const evaluables = rows.filter(r => r.pares_validos >= 5).length;
+      const cumplen = rows.filter(r => r.cumple_meta === true).length;
+      const tasa = evaluables ? Number((cumplen/evaluables*100).toFixed(1)) : null;
+      return { grupos_evaluables: evaluables, grupos_cumplen_meta: cumplen, tasa_cumplimiento_meta: tasa,
+        meta_operativa: '≥ 80.0 %', semaforo: this.semaforoMetaPracticas(evaluables, tasa) };
+    };
+    const kpisPorVersion = versiones.map(v => ({ sk_instrumento: v.sk_instrumento, version_instrumento: v.version_instrumento,
+      ...kpiVersion(porIntervencion.filter(r => Number(r.sk_instrumento) === Number(v.sk_instrumento))) }));
 
     return {
       instrumento: q.instrumento,
       ...this.buildCorteMeta(corteCtx),
       facultad: q.facultad ?? 'TODAS',
       meta_operativa_pts: metaPts,
-      kpi05_meta_intervenciones: {
-        grupos_evaluables: practicasEvaluables,
-        grupos_cumplen_meta: practicasCumplen,
-        tasa_cumplimiento_meta: tasaCumplimientoMeta,
-        meta_operativa: '≥ 80.0 %',
-        semaforo: this.semaforoMetaPracticas(practicasEvaluables, tasaCumplimientoMeta),
-      },
+      kpi05_por_version: kpisPorVersion,
+      kpi05_meta_intervenciones: { ...(kpisPorVersion.length === 1 ? kpisPorVersion[0] : kpiVersion([])), seleccion_requerida: kpisPorVersion.length > 1 },
       por_intervencion: porIntervencion,
       por_programa: porProgramaRaw.map(mapRow),
     };
@@ -803,6 +828,8 @@ export class AnalyticsService {
     buscar?: string;
     page?: number;
     pageSize?: number;
+    sortBy?: string;
+    sortDirection?: 'asc' | 'desc';
   }) {
     this.validarGrupo(f.grupoIntervencion);
     const corteCtx = await this.resolveCorteDm(f.corte);
@@ -810,6 +837,17 @@ export class AnalyticsService {
     const page = f.page ?? 1;
     const pageSize = f.pageSize ?? 10;
     const offset = (page - 1) * pageSize;
+    const continuitySortColumns: Record<string, string> = {
+      codigo_estudiante: 'codigo_estudiante',
+      codigo_programa: 'codigo_programa',
+      asistencias: 'asistencias',
+      asistencia_pct: 'asistencia_pct',
+      ultima_asistencia: 'ultima_asistencia',
+      estado_continuidad: 'estado_continuidad',
+    };
+    const orderColumn = f.sortBy ? continuitySortColumns[f.sortBy] : undefined;
+    if (f.sortBy && !orderColumn) throw new BadRequestException('Columna de orden RO-01 no válida.');
+    const orderDirection = f.sortDirection === 'desc' ? 'DESC' : 'ASC';
 
     const params = {
       skCorte,
@@ -859,7 +897,11 @@ export class AnalyticsService {
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
           AND (@ciclo IS NULL OR e.ciclo_academico = @ciclo)
           AND (@estado IS NULL OR ec.codigo_estado = @estado)
-          AND (@buscar IS NULL OR e.codigo_estudiante LIKE @buscar)
+      ),
+      filtrado_busqueda AS (
+        SELECT * FROM filtrado
+        WHERE @buscar IS NULL OR codigo_estudiante LIKE @buscar OR facultad_o_area LIKE @buscar
+          OR codigo_programa LIKE @buscar OR nombre_intervencion LIKE @buscar
       )
     `;
 
@@ -868,6 +910,7 @@ export class AnalyticsService {
         `${baseCte}
         SELECT
           COUNT(*) AS total_registros,
+          (SELECT COUNT(*) FROM filtrado_busqueda) AS filas_filtradas,
           COALESCE(SUM(CAST(es_evaluable AS INT)), 0) AS evaluables,
           COALESCE(SUM(CAST(continua AS INT)), 0) AS continuan,
           COALESCE(SUM(sesiones_exigibles), 0) AS sesiones_exigibles,
@@ -899,16 +942,11 @@ export class AnalyticsService {
           to_char(ultima_asistencia, 'YYYY-MM-DD') AS ultima_asistencia,
           es_evaluable,
           estado_continuidad
-        FROM filtrado
-        ORDER BY
+        FROM filtrado_busqueda
+        ORDER BY ${orderColumn ? `${orderColumn} ${orderDirection} NULLS LAST,` : `
           CASE estado_continuidad
-            WHEN 'EN_RIESGO' THEN 1
-            WHEN 'ABANDONO' THEN 2
-            WHEN 'RETIRADO' THEN 3
-            WHEN 'ACTIVO' THEN 4
-            ELSE 5
-          END,
-          codigo_estudiante ASC
+            WHEN 'EN_RIESGO' THEN 1 WHEN 'ABANDONO' THEN 2 WHEN 'RETIRADO' THEN 3 WHEN 'ACTIVO' THEN 4 ELSE 5
+          END,`} codigo_estudiante ASC, id_asignacion ASC
         LIMIT @pageSize OFFSET @offset`,
         params,
       ),
@@ -932,6 +970,7 @@ export class AnalyticsService {
 
     const t = totalesRows[0] || {};
     const totalRegistros = Number(t.total_registros || 0);
+    const filasFiltradas = Number(t.filas_filtradas ?? totalRegistros);
     const evaluables = Number(t.evaluables || 0);
     const continuan = Number(t.continuan || 0);
     const totalExigibles = Number(t.sesiones_exigibles || 0);
@@ -963,8 +1002,8 @@ export class AnalyticsService {
       paginacion: {
         page,
         pageSize,
-        totalRegistros,
-        totalPaginas: Math.max(1, Math.ceil(totalRegistros / pageSize)),
+        totalRegistros: filasFiltradas,
+        totalPaginas: Math.max(1, Math.ceil(filasFiltradas / pageSize)),
       },
       estudiantes: estudiantesRows.map((r) => ({
         ...r,
@@ -994,15 +1033,30 @@ export class AnalyticsService {
     instrumento?: 'PSS-10' | 'PCL-5';
     categoriaEvento?: string;
     estado?: string;
+    momento?: 'INICIAL' | 'FINAL';
     buscar?: string;
     page?: number;
     pageSize?: number;
+    sortBy?: string;
+    sortDirection?: 'asc' | 'desc';
   }) {
     const corteCtx = await this.resolveCorteDm(f.corte);
     const { skCorte } = corteCtx;
     const page = f.page ?? 1;
     const pageSize = f.pageSize ?? 10;
     const offset = (page - 1) * pageSize;
+    const complianceSortColumns: Record<string, string> = {
+      codigo_estudiante: 'codigo_estudiante',
+      codigo_programa: 'codigo_programa',
+      instrumento_momento: "codigo_instrumento || ' ' || momento",
+      fecha_prevista: 'fecha_prevista',
+      puntaje_total: 'puntaje_total',
+      par_valido: 'par_valido',
+      estado_evaluacion: 'estado_evaluacion',
+    };
+    const orderColumn = f.sortBy ? complianceSortColumns[f.sortBy] : undefined;
+    if (f.sortBy && !orderColumn) throw new BadRequestException('Columna de orden RO-02 no válida.');
+    const orderDirection = f.sortDirection === 'desc' ? 'DESC' : 'ASC';
 
     const params: Record<string, any> = {
       skCorte,
@@ -1012,6 +1066,7 @@ export class AnalyticsService {
       instrumento: f.instrumento ?? null,
       categoriaEvento: f.categoriaEvento ?? null,
       estado: f.estado ?? null,
+      momento: f.momento ?? null,
       buscar: f.buscar ? `%${f.buscar}%` : null,
       offset,
       pageSize,
@@ -1071,7 +1126,13 @@ export class AnalyticsService {
           AND (@instrumento IS NULL OR i.codigo_instrumento = @instrumento)
           AND (@categoriaEvento IS NULL OR (ev.es_no_aplica = 0 AND ev.codigo_categoria = @categoriaEvento))
           AND (@estado IS NULL OR ee.codigo_estado = @estado)
-          AND (@buscar IS NULL OR e.codigo_estudiante LIKE @buscar OR e.facultad_o_area LIKE @buscar)
+          AND (@momento IS NULL OR m.codigo_momento = @momento)
+      ),
+      filtrado_busqueda AS (
+        SELECT * FROM filtrado
+        WHERE @buscar IS NULL OR codigo_estudiante LIKE @buscar OR facultad_o_area LIKE @buscar
+          OR codigo_programa LIKE @buscar OR codigo_instrumento LIKE @buscar OR momento LIKE @buscar
+          OR estado_evaluacion LIKE @buscar OR categoria_evento LIKE @buscar
       )
     `;
 
@@ -1081,6 +1142,7 @@ export class AnalyticsService {
         ${baseCte}
         SELECT
           COUNT(*) AS total_registros,
+          (SELECT COUNT(*) FROM filtrado_busqueda) AS filas_filtradas,
           COALESCE(SUM(CAST(es_elegible AS INT)), 0) AS elegibles,
           COALESCE(SUM(CAST(es_completada_elegible AS INT)), 0) AS elegibles_completadas,
           COALESCE(SUM(CAST(EsEnVentana AS INT)), 0) AS completadas_en_ventana,
@@ -1096,12 +1158,11 @@ export class AnalyticsService {
         `
         ${baseCte}
         SELECT *
-        FROM filtrado
-        ORDER BY
+        FROM filtrado_busqueda
+        ORDER BY ${orderColumn ? `${orderColumn} ${orderDirection} NULLS LAST,` : `
           CASE WHEN codigo_instrumento = 'PSS-10' THEN 1 ELSE 2 END,
-          codigo_estudiante ASC,
-          id_programa ASC,
-          CASE WHEN momento = 'INICIAL' THEN 1 ELSE 2 END
+          codigo_estudiante ASC, id_programa ASC,
+          CASE WHEN momento = 'INICIAL' THEN 1 ELSE 2 END,`} id_oportunidad ASC
         LIMIT @pageSize OFFSET @offset
         `,
         params,
@@ -1110,6 +1171,7 @@ export class AnalyticsService {
 
     const t = totalesRow[0] || {};
     const totalRegistros = Number(t.total_registros || 0);
+    const filasFiltradas = Number(t.filas_filtradas ?? totalRegistros);
     const elegibles = Number(t.elegibles || 0);
     const elegiblesCompletadas = Number(t.elegibles_completadas || 0);
     const enVentana = Number(t.completadas_en_ventana || 0);
@@ -1132,14 +1194,15 @@ export class AnalyticsService {
         vencidas,
         en_par_valido: Number(t.en_par_valido || 0),
         tasa_cumplimiento: elegibles >= 5 ? tasaCumplimiento : null,
+        umbrales_semaforo: { regular_desde: KPI04_UMBRAL_REGULAR, bueno_desde: KPI04_UMBRAL_BUENO },
         suprimido: elegibles > 0 && elegibles < 5,
         semaforo: this.semaforoCumplimiento(elegibles, tasaCumplimiento),
       },
       paginacion: {
         page,
         pageSize,
-        totalRegistros,
-        totalPaginas: Math.max(1, Math.ceil(totalRegistros / pageSize)),
+        totalRegistros: filasFiltradas,
+        totalPaginas: Math.max(1, Math.ceil(filasFiltradas / pageSize)),
       },
       oportunidades: oportunidadesRows.map((r) => ({
         ...r,

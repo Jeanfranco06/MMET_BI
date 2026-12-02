@@ -296,15 +296,17 @@ export function DashboardApp() {
     }
   };
 
+  const headerRequest = useRef(0);
   const cargarCabecera = useCallback(async () => {
+    const request = ++headerRequest.current;
     setError(null);
     try {
-      const f = await api.getFiltros();
-      setFiltros(f);
+      const f = await api.getFiltros(corte);
+      if (request === headerRequest.current) setFiltros(f);
     } catch (e: any) {
-      setError(`No se pudo conectar al backend NestJS: ${e.message}`);
+      if (request === headerRequest.current) setError(`No se pudo conectar al backend NestJS: ${e.message}`);
     }
-  }, []);
+  }, [corte]);
 
   useEffect(() => {
     if (authState === 'signed-in' && currentUser?.rol !== 'ESTUDIANTE') {

@@ -17,7 +17,9 @@
     "db:etl": "npm run build && node scripts/db.cjs etl",
     "db:verify": "node scripts/db.cjs verify",
     "test:postgres": "npm run build && node --test test/postgres.integration.cjs",
-    "db:create": "node scripts/create-databases.cjs"
+    "db:create": "node scripts/create-databases.cjs",
+    "db:migrate-audit": "node scripts/migrate-audit.cjs",
+    "test:temporal": "node scripts/test-temporal.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",

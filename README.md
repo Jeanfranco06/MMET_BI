@@ -152,6 +152,8 @@ RO-01 y RG-01 comparten selectores dependientes: elegir una práctica limita los
 
 El filtro global de práctica afecta a evolución/continuidad del tablero y KPI-01 a KPI-04 del resumen. Efectividad/KPI-05 conserva todas las prácticas del semestre/facultad para mantener su conjunto de comparación; cumplimiento del tablero no aplica práctica. La interfaz informa el alcance de cada pestaña. El resumen ahora admite y aplica `semestre` a KPI-01 a KPI-04; los totales institucionales mantienen su alcance general.
 
+RO-01 y RO-02 consultan filas paginadas en servidor (máximo 100 por solicitud), con búsqueda y orden aplicados antes de paginar. La búsqueda de la tabla afecta sus filas y CSV, no los indicadores globales; la interfaz indica ese alcance. El CSV recorre todas las páginas del conjunto filtrado y aborta si los metadatos cambian o faltan filas. En RO-02, el parámetro `momento` filtra filas y agregados del KPI-04 antes del cálculo; la API incluye los umbrales del semáforo (`REGULAR` desde 70 %, `BUENO` desde 90 %) para que la visualización use la misma regla.
+
 Este cambio requiere desplegar **backend y frontend juntos** en OCI; no requiere SQL, migraciones de BD, recarga ETL ni modificación de las dimensiones. La protección adicional de coherencia técnica/sesión de programas unicomponente es un trabajo separado y no forma parte de este cambio de filtros.
 
 Validación: `npm.cmd run test:filters` en frontend; `npm.cmd test` en backend; con dos bases demo de prueba, `RUN_POSTGRES_INTEGRATION=1 node --test test/practica-filtros.integration.cjs`. Estas pruebas comprueban equivalencia de filtros compatibles, separación de cortes y detección de relaciones ambiguas; las simulaciones de históricos se revierten con ROLLBACK.
@@ -225,3 +227,44 @@ node --test test/sesiones.integration.cjs
 ```
 
 La validación incluye permisos, futuro y fin previsto, corrección/motivo, conservación de retiros, reintentos, dos cierres simultáneos, asistencia concurrente con corrección y conservación de pares tras ETL. Se comprobó además instalación demo nueva, reejecución de migración y navegación en navegador por los tres estados y el pase de lista de una sesión distinta de la última.
+
+
+## Actualización local de auditoría (02/12/2026)
+
+PostgreSQL local: detener backend y cualquier ETL; desde backend ejecutar:
+
+~~~powershell
+npm.cmd run db:migrate-audit -- --backup-dir "../.local/respaldo-auditoria-NUEVO"
+npm.cmd run start:dev
+~~~
+
+El migrador aplica las migraciones pendientes 18–32, valida checksums y respalda OLTP y DM. Rechaza un directorio de respaldo existente. Verifica que los datos operativos y los hechos anteriores no cambien durante la migración; los eventos iniciales respaldados se completan en el historial. Una segunda ejecución solo verifica las migraciones. Si falla un commit entre ambas bases, mantener el backend detenido y restaurar ambos dumps; PostgreSQL no ofrece una transacción distribuida en este comando.
+
+La actualización ya se aplicó en la base local de este equipo. Respaldo y huellas antes/después: .local/audit-local-20261202-final. Después se recalcularon los cortes 15/10, 05/11 y 23/11, conservando 24, 473 y 864 pares válidos respectivamente. No se repoblaron estudiantes, inscripciones ni respuestas. Para otro equipo o la nube hay que aplicar las migraciones con su propio respaldo y desplegar el código compatible.
+
+### Reglas históricas y versiones
+
+- Resultados y asistencias deben existir al cierre del día del corte, en horario de Perú. Una primera versión o una marca INSERT registrada después del corte no se retrotrae por tener una fecha de realización/sesión anterior.
+- Retiros y reincorporaciones usan su fecha efectiva declarada, conservando eventos y anulaciones. Los registros reconstruidos desde inscripción/retiro no prueban cuándo fueron conocidos originalmente.
+- Los atributos de estudiante/programa/evento y la composición se congelan cuando se publica el corte. Las nuevas observaciones se fechan con el reloj del origen, no con una fecha de corte antigua. Recalcular un corte publicado conserva sus versiones de dimensión. Si faltan atributos históricos respaldados, el ETL rechaza reconstruirlos con datos actuales. Las filas legadas existentes conservan su intervalo original; no se puede recuperar información histórica que nunca se guardó.
+- Cambiar una facultad después de publicar el corte del día no cambia ese corte. La nueva observación corresponde al siguiente corte diario. Una corrección retroactiva de atributos requiere un procedimiento explícito; no se sobreescriben silenciosamente.
+- RG-01, RG-02, Resumen y Tablero ofrecen selección de versión; si solo existe una, se selecciona automáticamente. Con varias, se exige elegir. Los CSV incluyen la versión. Los pares sin id de formulario se identifican como legado y no se presentan como una versión conocida.
+- API resumen: kpi01_por_version y kpi02_por_version conservan todos los grupos. kpi01_pss10/kpi02_pcl5 tienen seleccion_requerida=true y métricas nulas cuando no hay una única versión. API impacto: kpi05_por_version calcula cada indicador por separado; kpi05_meta_intervenciones no combina varias versiones. sk_instrumento identifica el grupo de versión en cada corte.
+- Los filtros de cada reporte se consultan por su fecha; una respuesta antigua no puede reemplazar el catálogo de un corte más reciente.
+
+**Datos sintéticos existentes:** las 10 969 asistencias locales tienen fecha de registro 25/11/2026. Por eso una reconstrucción de lo conocido al cierre de cortes anteriores no las cuenta, aunque sus sesiones sean anteriores. Permanecen en OLTP. No se inventaron fechas para aparentar que estaban registradas antes. Si se necesita una demostración histórica con asistencias conocidas en cada fecha, debe generarse un conjunto sintético separado con fechas de carga e historiales coherentes desde su origen.
+
+### Comprobaciones
+
+~~~powershell
+# Backend: unidades y contrato de agrupación por versiones
+npm.cmd test
+# Integración temporal: solo sobre una copia test ya migrada
+$env:DM_PG_DATABASE="mmet_audit_test_dm_..."
+npm.cmd run test:temporal
+# Frontend
+npm.cmd run test:filters
+npm.cmd run test:versions
+~~~
+
+La integración revierte su transacción y cubre sesiones/asistencias históricas, ventanas inclusivas, composición por versión, altas posteriores al corte y recarga de dimensiones. Las pruebas que necesitan PostgreSQL quedan fuera de la ejecución de unidades y exigen una base test.

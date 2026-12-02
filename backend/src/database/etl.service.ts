@@ -12,10 +12,11 @@ export class EtlService {
             throw new BadRequestException('Fecha de corte inválida.');
         // EXTRACCIÓN: conexión OLTP. Esta transacción es independiente de la del destino.
         const source = await this.db.beginTransaction();
-        const snapshot: Record<string, any[]> = {};
+        const snapshot: Record<string, any> = {};
         try {
             // Todas las lecturas observan la misma instantánea del origen, sin modificarlo.
             await source.client.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
+            snapshot._captured_at = (await source.client.query('SELECT CURRENT_TIMESTAMP AS captured')).rows[0].captured;
             // PostgreSQL OLTP ejecuta los SELECT y NestJS acumula todas sus filas en memoria.
             // Solo salen las columnas autorizadas; no hay filtro por corte, paginación ni streaming.
             // Si NestJS es local y el OLTP está en OCI, los registros llegan a esta computadora.

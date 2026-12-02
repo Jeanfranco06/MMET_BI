@@ -7,6 +7,7 @@ import { api, type FiltrosResponse } from '@/lib/api';
 import { ProgramPracticeFilters, useProgramPracticeFilters } from './ProgramPracticeFilters';
 import { AiReportButton } from './AiReportButton';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
+import { InstrumentVersionFilter, useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
 import { SemaforoBadge } from './SemaforoBadge';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
@@ -19,6 +20,8 @@ interface EvolucionReportProps {
 
 interface EvolucionRow {
   codigo_instrumento: 'PSS-10' | 'PCL-5';
+  sk_instrumento: number;
+  version_instrumento: string;
   dim_clave: string;
   dim_etiqueta?: string;
   pares_validos: number;
@@ -55,6 +58,8 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => { setFacultad(''); setGrupoEtario(''); setSexo(''); setCategoriaEvento(''); }, [corte, semestre]);
 
   const cargar = useCallback(async () => {
     const request = ++latestRequest.current;
@@ -112,8 +117,11 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
   };
 
 
-  const filas: EvolucionRow[] = data?.filas || [];
-  const totales: EvolucionRow[] = data?.totales_por_instrumento || [];
+  const allTotals: EvolucionRow[] = data?.totales_por_instrumento || [];
+  const pssVersions = useInstrumentVersion(allTotals, 'PSS-10');
+  const pclVersions = useInstrumentVersion(allTotals, 'PCL-5');
+  const totales = [...pssVersions.rows, ...pclVersions.rows];
+  const filas: EvolucionRow[] = (data?.filas || []).filter((r: EvolucionRow) => String(r.sk_instrumento) === (r.codigo_instrumento === 'PSS-10' ? pssVersions.value : pclVersions.value));
   const pssTotal = totales.find((t) => t.codigo_instrumento === 'PSS-10') || null;
   const pclTotal = totales.find((t) => t.codigo_instrumento === 'PCL-5') || null;
 
@@ -161,6 +169,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
           );
         },
       },
+      { accessorKey: 'version_instrumento', header: 'Versión', cell: ({row}) => versionLabel(row.original) },
       {
         accessorKey: 'pares_validos',
         header: 'Pares válidos',
@@ -372,7 +381,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             >
               <option value="">Todas</option>
-              {(filtros?.facultades || []).map((f) => (
+              {(programFilters.data?.facultades || []).map((f) => (
                 <option key={f} value={f}>
                   {f}
                 </option>
@@ -389,7 +398,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             >
               <option value="">Todos</option>
-              {(filtros?.gruposEtarios || []).map((g) => (
+              {(programFilters.data?.gruposEtarios || []).map((g) => (
                 <option key={g} value={g}>
                   {g}
                 </option>
@@ -406,7 +415,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             >
               <option value="">Todos</option>
-              {(filtros?.sexos || []).map((s) => (
+              {(programFilters.data?.sexos || []).map((s) => (
                 <option key={s} value={s}>
                   {s}
                 </option>
@@ -423,7 +432,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             >
               <option value="">Todas las categorías</option>
-              {(filtros?.categoriasEvento || []).map((c) => (
+              {(programFilters.data?.categoriasEvento || []).map((c) => (
                 <option key={c.codigo_categoria} value={c.codigo_categoria}>
                   {c.codigo_categoria} · {c.nombre_categoria}
                 </option>
@@ -439,6 +448,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
         </div>
       )}
 
+      <div className="grid gap-3 sm:grid-cols-2"><InstrumentVersionFilter label="PSS-10" filter={pssVersions} /><InstrumentVersionFilter label="PCL-5" filter={pclVersions} /></div>
       {/* Main Analytical Table */}
       {loading && !data ? (
         <TableSkeleton rows={8} />
@@ -455,6 +465,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
           csvColumns={[
             { header: etiquetaDimension, accessor: (r) => r.dim_clave },
             { header: 'Instrumento', accessor: (r) => r.codigo_instrumento },
+            { header: 'Versión', accessor: (r) => versionLabel(r) },
             { header: 'Pares Válidos', accessor: (r) => r.pares_validos },
             { header: 'Suprimido', accessor: (r) => (r.suprimido ? 'SI' : 'NO') },
             { header: 'Promedio Inicial', accessor: (r) => (r.suprimido ? 'SUPRIMIDO' : r.promedio_inicial) },

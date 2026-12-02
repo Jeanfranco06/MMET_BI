@@ -4,9 +4,11 @@
   "private": true,
   "scripts": {
     "test:filters": "node --test test/program-practice.test.cjs",
+    "test:reports": "node --test test/fetch-all-pages.test.cjs",
     "dev": "next dev -p 3000",
     "build": "next build",
-    "start": "next start -p 3000"
+    "start": "next start -p 3000",
+    "test:versions": "node --test test/instrument-version.test.cjs"
   },
   "dependencies": {
     "@tanstack/react-table": "^8.21.3",

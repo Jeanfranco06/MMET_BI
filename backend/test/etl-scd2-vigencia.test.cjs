@@ -22,6 +22,8 @@ function buildSnapshot({
   const idPrac = 1;
 
   return {
+    _captured_at: estadoPrograma === 'ACTIVO' ? '2026-10-15T18:00:00-05:00' : '2026-11-15T18:00:00-05:00',
+    instrumento_versiones: [{id_version_instrumento:1,id_instrumento:2,numero_version:'PCL-TEST-V1',idioma:'ES',estado_contenido:'PUBLICADO'}],
     estudiantes: [
       {
         id_estudiante: idEst,
@@ -161,8 +163,8 @@ test('A08/A09: snapshot incluye vigencia/historiales y analytics filtra dimensio
     'utf8',
   );
   assert.ok(analyticsSrc.includes('@fechaCorte::date BETWEEN p.fecha_vigencia_desde AND COALESCE(p.fecha_vigencia_hasta'));
-  assert.ok(analyticsSrc.includes('SELECT COUNT(*) FROM dm.DimEstudiante WHERE es_actual = 1'));
-  assert.ok(analyticsSrc.includes('SELECT COUNT(*) FROM dm.DimPrograma WHERE es_actual = 1'));
+  assert.ok(analyticsSrc.includes("to_date(@skCorte::text,'YYYYMMDD') BETWEEN fecha_vigencia_desde"));
+  assert.ok(ETL_SOURCE_COLUMNS.historial_estados_asignacion.includes('fecha_registro'));
 });
 
 async function dropEtlTempTables(client) {
@@ -195,7 +197,8 @@ async function dropEtlTempTables(client) {
   `);
 }
 
-test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultados vigentes al corte', async () => {
+test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultados vigentes al corte', {skip: process.env.RUN_TEMPORAL_INTEGRATION !== '1'}, async () => {
+  assert.match(process.env.DM_PG_DATABASE || '', /test/i, 'Usar una base de prueba');
   const dm = pool('DM');
   const client = await dm.connect();
   try {
@@ -318,7 +321,7 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
       grupo_etario: '18-20',
       facultad_o_area: 'Ingeniería',
       ciclo_academico: 3,
-      desde: '1900-01-01',
+      desde: '2026-10-15',
       hasta: '2026-11-14',
       es_actual: 0,
     });
@@ -405,6 +408,46 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
       { sk_tiempo_corte: 20261015, codigo_estado: 'PENDIENTE_EN_VENTANA' },
       { sk_tiempo_corte: 20261115, codigo_estado: 'VENCIDA' },
     ]);
+    // Nuevos casos que fallaban en las revisiones: primera alta posterior, V1 posterior y recarga del mismo corte.
+    await dropEtlTempTables(client);
+    const lateSnapshot = structuredClone(snapNov);
+    lateSnapshot.historial_asistencias.push({id_historial_asistencia:990002,id_asignacion:990001,id_sesion:990003,
+      tipo_operacion:'INSERT',estado_anterior:null,estado_nuevo:'ASISTIO',minutos_anteriores:null,minutos_nuevos:45,
+      fecha_registro_original:'2026-11-10T10:00:00-05:00',fecha_cambio:'2026-11-10T10:00:00-05:00'});
+    await client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb)', ['2026-10-15',JSON.stringify(lateSnapshot)]);
+    assert.equal((await client.query('SELECT Asistencias FROM dm.HechoContinuidad WHERE id_asignacion=990001 AND sk_tiempo_corte=20261015')).rows[0].asistencias,2);
+    await dropEtlTempTables(client);
+    lateSnapshot.resultados_evaluacion[0].vigente_desde='2026-11-01T10:00:00-05:00';
+    await client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb)', ['2026-10-15',JSON.stringify(lateSnapshot)]);
+    assert.equal((await client.query('SELECT id_resultado_vigente FROM dm.HechoCumplimientoEvaluaciones WHERE id_oportunidad=990001 AND sk_tiempo_corte=20261015')).rows[0].id_resultado_vigente,null);
+    await dropEtlTempTables(client);
+    lateSnapshot.estudiantes[0].facultad_o_area='Cambio posterior al cierre';
+    await client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb)', ['2026-11-15',JSON.stringify(lateSnapshot)]);
+    assert.equal((await client.query('SELECT facultad_o_area FROM dm.DimEstudiante WHERE id_estudiante=990001 AND es_actual=1')).rows[0].facultad_o_area,'Psicología');
+    await dropEtlTempTables(client);
+    const multi = structuredClone(snapNov);
+    multi.instrumento_versiones.push({id_version_instrumento:99902,id_instrumento:2,numero_version:'PCL-TEST-V2',idioma:'ES',estado_contenido:'PUBLICADO'});
+    multi.oportunidades_evaluacion = [1,99902].flatMap((version,index) => ['INICIAL','FINAL'].map((momento,j) => ({
+      ...snapNov.oportunidades_evaluacion[0],id_oportunidad:991000+index*2+j,id_version_instrumento:version,momento,
+      fecha_ventana_inicio:'2026-10-01',fecha_ventana_fin:'2026-11-15',fecha_prevista:'2026-10-10'})));
+    multi.resultados_evaluacion = multi.oportunidades_evaluacion.map((o,index) => ({
+      id_resultado:991000+index,id_oportunidad:o.id_oportunidad,puntaje_total:index%2===0?40:30,
+      numero_version:1,fecha_realizacion:index%2===0?'2026-10-10':'2026-11-10',en_ventana:1,
+      es_vigente:1,estado_validez:'VALIDO',vigente_desde:index%2===0?'2026-10-10T10:00:00-05:00':'2026-11-10T10:00:00-05:00',vigente_hasta:null}));
+    const loaded = await client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb) id',['2026-11-15',JSON.stringify(multi)]);
+    assert.equal((await client.query('SELECT estado FROM dm.etl_log_ejecuciones WHERE id_ejecucion_etl=$1',[loaded.rows[0].id])).rows[0].estado,'EXITOSO');
+    const pairs = await client.query('SELECT id_version_instrumento FROM dm.HechoResultadosEvaluacion WHERE sk_tiempo_corte=20261115 AND id_asignacion=990001 ORDER BY id_version_instrumento');
+    assert.deepEqual(pairs.rows.map(r=>Number(r.id_version_instrumento)),[1,99902]);
+    const {bindParameters}=require('../dist/database/database.service');
+    const {AnalyticsService}=require('../dist/analytics/analytics.service');
+    let queryQueue = Promise.resolve();
+    const analytics = new AnalyticsService({queryDm(sql,params={}){const q=bindParameters(sql,params);const task=queryQueue.then(()=>client.query(q.text,q.values));queryQueue=task.then(()=>undefined,()=>undefined);return task.then(r=>r.rows);}});
+    const summary = await analytics.getResumen({corte:'2026-11-15'});
+    assert.equal(summary.kpi02_por_version.length,2);
+    assert.equal(summary.kpi02_pcl5.seleccion_requerida,true);
+    const impact = await analytics.getImpactoIntervenciones({corte:'2026-11-15',instrumento:'PCL-5'});
+    assert.equal(impact.kpi05_por_version.length,2);
+    assert.equal(impact.kpi05_meta_intervenciones.seleccion_requerida,true);
   } finally {
     await client.query('ROLLBACK');
     client.release();

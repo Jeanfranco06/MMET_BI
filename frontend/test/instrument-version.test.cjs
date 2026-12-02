@@ -1,0 +1,10 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),ts=require('typescript');
+const file=path.resolve(__dirname,'../src/lib/instrument-version.ts');
+const mod=new Module(file,module);
+mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,file);
+const {resolveInstrumentVersion:select,versionLabel}=mod.exports;
+const rows=[{sk_instrumento:1,codigo_instrumento:'PSS-10',version_instrumento:'V1',pares:10},{sk_instrumento:2,codigo_instrumento:'PSS-10',version_instrumento:'V2',pares:8},{sk_instrumento:3,codigo_instrumento:'PCL-5',version_instrumento:'V1',pares:9}];
+test('varias versiones no se seleccionan por orden ni tamaño de muestra',()=>{assert.equal(select(rows,'','PSS-10').value,'');assert.equal(select(rows,'','PSS-10').rows.length,0);});
+test('la selección explícita conserva únicamente la versión solicitada',()=>{assert.deepEqual(select(rows,'2','PSS-10').rows,[rows[1]]);});
+test('una sola versión se selecciona sin mezclar instrumentos; se descartan claves antiguas',()=>{assert.equal(select(rows,'1','PCL-5').value,'3');assert.equal(select(rows,'99','PSS-10').value,'');});
+test('los datos legados no se etiquetan como una versión conocida del formulario',()=>{assert.match(versionLabel({id_version_instrumento:null,version_instrumento:'V1'}),/Legado/);});

@@ -12,6 +12,8 @@ import {
 import { practiceName } from '@/lib/program-practice';
 import { AiReportButton } from './AiReportButton';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
+import { useCutCatalog } from './useCutCatalog';
+import { InstrumentVersionFilter, useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
 import { SemaforoBadge } from './SemaforoBadge';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
@@ -63,6 +65,7 @@ export function EfectividadPracticaReport({
   semestre,
 }: EfectividadPracticaReportProps) {
   const [corte, setCorte] = useState(corteInicial);
+  const { data: cutCatalog, error: catalogError } = useCutCatalog(corte);
   const [instrumento, setInstrumento] = useState<'PSS-10' | 'PCL-5'>('PSS-10');
   const [facultad, setFacultad] = useState('');
   const [vista, setVista] = useState<'practica' | 'programa'>('practica');
@@ -70,6 +73,8 @@ export function EfectividadPracticaReport({
   const [data, setData] = useState<ImpactoIntervencionesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => { setFacultad(''); }, [corte, semestre]);
 
   const cargar = useCallback(async () => {
     setLoading(true);
@@ -93,12 +98,14 @@ export function EfectividadPracticaReport({
     cargar();
   }, [cargar]);
 
-  const filas: ImpactoIntervencionRow[] = useMemo(
+  const allFilas: ImpactoIntervencionRow[] = useMemo(
     () => (vista === 'practica' ? data?.por_intervencion || [] : data?.por_programa || []),
     [data, vista],
   );
 
-  const kpi05 = data?.kpi05_meta_intervenciones;
+  const versions = useInstrumentVersion(data?.por_intervencion || []);
+  const filas = allFilas.filter(r => String(r.sk_instrumento) === versions.value);
+  const kpi05 = data?.kpi05_por_version?.find(r => String(r.sk_instrumento) === versions.value);
   const metaPts = data?.meta_operativa_pts ?? (instrumento === 'PSS-10' ? 4 : 10);
 
   const maxPares = useMemo(
@@ -108,6 +115,7 @@ export function EfectividadPracticaReport({
 
   const columns = useMemo<ColumnDef<ImpactoIntervencionRow, any>[]>(
     () => [
+      { accessorKey: 'version_instrumento', header: 'Versión', cell: ({row}) => versionLabel(row.original) },
       {
         id: 'entidad',
         accessorFn: (r) =>
@@ -327,7 +335,7 @@ export function EfectividadPracticaReport({
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             >
               <option value="">Todas las facultades</option>
-              {(filtros?.facultades || []).map((f) => (
+              {(cutCatalog?.facultades || []).map((f) => (
                 <option key={f} value={f}>
                   {f}
                 </option>
@@ -337,13 +345,14 @@ export function EfectividadPracticaReport({
         </div>
       </section>
 
-      {error && (
+      {(error || catalogError) && (
         <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
-          {error}
+          {error || catalogError}
         </div>
       )}
 
       {/* Main Analytical Table */}
+      <InstrumentVersionFilter label={instrumento} filter={versions} />
       {loading && !data ? (
         <TableSkeleton rows={6} />
       ) : (
@@ -365,6 +374,7 @@ export function EfectividadPracticaReport({
               header: vista === 'practica' ? 'Código Intervención del Programa' : 'Código Programa',
               accessor: (r) => (vista === 'practica' ? r.codigo_intervencion : r.codigo_programa),
             },
+            { header: 'Versión', accessor: (r) => versionLabel(r) },
             { header: 'Intervención del programa', accessor: (r) => practiceName(r.nombre_intervencion) },
             { header: 'Pares Válidos', accessor: (r) => r.pares_validos },
             { header: 'Promedio Inicial', accessor: (r) => (r.suprimido ? 'SUPRIMIDO' : r.promedio_inicial) },

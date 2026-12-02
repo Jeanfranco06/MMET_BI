@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type ColumnDef } from '@tanstack/react-table';
+import { type ColumnDef, type SortingState } from '@tanstack/react-table';
 import {
   AlertTriangle,
   Calendar,
@@ -19,6 +19,7 @@ import { AiReportButton } from './AiReportButton';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
+import { fetchAllPages } from '@/lib/fetch-all-pages';
 
 interface ContinuidadReportProps {
   filtros: FiltrosResponse | null;
@@ -104,10 +105,17 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
   const [facultad, setFacultad] = useState('');
   const [ciclo, setCiclo] = useState('');
   const [estado, setEstado] = useState('');
+  const [buscar, setBuscar] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [sorting, setSorting] = useState<SortingState>([]);
 
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => { setFacultad(''); setCiclo(''); setPage(1); }, [corte, semestre]);
+  useEffect(() => { setPage(1); }, [idPrograma, idPractica, facultad, ciclo, estado, buscar]);
 
   const cargar = useCallback(async () => {
     const request = ++latestRequest.current;
@@ -123,8 +131,11 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
         facultad: facultad || undefined,
         ciclo: ciclo || undefined,
         estado: estado || undefined,
-        page: 1,
-        pageSize: 250,
+        buscar: buscar || undefined,
+        page,
+        pageSize,
+        sortBy: sorting[0]?.id,
+        sortDirection: sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined,
       });
       if (request === latestRequest.current) setData(res);
     } catch (e: any) {
@@ -132,7 +143,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
-  }, [corte, semestre, idPrograma, idPractica, facultad, ciclo, estado, filtersReady]);
+  }, [corte, semestre, idPrograma, idPractica, facultad, ciclo, estado, buscar, page, pageSize, sorting, filtersReady]);
 
   useEffect(() => {
     cargar();
@@ -141,6 +152,21 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
 
   const rt = data?.resumen_total;
   const estudiantes: EstudianteContinuidadRow[] = data?.estudiantes || [];
+  const paginacion = data?.paginacion;
+
+  const exportAll = useCallback(async () => {
+    const { rows } = await fetchAllPages(
+      (exportPage, exportPageSize) => api.getContinuidad({
+        corte, semestre: semestre || undefined, id_programa: idPrograma || undefined,
+        grupo_intervencion: idPractica || undefined, facultad: facultad || undefined,
+        ciclo: ciclo || undefined, estado: estado || undefined, buscar: buscar || undefined,
+        page: exportPage, pageSize: exportPageSize,
+        sortBy: sorting[0]?.id, sortDirection: sorting[0] ? (sorting[0].desc ? 'desc' : 'asc') : undefined,
+      }),
+      (response) => response.estudiantes as EstudianteContinuidadRow[],
+    );
+    return rows;
+  }, [corte, semestre, idPrograma, idPractica, facultad, ciclo, estado, buscar, sorting]);
 
 
   const columns = useMemo<ColumnDef<EstudianteContinuidadRow, any>[]>(
@@ -318,7 +344,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             >
               <option value="">Todas</option>
-              {(filtros?.facultades || []).map((f) => (
+              {(programFilters.data?.facultades || []).map((f) => (
                 <option key={f} value={f}>
                   {f}
                 </option>
@@ -335,7 +361,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
             >
               <option value="">Todos</option>
-              {(filtros?.ciclos || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).map((c) => (
+              {(programFilters.data?.ciclos || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).map((c) => (
                 <option key={c} value={String(c)}>
                   Ciclo {c}
                 </option>
@@ -374,11 +400,19 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
       ) : (
         <PowerDataTable
           title="Matriz Oficial RO-01 · Seguimiento Nominal de Continuidad"
-          subtitle="Ordena por % de asistencia o estado, busca por código anonimizado/facultad y exporta a Excel (CSV UTF-8)."
+          subtitle="Ordena en el servidor. La búsqueda limita filas y CSV; los indicadores conservan los filtros del reporte."
           caption="Tabla operativa RO-01 de continuidad y asistencia estudiantil"
           data={estudiantes}
           columns={columns}
-          initialSorting={[{ id: 'asistencia_pct', desc: false }]}
+          serverPagination={paginacion ? {
+            page: paginacion.page, pageSize: paginacion.pageSize,
+            totalRegistros: paginacion.totalRegistros, totalPaginas: paginacion.totalPaginas,
+            onPageChange: setPage,
+            onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+            onSortingChange: (next) => { setSorting(next); setPage(1); },
+          } : undefined}
+          externalSearch={{ value: buscar, onChange: (value) => { setBuscar(value); setPage(1); } }}
+          onExportAll={exportAll}
           searchPlaceholder="Buscar código, facultad o programa..."
           csvFilename={`RO01_continuidad_${corte}.csv`}
           csvColumns={[

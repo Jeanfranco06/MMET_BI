@@ -88,7 +88,15 @@ export interface FiltrosResponse {
   rangoFechas: { fecha_min: string; fecha_max: string };
 }
 
+export interface InstrumentSummary {
+  sk_instrumento: number; version_instrumento: string; codigo_instrumento: string;
+  pares_validos: number; suprimido: boolean; promedio_inicial: number | null; promedio_final: number | null;
+  reduccion_promedio: number | null; reduccion_pct: number | null; disminuyeron: number | null;
+  sin_cambio: number | null; aumentaron: number | null; meta_operativa: string; semaforo: SemaforoEstado;
+}
 export interface ResumenResponse {
+  kpi01_por_version: InstrumentSummary[];
+  kpi02_por_version: InstrumentSummary[];
   corte: string | null;
   corte_solicitado?: string;
   sin_corte_disponible?: boolean;
@@ -153,6 +161,9 @@ export interface ResumenResponse {
 }
 
 export interface ImpactoIntervencionRow {
+  id_version_instrumento?: number | null;
+  sk_instrumento: number;
+  version_instrumento: string;
   id_practica?: number;
   id_programa?: number;
   codigo_programa?: string;
@@ -181,6 +192,7 @@ export interface ImpactoIntervencionesResponse {
   primer_corte_disponible?: string | null;
   facultad: string;
   meta_operativa_pts: number;
+  kpi05_por_version: Array<{ sk_instrumento: number; version_instrumento: string; grupos_evaluables: number; grupos_cumplen_meta: number; tasa_cumplimiento_meta: number | null; meta_operativa: string; semaforo: SemaforoEstado }>;
   kpi05_meta_intervenciones: {
     grupos_evaluables: number;
     grupos_cumplen_meta: number;
@@ -347,6 +359,8 @@ export const api = {
     buscar?: string;
     page?: number;
     pageSize?: number;
+    sortBy?: string;
+    sortDirection?: 'asc' | 'desc';
   }) => apiGet<any>('/analytics/continuidad', params),
   getCumplimiento: (params: {
     corte: string;
@@ -356,9 +370,12 @@ export const api = {
     instrumento?: string;
     categoria_evento?: string;
     estado?: string;
+    momento?: 'INICIAL' | 'FINAL';
     buscar?: string;
     page?: number;
     pageSize?: number;
+    sortBy?: string;
+    sortDirection?: 'asc' | 'desc';
   }) => apiGet<any>('/analytics/cumplimiento', params),
   getEstudiantes: (params?: { buscar?: string; facultad?: string; page?: number; pageSize?: number }) =>
     apiGet<EstudiantesOltpResponse>('/operacion/estudiantes', params),

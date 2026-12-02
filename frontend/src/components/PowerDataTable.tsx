@@ -34,6 +34,7 @@ interface ServerPagination {
   totalPaginas: number;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
+  onSortingChange: (sorting: SortingState) => void;
 }
 
 interface PowerDataTableProps<T> {
@@ -54,6 +55,7 @@ interface PowerDataTableProps<T> {
     value: string;
     onChange: (v: string) => void;
   };
+  onExportAll?: () => Promise<T[]>;
 }
 
 function escapeCsvCell(val: string | number | boolean | null | undefined): string {
@@ -127,10 +129,13 @@ export function PowerDataTable<T>({
   headerRight,
   serverPagination,
   externalSearch,
+  onExportAll,
 }: PowerDataTableProps<T>) {
   const [sorting, setSorting] = useState<SortingState>(initialSorting);
   const [localSearch, setLocalSearch] = useState('');
   const [sortStatusText, setSortStatusText] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const captionId = useId();
 
   const searchValue = externalSearch ? externalSearch.value : localSearch;
@@ -146,6 +151,7 @@ export function PowerDataTable<T>({
     onSortingChange: (updater) => {
       const next = typeof updater === 'function' ? updater(sorting) : updater;
       setSorting(next);
+      if (serverPagination) serverPagination.onSortingChange(next);
       if (next.length > 0) {
         const col = next[0];
         setSortStatusText(
@@ -157,9 +163,10 @@ export function PowerDataTable<T>({
     },
     onGlobalFilterChange: externalSearch ? undefined : setLocalSearch,
     getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
+    getSortedRowModel: serverPagination ? undefined : getSortedRowModel(),
     getFilteredRowModel: externalSearch ? undefined : getFilteredRowModel(),
     getPaginationRowModel: serverPagination ? undefined : getPaginationRowModel(),
+    manualSorting: Boolean(serverPagination),
     initialState: {
       pagination: { pageSize: 10 },
     },
@@ -171,21 +178,30 @@ export function PowerDataTable<T>({
     [data, sorting, localSearch],
   );
 
-  const handleExportCsv = () => {
-    const headerLine = csvColumns.map((c) => escapeCsvCell(c.header)).join(',');
-    const bodyLines = exportRows.map((row) =>
-      csvColumns.map((c) => escapeCsvCell(c.accessor(row))).join(','),
-    );
-    const csvContent = '\uFEFF' + [headerLine, ...bodyLines].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = csvFilename.endsWith('.csv') ? csvFilename : `${csvFilename}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+  const handleExportCsv = async () => {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const rowsToExport = onExportAll ? await onExportAll() : exportRows;
+      const headerLine = csvColumns.map((c) => escapeCsvCell(c.header)).join(',');
+      const bodyLines = rowsToExport.map((row) =>
+        csvColumns.map((c) => escapeCsvCell(c.accessor(row))).join(','),
+      );
+      const csvContent = '\uFEFF' + [headerLine, ...bodyLines].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = csvFilename.endsWith('.csv') ? csvFilename : `${csvFilename}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'No se pudo completar la exportación.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const rowsToRender = serverPagination ? table.getRowModel().rows : table.getRowModel().rows;
@@ -250,13 +266,14 @@ export function PowerDataTable<T>({
           <button
             type="button"
             onClick={handleExportCsv}
-            disabled={exportRows.length === 0}
+            disabled={exporting || (onExportAll ? totalFilteredCount === 0 : exportRows.length === 0)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/80 text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            Exportar CSV (Excel)
+            {exporting ? 'Preparando CSV…' : 'Exportar CSV (Excel)'}
           </button>
         </div>
+        {exportError && <p role="alert" className="w-full text-xs text-rose-700">{exportError}</p>}
       </div>
 
       {/* Table container (modern-web-guidance: responsive-table + sortable-table) */}

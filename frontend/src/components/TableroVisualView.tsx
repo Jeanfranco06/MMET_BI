@@ -26,9 +26,11 @@ import {
 import { AiReportButton } from './AiReportButton';
 import { ChartCard } from './ChartCard';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
+import { InstrumentVersionFilter, useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
 import { KpiCard } from './KpiCard';
 import { CrossFilterBanner, PowerBiHintBadge, SlicerPills } from './PowerBiControls';
 import { ChartSkeleton, KpiGridSkeleton } from './UiStates';
+import { fetchAllPages } from '@/lib/fetch-all-pages';
 import {
   CHART_COLORS,
   EXECUTIVE_AXIS_LABEL,
@@ -259,20 +261,16 @@ export function TableroVisualView({
     let mounted = true;
     setCuLoading(true);
     setError(null);
-    setCuCrossMomento('');
-    setCuCrossEstado('');
-    api
-      .getCumplimiento({
-        corte,
-        semestre: semestre || undefined,
-        facultad: facultadGlobal || undefined,
-        id_programa: programaGlobal || undefined,
-        instrumento: cuInst || undefined,
-        page: 1,
-        pageSize: 300,
-      })
-      .then((res) => {
-        if (mounted) setCuData(res);
+    fetchAllPages(
+      (page, pageSize) => api.getCumplimiento({
+        corte, semestre: semestre || undefined, facultad: facultadGlobal || undefined,
+        id_programa: programaGlobal || undefined, instrumento: cuInst || undefined,
+        momento: cuCrossMomento || undefined, page, pageSize,
+      }),
+      (response) => response.oportunidades || [],
+    )
+      .then(({ firstPage, rows }) => {
+        if (mounted) setCuData({ ...firstPage, oportunidades: rows });
       })
       .catch((e: any) => {
         if (mounted) setError(e.message || 'Error al cargar Control de Evaluaciones.');
@@ -283,7 +281,12 @@ export function TableroVisualView({
     return () => {
       mounted = false;
     };
-  }, [activeTab, corte, semestre, facultadGlobal, programaGlobal, cuInst]);
+  }, [activeTab, corte, semestre, facultadGlobal, programaGlobal, cuInst, cuCrossMomento]);
+
+  useEffect(() => {
+    setCuCrossMomento('');
+    setCuCrossEstado('');
+  }, [corte, semestre, facultadGlobal, programaGlobal, cuInst]);
 
   // Keyboard navigation for tabs (modern-web-guidance: tabs — selection by activation)
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, idx: number) => {
@@ -304,8 +307,11 @@ export function TableroVisualView({
   // =========================================================================
   // TAB 1 COMPUTATIONS & CHARTS (EVOLUCIÓN)
   // =========================================================================
-  const evFilas: any[] = evData?.filas || [];
-  const evTotalesRaw: any[] = evData?.totales_por_instrumento || [];
+  const evPssVersions = useInstrumentVersion<any>(evData?.totales_por_instrumento || [], 'PSS-10');
+  const evPclVersions = useInstrumentVersion<any>(evData?.totales_por_instrumento || [], 'PCL-5');
+  const prVersions = useInstrumentVersion(prData?.por_intervencion || []);
+  const evFilas: any[] = (evData?.filas || []).filter((r: any) => String(r.sk_instrumento) === (r.codigo_instrumento === 'PSS-10' ? evPssVersions.value : evPclVersions.value));
+  const evTotalesRaw: any[] = [...evPssVersions.rows, ...evPclVersions.rows];
   const evEffectiveTotals = useMemo(() => {
     if (!evCrossDim) return evTotalesRaw;
     return (['PSS-10', 'PCL-5'] as const)
@@ -548,8 +554,8 @@ export function TableroVisualView({
     [prVista],
   );
   const prFilasRaw = useMemo(
-    () => (prVista === 'practica' ? prData?.por_intervencion || [] : prData?.por_programa || []),
-    [prData, prVista],
+    () => (prVista === 'practica' ? prData?.por_intervencion.filter(r => String(r.sk_instrumento) === prVersions.value) || [] : prData?.por_programa.filter(r => String(r.sk_instrumento) === prVersions.value) || []),
+    [prData, prVista, prVersions.value],
   );
   const prEvaluables = useMemo(
     () =>
@@ -562,7 +568,7 @@ export function TableroVisualView({
     [prFilasRaw],
   );
   const prMetaPts = prData?.meta_operativa_pts ?? (prInst === 'PSS-10' ? 4 : 10);
-  const prKpi05 = prData?.kpi05_meta_intervenciones;
+  const prKpi05 = prData?.kpi05_por_version?.find(r => String(r.sk_instrumento) === prVersions.value);
   const prSelectedRow = prCrossKey ? prFilasRaw.find((r) => prRowKey(r) === prCrossKey) || null : null;
   const prLider = prSelectedRow && !prSelectedRow.suprimido ? prSelectedRow : prEvaluables[0] || null;
 
@@ -840,26 +846,8 @@ export function TableroVisualView({
   // =========================================================================
   const cuRt = cuData?.resumen_total;
   const cuOps: any[] = cuData?.oportunidades || [];
-  const cuEffectiveKpi = useMemo(() => {
-    if (!cuCrossMomento) return cuRt;
-    const subset = cuOps.filter((o) => o.momento === cuCrossMomento);
-    const elegibles = subset.filter((o) => o.es_elegible).length;
-    const completadasElegibles = subset.filter((o) => o.es_completada_elegible).length;
-    const tasa = elegibles > 0 ? Number(((completadasElegibles / elegibles) * 100).toFixed(1)) : null;
-    const semaforo =
-      elegibles === 0 ? 'SIN_DATOS' : elegibles < 5 ? 'SUPRIMIDO' : (tasa ?? 0) >= 90 ? 'BUENO' : (tasa ?? 0) >= 75 ? 'REGULAR' : 'MALO';
-    return {
-      elegibles,
-      elegibles_completadas: completadasElegibles,
-      completadas_en_ventana: subset.filter((o) => o.estado_evaluacion === 'COMPLETADA_EN_VENTANA').length,
-      completadas_tardias: subset.filter((o) => o.estado_evaluacion === 'COMPLETADA_TARDIA').length,
-      pendientes_en_ventana: subset.filter((o) => o.estado_evaluacion === 'PENDIENTE_EN_VENTANA').length,
-      vencidas: subset.filter((o) => o.estado_evaluacion === 'VENCIDA').length,
-      tasa_cumplimiento: elegibles >= 5 ? tasa : null,
-      suprimido: elegibles > 0 && elegibles < 5,
-      semaforo,
-    };
-  }, [cuCrossMomento, cuOps, cuRt]);
+  // Backend returns KPI aggregates for exactly the selected moment; rows are fully paged below.
+  const cuEffectiveKpi = cuRt;
 
   const cuChartStacked = useMemo(() => {
     if (cuOps.length === 0) return null;
@@ -914,7 +902,7 @@ export function TableroVisualView({
           splitNumber: 5,
           radius: '92%',
           center: ['50%', '62%'],
-          axisLine: { lineStyle: { width: 16, color: [[0.75, '#F43F5E'], [0.9, '#F59E0B'], [1, '#10B981']] } },
+          axisLine: { lineStyle: { width: 16, color: [[cuEffectiveKpi.umbrales_semaforo.regular_desde / 100, '#F43F5E'], [cuEffectiveKpi.umbrales_semaforo.bueno_desde / 100, '#F59E0B'], [1, '#10B981']] } },
           pointer: { icon: 'path://M12.8,0.7l12,40.1H0.7L12.8,0.7z', length: '52%', width: 8, offsetCenter: [0, '-18%'], itemStyle: { color: '#0F172A' } },
           axisTick: { distance: -16, length: 5, lineStyle: { color: '#fff', width: 1 } },
           splitLine: { distance: -16, length: 16, lineStyle: { color: '#fff', width: 2 } },
@@ -933,7 +921,7 @@ export function TableroVisualView({
             fontWeight: 800,
             offsetCenter: [0, '2%'],
           },
-          data: [{ value: Number(tasa.toFixed(1)), name: 'Meta operativa ≥ 90%' }],
+          data: [{ value: Number(tasa.toFixed(1)), name: `Meta ≥ 90% · REGULAR desde ${cuEffectiveKpi.umbrales_semaforo.regular_desde}%` }],
         },
       ],
     };
@@ -951,6 +939,8 @@ export function TableroVisualView({
 
   return (
     <div className="space-y-5">
+      {activeTab === 'evolucion' && <div className="grid gap-3 sm:grid-cols-2"><InstrumentVersionFilter label="PSS-10" filter={evPssVersions} /><InstrumentVersionFilter label="PCL-5" filter={evPclVersions} /></div>}
+      {activeTab === 'practicas' && <InstrumentVersionFilter label={prInst} filter={prVersions} />}
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
@@ -1536,7 +1526,7 @@ export function TableroVisualView({
             />
             <div className="hidden sm:block h-5 w-px bg-slate-200" aria-hidden="true" />
             <SlicerPills
-              label="Estado"
+              label="Resaltar estado"
               accent="slate"
               value={cuCrossEstado}
               onChange={(v) => setCuCrossEstado(v)}
@@ -1553,7 +1543,7 @@ export function TableroVisualView({
           <CrossFilterBanner
             items={[
               ...(cuCrossMomento ? [{ label: 'Momento', value: cuCrossMomento, onClear: () => setCuCrossMomento('') }] : []),
-              ...(cuCrossEstado ? [{ label: 'Estado', value: cuCrossEstado, onClear: () => setCuCrossEstado('') }] : []),
+              ...(cuCrossEstado ? [{ label: 'Estado resaltado', value: cuCrossEstado, onClear: () => setCuCrossEstado('') }] : []),
             ]}
             onClearAll={() => {
               setCuCrossMomento('');
