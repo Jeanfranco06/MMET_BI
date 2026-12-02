@@ -412,7 +412,7 @@ WITH instrumento AS (
         a.id_asignacion,
         a.id_estudiante,
         a.id_programa,
-        a.estado_asignacion,
+        dbo.estado_asignacion_en_fecha(a.id_asignacion, (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date) AS estado_asignacion,
         p.codigo_programa,
         p.nombre_programa,
         p.estado_programa,
@@ -445,7 +445,10 @@ WITH instrumento AS (
           a.id_estudiante,
           a.id_programa,
           a.estado_asignacion,
+          dbo.estado_asignacion_en_fecha(a.id_asignacion, (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date) AS estado_hoy,
           p.codigo_programa,
+          to_char(p.fecha_inicio, 'YYYY-MM-DD') AS programa_fecha_inicio,
+          to_char(p.fecha_cierre, 'YYYY-MM-DD') AS programa_fecha_cierre,
           to_char(p.ventana_inicial_inicio, 'YYYY-MM-DD') AS ventana_inicial_inicio,
           to_char(p.ventana_inicial_fin, 'YYYY-MM-DD') AS ventana_inicial_fin,
           to_char(p.ventana_final_inicio, 'YYYY-MM-DD') AS ventana_final_inicio,
@@ -478,7 +481,7 @@ WITH instrumento AS (
     if (Number(ev.vigente) !== 1) {
       throw new BadRequestException('El evento índice no se encuentra vigente.');
     }
-    if (asig.estado_asignacion === 'RETIRADO') {
+    if ((asig.estado_hoy || asig.estado_asignacion) === 'RETIRADO') {
       throw new BadRequestException('No se pueden asignar oportunidades PCL-5 a una inscripción retirada.');
     }
 
@@ -492,6 +495,21 @@ WITH instrumento AS (
     }
     if (viIni > viFin || vfIni > vfFin) {
       throw new BadRequestException('La fecha de inicio de cada ventana debe ser menor o igual a su fecha de fin.');
+    }
+    if (viFin >= vfIni) {
+      throw new BadRequestException(
+        `La ventana INICIAL (${viIni}..${viFin}) debe finalizar antes de que inicie la ventana FINAL (${vfIni}..${vfFin}).`,
+      );
+    }
+    if (asig.programa_fecha_inicio && viIni < asig.programa_fecha_inicio) {
+      throw new BadRequestException(
+        `La ventana INICIAL (${viIni}) es anterior al inicio del programa (${asig.programa_fecha_inicio}).`,
+      );
+    }
+    if (asig.programa_fecha_cierre && vfFin > asig.programa_fecha_cierre) {
+      throw new BadRequestException(
+        `La ventana FINAL (${vfFin}) excede el cierre del programa (${asig.programa_fecha_cierre}).`,
+      );
     }
 
     const tx = await this.db.beginTransaction();
@@ -867,11 +885,7 @@ WITH instrumento AS (
       );
     }
 
-    if (
-      estado !== 'RETIRO_BAJA' &&
-      asig.fecha_inscripcion &&
-      ses.fecha_sesion < asig.fecha_inscripcion
-    ) {
+    if (asig.fecha_inscripcion && ses.fecha_sesion < asig.fecha_inscripcion) {
       throw new BadRequestException(
         `La sesión (${ses.fecha_sesion}) es anterior a la fecha de inscripción del estudiante (${asig.fecha_inscripcion}).`,
       );
@@ -902,24 +916,21 @@ WITH anterior AS MATERIALIZED (
 ), asistencia AS (
  INSERT INTO dbo.asistencias(id_programa,id_asignacion,id_sesion,estado_asistencia,minutos_asistidos)
  SELECT @idProg,@idAsig,@idSes,@estado,@mins FROM anterior
- WHERE @estado='RETIRO_BAJA'
-    OR (
-      (anterior.fecha_inscripcion IS NULL OR CAST(@fechaSes AS DATE)>=anterior.fecha_inscripcion)
-      AND COALESCE(anterior.estado_en_sesion, anterior.estado_asignacion)<>'RETIRADO'
-    )
+ WHERE (anterior.fecha_inscripcion IS NULL OR CAST(@fechaSes AS DATE)>=anterior.fecha_inscripcion)
+   AND (@estado='RETIRO_BAJA' OR COALESCE(anterior.estado_en_sesion, anterior.estado_asignacion)<>'RETIRADO')
  ON CONFLICT(id_asignacion,id_sesion) DO UPDATE SET estado_asistencia=EXCLUDED.estado_asistencia,minutos_asistidos=EXCLUDED.minutos_asistidos,actualizado_en=CURRENT_TIMESTAMP
  RETURNING id_asistencia
 ), historial AS (
  INSERT INTO dbo.historial_estados_asignacion(id_asignacion,estado_anterior,estado_nuevo,fecha_efectiva,motivo_codigo)
- SELECT p.id_asignacion,COALESCE(p.estado_en_sesion,p.estado_asignacion),'RETIRADO',GREATEST(CAST(@fechaSes AS DATE),p.fecha_inscripcion),'RETIRO_EN_SESION'
+ SELECT p.id_asignacion,COALESCE(p.estado_en_sesion,p.estado_asignacion),'RETIRADO',CAST(@fechaSes AS DATE),'RETIRO_EN_SESION'
  FROM anterior p
  WHERE @estado='RETIRO_BAJA'
    AND COALESCE(p.estado_en_sesion,p.estado_asignacion)<>'RETIRADO'
    AND EXISTS(SELECT 1 FROM asistencia)
 ), actualizada AS (
  UPDATE dbo.asignaciones a SET
- estado_asignacion=CASE WHEN @estado='RETIRO_BAJA' AND GREATEST(CAST(@fechaSes AS DATE),p.fecha_inscripcion)<=(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date THEN 'RETIRADO' ELSE p.estado_asignacion END,
- fecha_retiro=CASE WHEN @estado='RETIRO_BAJA' AND GREATEST(CAST(@fechaSes AS DATE),p.fecha_inscripcion)<=(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date THEN COALESCE(p.fecha_retiro,GREATEST(CAST(@fechaSes AS DATE),p.fecha_inscripcion)) ELSE p.fecha_retiro END,
+ estado_asignacion=CASE WHEN @estado='RETIRO_BAJA' AND CAST(@fechaSes AS DATE)<=(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date THEN 'RETIRADO' ELSE p.estado_asignacion END,
+ fecha_retiro=CASE WHEN @estado='RETIRO_BAJA' AND CAST(@fechaSes AS DATE)<=(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date THEN COALESCE(p.fecha_retiro,CAST(@fechaSes AS DATE)) ELSE p.fecha_retiro END,
  motivo_retiro_codigo=CASE WHEN @estado='RETIRO_BAJA' THEN COALESCE(p.motivo_retiro_codigo,'RETIRO_EN_SESION') ELSE p.motivo_retiro_codigo END,
  actualizado_en=CURRENT_TIMESTAMP FROM anterior p
  WHERE @estado='RETIRO_BAJA' AND a.id_asignacion=p.id_asignacion AND EXISTS(SELECT 1 FROM asistencia) RETURNING a.*

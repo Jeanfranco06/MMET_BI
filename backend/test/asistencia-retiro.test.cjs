@@ -285,6 +285,8 @@ test('A03: rechaza asistencia/inasistencia en sesión anterior a la inscripción
     /anterior a la fecha de inscripción/i,
   );
 
-  const ret = await service.registrarAsistencia({ id_sesion: 12, id_asignacion: 78, estado_asistencia: 'RETIRO_BAJA' });
-  assert.equal(ret.estado_asignacion, 'RETIRADO');
+  await assert.rejects(
+    () => service.registrarAsistencia({ id_sesion: 12, id_asignacion: 78, estado_asistencia: 'RETIRO_BAJA' }),
+    /anterior a la fecha de inscripción/i,
+  );
 });

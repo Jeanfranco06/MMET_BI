@@ -1282,9 +1282,13 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             ) : (
               <button
                 type="button"
-                disabled={isSaving}
+                disabled={isSaving || antesDeInscripcion}
                 onClick={() => setRetiroTarget(r)}
-                title="Registrar retiro del programa"
+                title={
+                  antesDeInscripcion
+                    ? `Sesión anterior a la inscripción (${r.fecha_inscripcion}).`
+                    : 'Registrar retiro del programa'
+                }
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
                   r.estado === 'RETIRO_BAJA'
                     ? 'bg-rose-600 text-white border-rose-600 shadow-sm'

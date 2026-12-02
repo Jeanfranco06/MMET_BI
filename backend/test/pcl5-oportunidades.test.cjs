@@ -89,7 +89,7 @@ test('A04: rechaza evento índice de otro estudiante o inscripción retirada', a
 
   const serviceRet = new OperacionService(
     createPcl5MockDb({
-      asig: { id_asignacion: 10, id_estudiante: 1001, id_programa: 12, estado_asignacion: 'RETIRADO' },
+      asig: { id_asignacion: 10, id_estudiante: 1001, id_programa: 12, estado_asignacion: 'RETIRADO', estado_hoy: 'RETIRADO' },
       ev: { id_evento_indice: 55, id_estudiante: 1001, codigo_evento_local: 'EVT-01', vigente: 1 },
     }),
     {},
@@ -97,6 +97,44 @@ test('A04: rechaza evento índice de otro estudiante o inscripción retirada', a
   await assert.rejects(
     () => serviceRet.asignarOportunidadesPcl5({ id_asignacion: 10, id_evento_indice: 55 }),
     /inscripción retirada/i,
+  );
+
+  // Si estado_asignacion aún dice RETIRADO pero estado_hoy (por reincorporación programada ya alcanzada) es ACTIVO, sí permite asignar PCL-5
+  const serviceReinc = new OperacionService(
+    createPcl5MockDb({
+      asig: {
+        id_asignacion: 10,
+        id_estudiante: 1001,
+        id_programa: 12,
+        estado_asignacion: 'RETIRADO',
+        estado_hoy: 'ACTIVO',
+        codigo_programa: 'UNT-MIND-2026',
+        programa_fecha_inicio: '2026-11-01',
+        programa_fecha_cierre: '2026-12-31',
+        ventana_inicial_inicio: '2026-11-25',
+        ventana_inicial_fin: '2026-12-09',
+        ventana_final_inicio: '2026-12-10',
+        ventana_final_fin: '2026-12-24',
+      },
+      ev: { id_evento_indice: 55, id_estudiante: 1001, codigo_evento_local: 'EVT-01', vigente: 1 },
+    }),
+    {},
+  );
+  const okReinc = await serviceReinc.asignarOportunidadesPcl5({ id_asignacion: 10, id_evento_indice: 55 });
+  assert.equal(okReinc.oportunidades_generadas, 2);
+
+  // Ventana FINAL anterior o traslapada con INICIAL se rechaza
+  await assert.rejects(
+    () =>
+      serviceReinc.asignarOportunidadesPcl5({
+        id_asignacion: 10,
+        id_evento_indice: 55,
+        ventana_inicial_inicio: '2026-12-10',
+        ventana_inicial_fin: '2026-12-15',
+        ventana_final_inicio: '2026-12-01',
+        ventana_final_fin: '2026-12-05',
+      }),
+    /debe finalizar antes/i,
   );
 });
 
