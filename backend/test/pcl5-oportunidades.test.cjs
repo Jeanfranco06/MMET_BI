@@ -1,0 +1,101 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+require('reflect-metadata');
+
+const { OperacionService } = require('../dist/operacion/operacion.service');
+
+function createPcl5MockDb({ asig, ev, existingCount = 0 }) {
+  const inserted = [];
+  return {
+    inserted,
+    async query(sql) {
+      if (sql.includes('FROM dbo.asignaciones a')) return asig ? [{ ...asig }] : [];
+      if (sql.includes('FROM dbo.eventos_indice')) return ev ? [{ ...ev }] : [];
+      return [];
+    },
+    async beginTransaction() {
+      return {
+        client: {
+          async query(sql, params = []) {
+            if (sql.includes("codigo_instrumento = 'PCL-5'")) {
+              return { rows: [{ id_instrumento: 2, id_version_instrumento: 4 }] };
+            }
+            if (sql.includes('INSERT INTO dbo.oportunidades_evaluacion')) {
+              if (existingCount >= 2) return { rows: [] };
+              const rows = [
+                {
+                  id_oportunidad: 901,
+                  codigo_instrumento: 'PCL-5',
+                  momento: 'INICIAL',
+                  fecha_ventana_inicio: params[6],
+                  fecha_ventana_fin: params[7],
+                },
+                {
+                  id_oportunidad: 902,
+                  codigo_instrumento: 'PCL-5',
+                  momento: 'FINAL',
+                  fecha_ventana_inicio: params[8],
+                  fecha_ventana_fin: params[9],
+                },
+              ];
+              inserted.push(...rows);
+              return { rows };
+            }
+            return { rows: [] };
+          },
+        },
+        async commit() {},
+        async rollback() {},
+      };
+    },
+  };
+}
+
+test('A04: asigna explícitamente INICIAL y FINAL de PCL-5 vinculados a evento índice', async () => {
+  const db = createPcl5MockDb({
+    asig: {
+      id_asignacion: 10,
+      id_estudiante: 1001,
+      id_programa: 12,
+      estado_asignacion: 'INSCRITO',
+      codigo_programa: 'UNT-MIND-2026',
+      ventana_inicial_inicio: '2026-11-25',
+      ventana_inicial_fin: '2026-12-09',
+      ventana_final_inicio: '2026-12-10',
+      ventana_final_fin: '2026-12-24',
+    },
+    ev: { id_evento_indice: 55, id_estudiante: 1001, codigo_evento_local: 'EVT-01', vigente: 1 },
+  });
+  const service = new OperacionService(db, {});
+  const res = await service.asignarOportunidadesPcl5({ id_asignacion: 10, id_evento_indice: 55 });
+  assert.equal(res.ok, true);
+  assert.equal(res.oportunidades_generadas, 2);
+  assert.equal(db.inserted[0].momento, 'INICIAL');
+  assert.equal(db.inserted[1].momento, 'FINAL');
+});
+
+test('A04: rechaza evento índice de otro estudiante o inscripción retirada', async () => {
+  const serviceMismatch = new OperacionService(
+    createPcl5MockDb({
+      asig: { id_asignacion: 10, id_estudiante: 1001, id_programa: 12, estado_asignacion: 'ACTIVO' },
+      ev: { id_evento_indice: 56, id_estudiante: 9999, codigo_evento_local: 'EVT-01', vigente: 1 },
+    }),
+    {},
+  );
+  await assert.rejects(
+    () => serviceMismatch.asignarOportunidadesPcl5({ id_asignacion: 10, id_evento_indice: 56 }),
+    /no pertenece al estudiante/i,
+  );
+
+  const serviceRet = new OperacionService(
+    createPcl5MockDb({
+      asig: { id_asignacion: 10, id_estudiante: 1001, id_programa: 12, estado_asignacion: 'RETIRADO' },
+      ev: { id_evento_indice: 55, id_estudiante: 1001, codigo_evento_local: 'EVT-01', vigente: 1 },
+    }),
+    {},
+  );
+  await assert.rejects(
+    () => serviceRet.asignarOportunidadesPcl5({ id_asignacion: 10, id_evento_indice: 55 }),
+    /inscripción retirada/i,
+  );
+});

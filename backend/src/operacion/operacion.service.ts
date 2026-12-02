@@ -405,6 +405,180 @@ WITH instrumento AS (
     }
   }
 
+  async getAsignacionesEstudiante(idEstudiante: number) {
+    return this.db.query(
+      `
+      SELECT
+        a.id_asignacion,
+        a.id_estudiante,
+        a.id_programa,
+        a.estado_asignacion,
+        p.codigo_programa,
+        p.nombre_programa,
+        p.estado_programa,
+        to_char(p.ventana_inicial_inicio, 'YYYY-MM-DD') AS ventana_inicial_inicio,
+        to_char(p.ventana_inicial_fin, 'YYYY-MM-DD') AS ventana_inicial_fin,
+        to_char(p.ventana_final_inicio, 'YYYY-MM-DD') AS ventana_final_inicio,
+        to_char(p.ventana_final_fin, 'YYYY-MM-DD') AS ventana_final_fin
+      FROM dbo.asignaciones a
+      JOIN dbo.programas p ON p.id_programa = a.id_programa
+      WHERE a.id_estudiante = @idEstudiante
+      ORDER BY a.fecha_inscripcion DESC, a.id_asignacion DESC
+      `,
+      { idEstudiante },
+    );
+  }
+
+  async asignarOportunidadesPcl5(dto: {
+    id_asignacion: number;
+    id_evento_indice: number;
+    ventana_inicial_inicio?: string;
+    ventana_inicial_fin?: string;
+    ventana_final_inicio?: string;
+    ventana_final_fin?: string;
+  }) {
+    const [asigRows, evRows] = await Promise.all([
+      this.db.query<any>(
+        `
+        SELECT
+          a.id_asignacion,
+          a.id_estudiante,
+          a.id_programa,
+          a.estado_asignacion,
+          p.codigo_programa,
+          to_char(p.ventana_inicial_inicio, 'YYYY-MM-DD') AS ventana_inicial_inicio,
+          to_char(p.ventana_inicial_fin, 'YYYY-MM-DD') AS ventana_inicial_fin,
+          to_char(p.ventana_final_inicio, 'YYYY-MM-DD') AS ventana_final_inicio,
+          to_char(p.ventana_final_fin, 'YYYY-MM-DD') AS ventana_final_fin
+        FROM dbo.asignaciones a
+        JOIN dbo.programas p ON p.id_programa = a.id_programa
+        WHERE a.id_asignacion = @idAsig
+        `,
+        { idAsig: dto.id_asignacion },
+      ),
+      this.db.query<any>(
+        `
+        SELECT id_evento_indice, id_estudiante, codigo_evento_local, vigente
+        FROM dbo.eventos_indice
+        WHERE id_evento_indice = @idEv
+        `,
+        { idEv: dto.id_evento_indice },
+      ),
+    ]);
+
+    if (!asigRows.length) throw new NotFoundException('La inscripción seleccionada no existe.');
+    if (!evRows.length) throw new NotFoundException('El evento índice seleccionado no existe.');
+
+    const asig = asigRows[0];
+    const ev = evRows[0];
+
+    if (Number(asig.id_estudiante) !== Number(ev.id_estudiante)) {
+      throw new BadRequestException('El evento índice no pertenece al estudiante de la inscripción seleccionada.');
+    }
+    if (Number(ev.vigente) !== 1) {
+      throw new BadRequestException('El evento índice no se encuentra vigente.');
+    }
+    if (asig.estado_asignacion === 'RETIRADO') {
+      throw new BadRequestException('No se pueden asignar oportunidades PCL-5 a una inscripción retirada.');
+    }
+
+    const viIni = (dto.ventana_inicial_inicio || asig.ventana_inicial_inicio || '').slice(0, 10);
+    const viFin = (dto.ventana_inicial_fin || asig.ventana_inicial_fin || '').slice(0, 10);
+    const vfIni = (dto.ventana_final_inicio || asig.ventana_final_inicio || '').slice(0, 10);
+    const vfFin = (dto.ventana_final_fin || asig.ventana_final_fin || '').slice(0, 10);
+
+    if (!viIni || !viFin || !vfIni || !vfFin) {
+      throw new BadRequestException('El programa no tiene ventanas definidas; indique las fechas inicial y final para PCL-5.');
+    }
+    if (viIni > viFin || vfIni > vfFin) {
+      throw new BadRequestException('La fecha de inicio de cada ventana debe ser menor o igual a su fecha de fin.');
+    }
+
+    const tx = await this.db.beginTransaction();
+    try {
+      const instr = (
+        await tx.client.query(
+          `SELECT i.id_instrumento, v.id_version_instrumento
+           FROM dbo.cat_instrumentos i
+           JOIN LATERAL (
+             SELECT id_version_instrumento
+             FROM dbo.instrumento_versiones
+             WHERE id_instrumento = i.id_instrumento AND estado_contenido = 'PUBLICADO'
+             ORDER BY id_version_instrumento DESC LIMIT 1
+           ) v ON true
+           WHERE i.codigo_instrumento = 'PCL-5' AND i.activo = 1
+           ORDER BY i.id_instrumento LIMIT 1`,
+        )
+      ).rows[0];
+
+      if (!instr) {
+        throw new BadRequestException('No existe una versión PUBLICADA del instrumento PCL-5.');
+      }
+
+      const inserted = (
+        await tx.client.query(
+          `
+          INSERT INTO dbo.oportunidades_evaluacion (
+            id_asignacion, id_estudiante, id_programa, id_instrumento, codigo_instrumento,
+            id_evento_indice, momento, fecha_ventana_inicio, fecha_ventana_fin, fecha_prevista,
+            aplicable, id_version_instrumento
+          )
+          SELECT
+            $1, $2, $3, $4, 'PCL-5',
+            $5, d.momento, d.inicio, d.fin, d.prevista,
+            1, $6
+          FROM (VALUES
+            ('INICIAL', CAST($7 AS DATE), CAST($8 AS DATE), CAST($8 AS DATE)),
+            ('FINAL',   CAST($9 AS DATE), CAST($10 AS DATE), CAST($9 AS DATE))
+          ) AS d(momento, inicio, fin, prevista)
+          WHERE NOT EXISTS (
+            SELECT 1 FROM dbo.oportunidades_evaluacion o
+            WHERE o.id_asignacion = $1
+              AND o.id_instrumento = $4
+              AND o.momento = d.momento
+              AND o.id_evento_indice = $5
+          )
+          RETURNING id_oportunidad, codigo_instrumento, momento,
+                    to_char(fecha_ventana_inicio, 'YYYY-MM-DD') AS fecha_ventana_inicio,
+                    to_char(fecha_ventana_fin, 'YYYY-MM-DD') AS fecha_ventana_fin
+          `,
+          [
+            Number(asig.id_asignacion),
+            Number(asig.id_estudiante),
+            Number(asig.id_programa),
+            Number(instr.id_instrumento),
+            Number(ev.id_evento_indice),
+            Number(instr.id_version_instrumento),
+            viIni,
+            viFin,
+            vfIni,
+            vfFin,
+          ],
+        )
+      ).rows;
+
+      if (!inserted.length) {
+        throw new ConflictException(
+          `Ya existen las oportunidades PCL-5 (INICIAL y FINAL) para ${ev.codigo_evento_local} en ${asig.codigo_programa}.`,
+        );
+      }
+
+      await tx.commit();
+      return {
+        ok: true,
+        mensaje: `Se asignaron ${inserted.length} oportunidad(es) PCL-5 para ${ev.codigo_evento_local} en ${asig.codigo_programa}.`,
+        oportunidades_generadas: inserted.length,
+        oportunidades: inserted,
+      };
+    } catch (err: any) {
+      await tx.rollback();
+      if (err instanceof BadRequestException || err instanceof ConflictException || err instanceof NotFoundException) {
+        throw err;
+      }
+      throw new BadRequestException(err?.message || 'Error al generar oportunidades PCL-5.');
+    }
+  }
+
   async getSesiones(idPrograma?: number) {
     return this.db.query(
       `

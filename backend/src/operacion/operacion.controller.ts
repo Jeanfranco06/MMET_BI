@@ -194,6 +194,32 @@ export class ReincorporarAsignacionDto {
   motivo?: string;
 }
 
+export class AsignarPcl5Dto {
+  @IsInt()
+  @Min(1)
+  id_asignacion: number;
+
+  @IsInt()
+  @Min(1)
+  id_evento_indice: number;
+
+  @IsOptional()
+  @IsDateString()
+  ventana_inicial_inicio?: string;
+
+  @IsOptional()
+  @IsDateString()
+  ventana_inicial_fin?: string;
+
+  @IsOptional()
+  @IsDateString()
+  ventana_final_inicio?: string;
+
+  @IsOptional()
+  @IsDateString()
+  ventana_final_fin?: string;
+}
+
 export class RegistrarResultadoDto {
   @IsInt()
   id_oportunidad: number;
@@ -274,6 +300,18 @@ export class OperacionController {
   @Roles('ADMIN', 'EVALUACION', 'COORDINACION')
   crearEventoIndice(@Body() dto: CrearEventoIndiceDto) {
     return this.operacionService.crearEventoIndice(dto);
+  }
+
+  @Get('estudiantes/:id/asignaciones')
+  @Roles('ADMIN', 'EVALUACION', 'COORDINACION')
+  getAsignacionesEstudiante(@Param('id', ParseIntPipe) idEstudiante: number) {
+    return this.operacionService.getAsignacionesEstudiante(idEstudiante);
+  }
+
+  @Post('oportunidades-pcl5')
+  @Roles('ADMIN', 'EVALUACION')
+  asignarOportunidadesPcl5(@Body() dto: AsignarPcl5Dto) {
+    return this.operacionService.asignarOportunidadesPcl5(dto);
   }
 
   @Get('sesiones')

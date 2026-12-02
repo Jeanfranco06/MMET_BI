@@ -374,6 +374,34 @@ export const api = {
     antecedente_clinico_externo?: boolean;
     requiere_derivacion?: boolean;
   }) => apiPost<{ ok: boolean; mensaje: string; evento: EventoIndiceOltpRow }>('/operacion/eventos-indice', body),
+  getAsignacionesEstudiante: (idEstudiante: number) =>
+    apiGet<
+      Array<{
+        id_asignacion: number;
+        id_estudiante: number;
+        id_programa: number;
+        estado_asignacion: string;
+        codigo_programa: string;
+        nombre_programa: string;
+        estado_programa: string;
+        ventana_inicial_inicio: string | null;
+        ventana_inicial_fin: string | null;
+        ventana_final_inicio: string | null;
+        ventana_final_fin: string | null;
+      }>
+    >(`/operacion/estudiantes/${idEstudiante}/asignaciones`),
+  asignarPcl5: (body: {
+    id_asignacion: number;
+    id_evento_indice: number;
+    ventana_inicial_inicio?: string;
+    ventana_inicial_fin?: string;
+    ventana_final_inicio?: string;
+    ventana_final_fin?: string;
+  }) =>
+    apiPost<{ ok: boolean; mensaje: string; oportunidades_generadas: number; oportunidades: any[] }>(
+      '/operacion/oportunidades-pcl5',
+      body,
+    ),
   getSesiones: (id_programa?: string) => apiGet<any[]>('/operacion/sesiones', { id_programa }),
   getParticipantesSesion: (idSesion: number) =>
     apiGet<ParticipantesSesionResponse>(`/operacion/sesiones/${idSesion}/participantes`),

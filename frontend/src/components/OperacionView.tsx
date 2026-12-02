@@ -165,6 +165,18 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const [evBusy, setEvBusy] = useState(false);
   const [evStudentHistory, setEvStudentHistory] = useState<EventoIndiceOltpRow[]>([]);
 
+  // 0d. Asignación explícita PCL-5 (A04)
+  const [pclEvento, setPclEvento] = useState<EventoIndiceOltpRow | null>(null);
+  const [pclAsignaciones, setPclAsignaciones] = useState<
+    Awaited<ReturnType<typeof api.getAsignacionesEstudiante>>
+  >([]);
+  const [pclAsigId, setPclAsigId] = useState('');
+  const [pclViIni, setPclViIni] = useState('');
+  const [pclViFin, setPclViFin] = useState('');
+  const [pclVfIni, setPclVfIni] = useState('');
+  const [pclVfFin, setPclVfFin] = useState('');
+  const [pclBusy, setPclBusy] = useState(false);
+
   // 1. Pase de Lista por Sesión
   const [paseProgramaId, setPaseProgramaId] = useState<string>('');
   const [paseSesiones, setPaseSesiones] = useState<any[]>([]);
@@ -310,6 +322,55 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
     setEvAntExt(false);
     setEvReqDer(false);
     setEvModalOpen(true);
+  };
+
+  const openAsignarPcl5Modal = async (evento: EventoIndiceOltpRow) => {
+    setPclEvento(evento);
+    setPclAsignaciones([]);
+    setPclAsigId('');
+    setPclViIni('');
+    setPclViFin('');
+    setPclVfIni('');
+    setPclVfFin('');
+    try {
+      const list = await api.getAsignacionesEstudiante(evento.id_estudiante);
+      const activas = list.filter((a) => a.estado_asignacion !== 'RETIRADO');
+      setPclAsignaciones(activas);
+      if (activas.length > 0) {
+        const first = activas[0];
+        setPclAsigId(String(first.id_asignacion));
+        setPclViIni(first.ventana_inicial_inicio || '');
+        setPclViFin(first.ventana_inicial_fin || '');
+        setPclVfIni(first.ventana_final_inicio || '');
+        setPclVfFin(first.ventana_final_fin || '');
+      }
+    } catch (err: any) {
+      showToast('error', err.message || 'No se pudieron cargar las inscripciones del estudiante.');
+    }
+  };
+
+  const handleAsignarPcl5 = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pclEvento || !pclAsigId) return;
+    setPclBusy(true);
+    try {
+      const res = await api.asignarPcl5({
+        id_asignacion: Number(pclAsigId),
+        id_evento_indice: pclEvento.id_evento_indice,
+        ventana_inicial_inicio: pclViIni || undefined,
+        ventana_inicial_fin: pclViFin || undefined,
+        ventana_final_inicio: pclVfIni || undefined,
+        ventana_final_fin: pclVfFin || undefined,
+      });
+      showToast('success', res.mensaje);
+      setPclEvento(null);
+      await cargar();
+      onDataMutated();
+    } catch (err: any) {
+      showToast('error', err.message || 'No se pudieron asignar las oportunidades PCL-5.');
+    } finally {
+      setPclBusy(false);
+    }
   };
 
   const handleCrearEventoIndice = async (e: React.FormEvent) => {
@@ -860,6 +921,24 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
         </div>
       ),
     },
+    ...(canCorrectEval
+      ? [
+          {
+            key: 'pcl5',
+            header: 'Evaluación PCL-5',
+            render: (r: EventoIndiceOltpRow) => (
+              <button
+                type="button"
+                onClick={() => openAsignarPcl5Modal(r)}
+                className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 px-3 py-1 text-[11px] font-semibold text-indigo-700 transition-colors"
+              >
+                <ClipboardCheck className="w-3 h-3" aria-hidden="true" />
+                Asignar PCL-5
+              </button>
+            ),
+          },
+        ]
+      : []),
   ];
 
   const sesCols: TableColumn<any>[] = [
@@ -2600,6 +2679,126 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               </button>
             </div>
           </div>
+        )}
+      </ModalDialog>
+
+      {/* Modal: Asignar oportunidades PCL-5 a Evento Índice (A04) */}
+      <ModalDialog
+        open={Boolean(pclEvento)}
+        onClose={() => !pclBusy && setPclEvento(null)}
+        title="Asignar evaluación clínica PCL-5"
+        subtitle={
+          pclEvento
+            ? `${pclEvento.codigo_estudiante} · ${pclEvento.codigo_evento_local} (${pclEvento.nombre_categoria})`
+            : undefined
+        }
+      >
+        {pclEvento && (
+          <form onSubmit={handleAsignarPcl5} className="space-y-4 text-sm">
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5 text-xs text-indigo-950 space-y-1">
+              <p className="font-semibold">
+                {pclEvento.apellidos}, {pclEvento.nombres} · {pclEvento.codigo_evento_local}
+              </p>
+              <p className="text-indigo-800/90">
+                Se generarán las oportunidades <strong>INICIAL</strong> y <strong>FINAL</strong> de{' '}
+                <strong>PCL-5</strong> vinculadas explícitamente a este evento índice y a la versión publicada vigente.
+              </p>
+            </div>
+
+            <label className="block">
+              <span className="block text-xs font-semibold text-slate-700 mb-1">
+                Programa / inscripción activa
+              </span>
+              <select
+                required
+                value={pclAsigId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setPclAsigId(id);
+                  const found = pclAsignaciones.find((a) => String(a.id_asignacion) === id);
+                  if (found) {
+                    setPclViIni(found.ventana_inicial_inicio || '');
+                    setPclViFin(found.ventana_inicial_fin || '');
+                    setPclVfIni(found.ventana_final_inicio || '');
+                    setPclVfFin(found.ventana_final_fin || '');
+                  }
+                }}
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+              >
+                {pclAsignaciones.length === 0 ? (
+                  <option value="">El estudiante no tiene inscripciones activas</option>
+                ) : (
+                  pclAsignaciones.map((a) => (
+                    <option key={a.id_asignacion} value={a.id_asignacion}>
+                      {a.codigo_programa} — {a.nombre_programa} ({a.estado_asignacion})
+                    </option>
+                  ))
+                )}
+              </select>
+            </label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="block text-[11px] font-semibold text-slate-600 mb-1">Ventana INICIAL (desde)</span>
+                <input
+                  type="date"
+                  required
+                  value={pclViIni}
+                  onChange={(e) => setPclViIni(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-[11px] font-semibold text-slate-600 mb-1">Ventana INICIAL (hasta)</span>
+                <input
+                  type="date"
+                  required
+                  value={pclViFin}
+                  onChange={(e) => setPclViFin(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-[11px] font-semibold text-slate-600 mb-1">Ventana FINAL (desde)</span>
+                <input
+                  type="date"
+                  required
+                  value={pclVfIni}
+                  onChange={(e) => setPclVfIni(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
+                />
+              </label>
+              <label className="block">
+                <span className="block text-[11px] font-semibold text-slate-600 mb-1">Ventana FINAL (hasta)</span>
+                <input
+                  type="date"
+                  required
+                  value={pclVfFin}
+                  onChange={(e) => setPclVfFin(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
+                />
+              </label>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={pclBusy}
+                onClick={() => setPclEvento(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={pclBusy || !pclAsigId}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:from-violet-700 hover:to-indigo-700 disabled:opacity-50"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                {pclBusy ? 'Generando…' : 'Generar INICIAL y FINAL'}
+              </button>
+            </div>
+          </form>
         )}
       </ModalDialog>
     </div>
