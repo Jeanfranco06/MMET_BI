@@ -270,7 +270,10 @@ export class AnalyticsService {
       this.db.queryDm(
         `
         SELECT
+          i.sk_instrumento,
+          i.id_version_instrumento,
           i.codigo_instrumento,
+          i.version_instrumento,
           SUM(CAST(h.ParesValidos AS INT)) AS pares_validos,
           CAST(SUM(CAST(h.SumaInicial AS DECIMAL(12,4))) / NULLIF(SUM(CAST(h.ParesValidos AS DECIMAL(12,4))), 0) AS DECIMAL(6,2)) AS promedio_inicial,
           CAST(SUM(CAST(h.SumaFinal AS DECIMAL(12,4))) / NULLIF(SUM(CAST(h.ParesValidos AS DECIMAL(12,4))), 0) AS DECIMAL(6,2)) AS promedio_final,
@@ -288,7 +291,7 @@ export class AnalyticsService {
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
           AND (@grupoIntervencion IS NULL OR p.codigo_intervencion = @grupoIntervencion)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
-        GROUP BY i.codigo_instrumento
+        GROUP BY i.sk_instrumento, i.id_version_instrumento, i.codigo_instrumento, i.version_instrumento
         `,
         params,
       ),
@@ -346,15 +349,21 @@ export class AnalyticsService {
         SELECT
           (SELECT COUNT(*) FROM dm.DimEstudiante WHERE es_actual = 1) AS total_estudiantes,
           (SELECT COUNT(*) FROM dm.DimPrograma WHERE es_actual = 1) AS total_programas,
-          (SELECT COALESCE(SUM(SesionesExigibles), 0) FROM dm.HechoContinuidad WHERE sk_tiempo_corte = @skCorte) AS sesiones_realizadas,
+          COALESCE((SELECT sesiones_realizadas FROM dm.ResumenSesionesCorte WHERE sk_tiempo_corte = @skCorte), 0) AS sesiones_realizadas,
           (SELECT COALESCE(SUM(Asistencias), 0) FROM dm.HechoContinuidad WHERE sk_tiempo_corte = @skCorte) AS total_asistencias
         `,
         { skCorte },
       ),
     ]);
 
-    const pssRow = paresRows.find((r) => r.codigo_instrumento === 'PSS-10');
-    const pclRow = paresRows.find((r) => r.codigo_instrumento === 'PCL-5');
+    const pssRows = paresRows
+      .filter((r) => r.codigo_instrumento === 'PSS-10')
+      .sort((a, b) => Number(b.pares_validos || 0) - Number(a.pares_validos || 0));
+    const pclRows = paresRows
+      .filter((r) => r.codigo_instrumento === 'PCL-5')
+      .sort((a, b) => Number(b.pares_validos || 0) - Number(a.pares_validos || 0));
+    const pssRow = pssRows[0];
+    const pclRow = pclRows[0];
 
     const cont = contRows[0] || {};
     const evaluables = Number(cont.evaluables || 0);
@@ -504,6 +513,8 @@ export class AnalyticsService {
     const baseCte = `
       WITH pares AS (
         SELECT
+          i.sk_instrumento,
+          i.id_version_instrumento,
           i.codigo_instrumento,
           i.version_instrumento,
           p.id_programa,
@@ -539,8 +550,10 @@ export class AnalyticsService {
       ),
       agrupado AS (
         SELECT
+          sk_instrumento,
+          id_version_instrumento,
           codigo_instrumento,
-          MAX(version_instrumento) AS version_instrumento,
+          version_instrumento,
           ${dimSelect},
           SUM(CAST(ParesValidos AS INT)) AS pares_validos,
           CAST(SUM(CAST(SumaInicial AS DECIMAL(12,4))) / NULLIF(SUM(CAST(ParesValidos AS DECIMAL(12,4))), 0) AS DECIMAL(6,2)) AS promedio_inicial,
@@ -550,7 +563,7 @@ export class AnalyticsService {
           SUM(CAST(EsSinCambio AS INT)) AS sin_cambio,
           SUM(CAST(EsIncremento AS INT)) AS aumentaron
         FROM pares
-        GROUP BY codigo_instrumento, ${dimGroup}
+        GROUP BY sk_instrumento, id_version_instrumento, codigo_instrumento, version_instrumento, ${dimGroup}
       )
     `;
 
@@ -559,7 +572,10 @@ export class AnalyticsService {
         `
         ${baseCte}
         SELECT
+          sk_instrumento,
+          id_version_instrumento,
           codigo_instrumento,
+          version_instrumento,
           SUM(CAST(ParesValidos AS INT)) AS pares_validos,
           CAST(SUM(CAST(SumaInicial AS DECIMAL(12,4))) / NULLIF(SUM(CAST(ParesValidos AS DECIMAL(12,4))), 0) AS DECIMAL(6,2)) AS promedio_inicial,
           CAST(SUM(CAST(SumaFinal AS DECIMAL(12,4))) / NULLIF(SUM(CAST(ParesValidos AS DECIMAL(12,4))), 0) AS DECIMAL(6,2)) AS promedio_final,
@@ -568,8 +584,8 @@ export class AnalyticsService {
           SUM(CAST(EsSinCambio AS INT)) AS sin_cambio,
           SUM(CAST(EsIncremento AS INT)) AS aumentaron
         FROM pares
-        GROUP BY codigo_instrumento
-        ORDER BY CASE WHEN codigo_instrumento = 'PSS-10' THEN 1 ELSE 2 END
+        GROUP BY sk_instrumento, id_version_instrumento, codigo_instrumento, version_instrumento
+        ORDER BY CASE WHEN codigo_instrumento = 'PSS-10' THEN 1 ELSE 2 END, sk_instrumento
         `,
         params,
       ),
@@ -649,6 +665,8 @@ export class AnalyticsService {
       this.db.queryDm(
         `
         SELECT
+          v.sk_instrumento,
+          v.version_instrumento,
           v.codigo_intervencion,
           v.nombre_intervencion,
           v.ParesValidos        AS pares_validos,
@@ -664,6 +682,7 @@ export class AnalyticsService {
         FROM dm.vw_HechoEfectividadIntervencion v
         LEFT JOIN (
           SELECT
+            i.sk_instrumento,
             p.codigo_intervencion,
             SUM(CAST(h.EsReduccion AS INT)) AS disminuyeron,
             SUM(CAST(h.EsSinCambio AS INT)) AS sin_cambio,
@@ -676,8 +695,8 @@ export class AnalyticsService {
             AND i.codigo_instrumento = @instrumento
             AND (@semestre IS NULL OR p.periodo_academico = @semestre)
             AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
-          GROUP BY p.codigo_intervencion
-        ) det ON det.codigo_intervencion = v.codigo_intervencion
+          GROUP BY i.sk_instrumento, p.codigo_intervencion
+        ) det ON det.codigo_intervencion = v.codigo_intervencion AND det.sk_instrumento = v.sk_instrumento
         WHERE v.sk_tiempo_corte = @skCorte
           AND v.codigo_instrumento = @instrumento
           AND v.facultad_o_area = @facultadVista
@@ -692,6 +711,9 @@ export class AnalyticsService {
       this.db.queryDm(
         `
         SELECT
+          i.sk_instrumento,
+          i.id_version_instrumento,
+          i.version_instrumento,
           p.id_programa,
           p.codigo_programa,
           p.nombre_programa,
@@ -714,7 +736,7 @@ export class AnalyticsService {
           AND i.codigo_instrumento = @instrumento
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
-        GROUP BY p.id_programa, p.codigo_programa, p.nombre_programa, p.codigo_intervencion, p.nombre_intervencion, p.estado_programa
+        GROUP BY i.sk_instrumento, i.id_version_instrumento, i.version_instrumento, p.id_programa, p.codigo_programa, p.nombre_programa, p.codigo_intervencion, p.nombre_intervencion, p.estado_programa
         ORDER BY
           CASE WHEN SUM(CAST(h.ParesValidos AS INT)) >= 5 THEN 0 ELSE 1 END,
           CAST(SUM(CAST(h.PuntosReduccion AS DECIMAL(12,4))) / NULLIF(SUM(CAST(h.ParesValidos AS DECIMAL(12,4))), 0) AS DECIMAL(6,2)) DESC

@@ -154,6 +154,7 @@ test('A08/A09: snapshot incluye vigencia/historiales y analytics filtra dimensio
   assert.ok(ETL_SOURCE_COLUMNS.historial_estados_asignacion.includes('anulado_en'));
   assert.ok(ETL_SOURCE_COLUMNS.historial_estados_sesion.includes('fecha_cambio'));
   assert.ok(ETL_SOURCE_COLUMNS.historial_asistencias.includes('tipo_operacion'));
+  assert.ok(ETL_SOURCE_COLUMNS.instrumento_versiones.includes('numero_version'));
 
   const analyticsSrc = fs.readFileSync(
     path.resolve(__dirname, '../src/analytics/analytics.service.ts'),
@@ -172,6 +173,7 @@ async function dropEtlTempTables(client) {
       pg_temp.src_cat_practicas,
       pg_temp.src_programa_practicas,
       pg_temp.src_cat_instrumentos,
+      pg_temp.src_instrumento_versiones,
       pg_temp.src_cat_categorias_evento_indice,
       pg_temp.src_eventos_indice,
       pg_temp.src_asignaciones,
@@ -239,6 +241,21 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
         fecha_cambio: '2026-11-10T10:00:00-05:00',
       },
     ];
+    snapOct.oportunidades_evaluacion.push({
+      id_oportunidad: 990002,
+      id_asignacion: 990001,
+      id_estudiante: 990001,
+      id_programa: 990001,
+      id_instrumento: 2,
+      codigo_instrumento: 'PCL-5',
+      id_version_instrumento: 1,
+      id_evento_indice: 990001,
+      momento: 'FINAL',
+      aplicable: 1,
+      fecha_ventana_inicio: '2026-10-01',
+      fecha_ventana_fin: '2026-10-15',
+      fecha_prevista: '2026-10-10',
+    });
     const r1 = await client.query('SELECT dm.ejecutar_etl($1::date, $2::jsonb) AS id', [
       '2026-10-15',
       JSON.stringify(snapOct),
@@ -263,6 +280,7 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     snapNov.historial_estados_sesion = snapOct.historial_estados_sesion;
     snapNov.asistencias = snapOct.asistencias;
     snapNov.historial_asistencias = snapOct.historial_asistencias;
+    snapNov.oportunidades_evaluacion = snapOct.oportunidades_evaluacion;
     const r2 = await client.query('SELECT dm.ejecutar_etl($1::date, $2::jsonb) AS id', [
       '2026-11-15',
       JSON.stringify(snapNov),
@@ -364,6 +382,29 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     assert.equal(Number(hechosEval.rows[1].id_resultado_vigente), 990002);
     assert.equal(Number(hechosEval.rows[1].puntajeobtenido), 35);
     assert.equal(Number(hechosEval.rows[1].anio_ocurrencia_aprox), 2024);
+
+    const resumenSes = await client.query(
+      `SELECT sk_tiempo_corte, sesiones_realizadas
+         FROM dm.ResumenSesionesCorte
+        WHERE sk_tiempo_corte IN (20261015, 20261115)
+        ORDER BY sk_tiempo_corte`,
+    );
+    assert.deepEqual(resumenSes.rows, [
+      { sk_tiempo_corte: 20261015, sesiones_realizadas: 3 },
+      { sk_tiempo_corte: 20261115, sesiones_realizadas: 2 },
+    ]);
+
+    const estadoVentana = await client.query(
+      `SELECT h.sk_tiempo_corte, de.codigo_estado
+         FROM dm.HechoCumplimientoEvaluaciones h
+         JOIN dm.DimEstadoEvaluacion de ON de.sk_estado_evaluacion = h.sk_estado_evaluacion
+        WHERE h.id_oportunidad = 990002
+        ORDER BY h.sk_tiempo_corte`,
+    );
+    assert.deepEqual(estadoVentana.rows, [
+      { sk_tiempo_corte: 20261015, codigo_estado: 'PENDIENTE_EN_VENTANA' },
+      { sk_tiempo_corte: 20261115, codigo_estado: 'VENCIDA' },
+    ]);
   } finally {
     await client.query('ROLLBACK');
     client.release();
