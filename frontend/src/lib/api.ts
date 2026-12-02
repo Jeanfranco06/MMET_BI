@@ -302,7 +302,8 @@ export const api = {
   getMyEvaluations: () => apiGet<any[]>('/estudiante/evaluaciones'),
   getMyEvaluation: (id: number) => apiGet<any>(`/estudiante/evaluaciones/${id}`),
   saveMyEvaluationDraft: (id: number, respuestas: Array<{ numero_item: number; valor: number }>) => apiPut<any>(`/estudiante/evaluaciones/${id}/borrador`, { respuestas }),
-  submitMyEvaluation: (id: number, respuestas: Array<{ numero_item: number; valor: number }>, fecha_realizacion: string) => apiPost<any>(`/estudiante/evaluaciones/${id}/enviar`, { respuestas, fecha_realizacion }),
+  submitMyEvaluation: (id: number, respuestas: Array<{ numero_item: number; valor: number }>, fecha_realizacion?: string) =>
+    apiPost<any>(`/estudiante/evaluaciones/${id}/enviar`, fecha_realizacion ? { respuestas, fecha_realizacion } : { respuestas }),
   getFiltros: (corte?: string) => apiGet<FiltrosResponse>(`/analytics/filtros${corte ? `?corte=${encodeURIComponent(corte)}` : ''}`),
   getResumen: (params: { corte: string; semestre?: string; id_programa?: string; grupo_intervencion?: string; facultad?: string }) =>
     apiGet<ResumenResponse>('/analytics/resumen', params),

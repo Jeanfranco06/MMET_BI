@@ -34,6 +34,7 @@ type Opportunity = {
   instrucciones: string;
   fecha_ventana_inicio: string;
   fecha_ventana_fin: string;
+  hoy_lima?: string;
   codigo_programa?: string;
   nombre_programa?: string;
   periodo_academico?: string;
@@ -73,7 +74,6 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
   const [loadingList, setLoadingList] = useState(true);
   const [form, setForm] = useState<FormModel | null>(null);
   const [answers, setAnswers] = useState<Record<number, number>>({});
-  const [evaluationDate, setEvaluationDate] = useState(() => new Date().toLocaleDateString('en-CA'));
   const [busy, setBusy] = useState(false);
   const [draftState, setDraftState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [message, setMessage] = useState<string | null>(null);
@@ -221,7 +221,6 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
       const result = await api.submitMyEvaluation(
         form.oportunidad.id_oportunidad,
         respuestas,
-        evaluationDate,
       );
       setMessage(
         `Evaluación ${instrumento} (${momento}) registrada con éxito. Puntaje calculado en el servidor: ${result.puntaje_total} pts.`,
@@ -662,23 +661,35 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
               })}
 
               {/* Submit Bar */}
-              <div className="rounded-3xl border border-indigo-100/90 bg-white p-5 sm:p-6 shadow-card flex flex-wrap items-end justify-between gap-4">
-                <div className="w-full sm:w-56">
-                  <label htmlFor="evaluation-date" className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Fecha de respuesta
-                  </label>
-                  <div className="relative">
-                    <Calendar className="w-4 h-4 text-indigo-600 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      id="evaluation-date"
-                      type="date"
-                      required
-                      min={form.oportunidad.fecha_ventana_inicio}
-                      max={new Date().toLocaleDateString('en-CA')}
-                      value={evaluationDate}
-                      onChange={(e) => setEvaluationDate(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-9 pr-3 py-2 text-sm focus:bg-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                    />
+              <div className="rounded-3xl border border-indigo-100/90 bg-white p-5 sm:p-6 shadow-card flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <span className="w-9 h-9 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                    <Calendar className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      Fecha efectiva de envío (servidor)
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                      <span className="font-display text-sm font-bold text-slate-900 tabular-nums">
+                        {form.oportunidad.hoy_lima || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })}
+                      </span>
+                      {(() => {
+                        const hoy = form.oportunidad.hoy_lima || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+                        const enVentana = hoy >= form.oportunidad.fecha_ventana_inicio && hoy <= form.oportunidad.fecha_ventana_fin;
+                        return (
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              enVentana
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}
+                          >
+                            {enVentana ? 'Dentro de ventana' : 'Entrega tardía (fuera de ventana)'}
+                          </span>
+                        );
+                      })()}
+                    </div>
                   </div>
                 </div>
 

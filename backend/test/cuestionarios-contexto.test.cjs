@@ -65,3 +65,82 @@ test('A05: list y get devuelven contexto mínimo de programa y evento índice si
     'No debe consultar ni exponer descripcion_evento al portal',
   );
 });
+
+test('A06: submit del estudiante usa fecha del servidor y marca tardía si ventana venció; correct conserva fecha autorizada', async () => {
+  const insertedDates = [];
+  const baseOp = {
+    id_oportunidad: 502,
+    id_estudiante: 1001,
+    id_version_instrumento: 1,
+    codigo_instrumento: 'PSS-10',
+    momento: 'INICIAL',
+    aplicable: 1,
+    numero_version: '2026.1',
+    estado_contenido: 'PUBLICADO',
+    fecha_ventana_inicio: '2026-11-01',
+    fecha_ventana_fin: '2026-11-15',
+    hoy_lima: '2026-12-01',
+    completed: 0,
+  };
+  let isCompleted = 0;
+
+  const db = {
+    async query(sql) {
+      if (sql.includes('FROM dbo.instrumento_items')) {
+        return Array.from({ length: 10 }, (_, i) => ({
+          id_item: i + 1,
+          numero_item: i + 1,
+          texto_item: `Ítem ${i + 1}`,
+          puntuacion_inversa: [4, 5, 7, 8].includes(i + 1) ? 1 : 0,
+        }));
+      }
+      if (sql.includes('FROM dbo.instrumento_opciones_respuesta')) {
+        return [0, 1, 2, 3, 4].map((v) => ({ valor: v, etiqueta: `Op ${v}` }));
+      }
+      return [{ ...baseOp, completed: isCompleted }];
+    },
+    async beginTransaction() {
+      return {
+        client: { async query() { return { rows: [] }; } },
+        request() {
+          const bag = {};
+          return {
+            input(k, v) { bag[k] = v; },
+            async query(sql) {
+              if (sql.includes('FROM dbo.resultados_evaluacion')) {
+                return { recordset: isCompleted ? [{ id_resultado: 1, numero_version: 1 }] : [] };
+              }
+              if (sql.includes('INSERT INTO dbo.resultados_evaluacion')) {
+                insertedDates.push({ date: bag.date, inWindow: bag.inWindow });
+                isCompleted = 1;
+                return { recordset: [{ id_resultado: insertedDates.length }] };
+              }
+              return { recordset: [] };
+            },
+          };
+        },
+        async commit() {},
+        async rollback() {},
+      };
+    },
+  };
+
+  const service = new CuestionariosService(db);
+  const answers = Array.from({ length: 10 }, (_, i) => ({ numero_item: i + 1, valor: 2 }));
+
+  // Cliente intenta declarar 2026-11-10 (en ventana vencida), pero servidor es 2026-12-01 -> queda tardía (0)
+  const sub = await service.submit(1001, 10, 502, { respuestas: answers, fecha_realizacion: '2026-11-10' });
+  assert.equal(sub.fecha_realizacion, '2026-12-01');
+  assert.equal(sub.en_ventana, false);
+  assert.deepEqual(insertedDates[0], { date: '2026-12-01', inWindow: 0 });
+
+  // Circuito privilegiado (correct con motivo) sí permite fecha retrospectiva dentro de [inicio, hoy_lima]
+  const corr = await service.correct(1, 502, {
+    respuestas: answers,
+    fecha_realizacion: '2026-11-10',
+    motivo_correccion: 'Aplicación presencial registrada retrospectivamente',
+  });
+  assert.equal(corr.fecha_realizacion, '2026-11-10');
+  assert.equal(corr.en_ventana, true);
+  assert.deepEqual(insertedDates[1], { date: '2026-11-10', inWindow: 1 });
+});

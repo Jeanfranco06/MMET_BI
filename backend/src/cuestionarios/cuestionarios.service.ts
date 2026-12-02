@@ -58,10 +58,12 @@ export class CuestionariosService {
     return { ok: true, guardado: answers.length, total: items.length };
   }
 
-  async submit(studentId: number, actorId: number, opportunityId: number, body: { respuestas: Array<{ numero_item: number; valor: number }>; fecha_realizacion: string }) {
+  async submit(studentId: number, actorId: number, opportunityId: number, body: { respuestas: Array<{ numero_item: number; valor: number }>; fecha_realizacion?: string }) {
     const op = await this.getOpportunity(studentId, opportunityId);
     if (op.completed) throw new BadRequestException('La evaluación ya fue enviada.');
-    return this.persist(op, actorId, opportunityId, body);
+    // A06: el envío web del estudiante siempre usa la fecha efectiva del servidor (America/Lima).
+    const serverDate = String(op.hoy_lima).slice(0, 10);
+    return this.persist(op, actorId, opportunityId, { respuestas: body.respuestas, fecha_realizacion: serverDate });
   }
 
   async correct(actorId: number, opportunityId: number, body: { respuestas: Array<{ numero_item: number; valor: number }>; fecha_realizacion: string; motivo_correccion: string }) {
@@ -112,7 +114,7 @@ export class CuestionariosService {
       const clean = tx.request(); clean.input('idOp',opportunityId); clean.input('student',op.id_estudiante);
       await clean.query('DELETE FROM dbo.respuestas_borrador WHERE id_oportunidad=@idOp AND id_estudiante=@student');
       await tx.commit();
-      return { ok: true, version: previous ? Number(previous.numero_version) + 1 : 1, puntaje_total: score, total_items: items.length, en_ventana: inWindow, mensaje: correctionReason ? 'Corrección versionada; la versión anterior y sus respuestas se conservan.' : 'Respuestas guardadas y puntuación calculada en el servidor.' };
+      return { ok: true, version: previous ? Number(previous.numero_version) + 1 : 1, puntaje_total: score, total_items: items.length, fecha_realizacion: body.fecha_realizacion, en_ventana: inWindow, mensaje: correctionReason ? 'Corrección versionada; la versión anterior y sus respuestas se conservan.' : 'Respuestas guardadas y puntuación calculada en el servidor.' };
     } catch (error: any) {
       await tx.rollback();
       if (error?.code === '23505') throw new BadRequestException('Esta oportunidad ya fue enviada.');

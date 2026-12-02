@@ -12,9 +12,10 @@ class BorradorDto {
   @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => RespuestaDto) respuestas: RespuestaDto[];
 }
 class EnvioDto extends BorradorDto {
-  @IsDateString() fecha_realizacion: string;
+  @IsOptional() @IsDateString() fecha_realizacion?: string;
 }
-class CorreccionDto extends EnvioDto {
+class CorreccionDto extends BorradorDto {
+  @IsDateString() fecha_realizacion: string;
   @IsString() @MinLength(6) @MaxLength(150) motivo_correccion: string;
 }
 
