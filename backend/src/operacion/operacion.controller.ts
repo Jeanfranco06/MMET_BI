@@ -182,6 +182,18 @@ export class EjecutarEtlDto {
   fecha_corte?: string;
 }
 
+export class ReincorporarAsignacionDto {
+  @IsOptional()
+  @IsDateString()
+  fecha_reincorporacion?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(6)
+  @MaxLength(500)
+  motivo?: string;
+}
+
 export class RegistrarResultadoDto {
   @IsInt()
   id_oportunidad: number;
@@ -229,6 +241,15 @@ export class OperacionController {
   @Roles('ADMIN', 'COORDINACION')
   crearAsignacion(@Body() dto: CrearAsignacionDto) {
     return this.operacionService.crearAsignacion(dto);
+  }
+
+  @Post('asignaciones/:id/reincorporar')
+  @Roles('ADMIN', 'COORDINACION')
+  reincorporarAsignacion(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ReincorporarAsignacionDto,
+  ) {
+    return this.operacionService.reincorporarAsignacion(id, dto);
   }
 
   @Get('categorias-evento')
