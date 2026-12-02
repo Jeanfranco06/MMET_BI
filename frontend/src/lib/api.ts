@@ -511,6 +511,8 @@ export const api = {
       incidencias: any[];
     }>('/operacion/etl/ejecutar', fecha_corte ? { fecha_corte } : {}),
   interpretarEvaluacion: (body: {
+    id_oportunidad?: number;
+    id_resultado?: number;
     instrumento: 'PSS-10' | 'PCL-5';
     puntaje_total: number;
     momento: 'INICIAL' | 'FINAL';

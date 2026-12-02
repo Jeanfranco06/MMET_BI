@@ -15,6 +15,18 @@ import {
 } from 'class-validator';
 
 export class InterpretarEvaluacionDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  id_oportunidad?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  id_resultado?: number;
+
   @IsIn(['PSS-10', 'PCL-5'])
   instrumento: 'PSS-10' | 'PCL-5';
 

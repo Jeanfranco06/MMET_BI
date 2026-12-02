@@ -70,3 +70,88 @@ test('AI interpretarReporte devuelve secciones separadas y nota sin causalidad',
   assert.ok(Array.isArray(res.recomendaciones_gestion) && res.recomendaciones_gestion.length > 0);
   assert.equal(res.nota_metodologica, NOTA_METODOLOGICA_REPORTE);
 });
+
+test('A24: interpretarEvaluacion no usa cortes arbitrarios 35%/65% ni etiquetas bajo/moderado/elevado', async () => {
+  const ai = new AiService(mockConfig);
+  const res = await ai.interpretarEvaluacion({
+    instrumento: 'PSS-10',
+    puntaje_total: 28,
+    momento: 'FINAL',
+    puntaje_inicial_previo: 22,
+  });
+  const texto = [res.resumen_preliminar, ...res.observaciones_clave, ...res.sugerencias_seguimiento]
+    .join(' ')
+    .toLowerCase();
+  assert.ok(!texto.includes('rango referencial'));
+  assert.ok(!texto.includes('bajo'));
+  assert.ok(!texto.includes('moderado'));
+  assert.ok(!texto.includes('elevado'));
+  assert.equal(res.variacion_vs_inicial, -6);
+});
+
+test('A23: interpretarEvaluacion recalcula desde OLTP cuando recibe id_oportunidad', async () => {
+  const mockDb = {
+    async query() {
+      return [
+        {
+          id_estudiante: 10,
+          codigo_instrumento: 'PCL-5',
+          momento: 'FINAL',
+          puntaje_total: 28,
+          codigo_intervencion: 'P-02',
+          nombre_intervencion: 'Escaneo corporal',
+          puntaje_inicial_previo: 40,
+        },
+      ];
+    },
+  };
+  const ai = new AiService(mockConfig, mockDb);
+  const res = await ai.interpretarEvaluacion(
+    {
+      id_oportunidad: 77,
+      instrumento: 'PSS-10',
+      puntaje_total: 1,
+      momento: 'INICIAL',
+    },
+    { rol: 'ESTUDIANTE', id_estudiante: 10 },
+  );
+  assert.equal(res.instrumento, 'PCL-5');
+  assert.equal(res.momento, 'FINAL');
+  assert.equal(res.puntaje_total, 28);
+  assert.equal(res.escala_maxima, 80);
+  assert.equal(res.variacion_vs_inicial, 12);
+});
+
+test('A23: interpretarReporte recalcula KPIs y grupos desde AnalyticsService en servidor', async () => {
+  const mockAnalytics = {
+    async getImpactoIntervenciones() {
+      return {
+        kpi05_meta_intervenciones: {
+          grupos_evaluables: 5,
+          grupos_cumplen_meta: 4,
+          tasa_cumplimiento_meta: 80,
+          semaforo: 'BUENO',
+        },
+        por_intervencion: [
+          {
+            codigo_intervencion: 'P-01',
+            nombre_intervencion: 'Respiración',
+            pares_validos: 120,
+            reduccion_promedio: 5.2,
+            semaforo: 'BUENO',
+          },
+        ],
+      };
+    },
+  };
+  const ai = new AiService(mockConfig, undefined, mockAnalytics);
+  const res = await ai.interpretarReporte({
+    reporte: 'RG-02',
+    corte: '2026-11-23',
+    kpis: { tasa_cumplimiento_meta: 999, semaforo: 'MALO' },
+    grupos: [{ nombre: 'FAKE', n: 10, valor: 0, semaforo: 'MALO' }],
+  });
+  const texto = res.hechos_observados.join(' ');
+  assert.ok(texto.includes('tasa_cumplimiento_meta: 80'));
+  assert.ok(!texto.includes('999'));
+});

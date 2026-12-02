@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Post, Req } from '@nestjs/common';
 import { Roles } from '../auth/auth.guard';
 import { InterpretarEvaluacionDto, InterpretarReporteDto } from './ai.dto';
 import { AiService } from './ai.service';
@@ -9,8 +9,8 @@ export class AiController {
 
   @Post('interpretar-evaluacion')
   @Roles('ESTUDIANTE', 'ADMIN', 'EVALUACION', 'COORDINACION', 'DIRECCION')
-  interpretarEvaluacion(@Body() dto: InterpretarEvaluacionDto) {
-    return this.aiService.interpretarEvaluacion(dto);
+  interpretarEvaluacion(@Body() dto: InterpretarEvaluacionDto, @Req() req: any) {
+    return this.aiService.interpretarEvaluacion(dto, req?.user);
   }
 
   @Post('interpretar-reporte')

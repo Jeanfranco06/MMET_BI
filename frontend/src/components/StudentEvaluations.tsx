@@ -233,6 +233,7 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
       setAiLoading(true);
       try {
         const interp = await api.interpretarEvaluacion({
+          id_oportunidad: form.oportunidad.id_oportunidad,
           instrumento,
           puntaje_total: Number(result.puntaje_total),
           momento,

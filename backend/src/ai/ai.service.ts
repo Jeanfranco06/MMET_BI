@@ -1,5 +1,7 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { AnalyticsService } from '../analytics/analytics.service';
+import { DatabaseService } from '../database/database.service';
 import { InterpretarEvaluacionDto, InterpretarReporteDto } from './ai.dto';
 
 export const DISCLAIMER_NO_CLINICO =
@@ -12,7 +14,11 @@ export const NOTA_METODOLOGICA_REPORTE =
 export class AiService {
   private readonly logger = new Logger(AiService.name);
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    @Optional() private readonly db?: DatabaseService,
+    @Optional() private readonly analytics?: AnalyticsService,
+  ) {}
 
   private getConfig() {
     const baseUrl = (
@@ -83,37 +89,109 @@ export class AiService {
     }
   }
 
-  async interpretarEvaluacion(dto: InterpretarEvaluacionDto) {
-    const escalaMax = dto.instrumento === 'PSS-10' ? 40 : 80;
-    const metaReduccion = dto.instrumento === 'PSS-10' ? 4 : 10;
+  async interpretarEvaluacion(
+    dto: InterpretarEvaluacionDto,
+    actor?: { rol?: string; id_estudiante?: number | null },
+  ) {
+    let instrumento = dto.instrumento;
+    let momento = dto.momento;
+    let puntajeTotal = dto.puntaje_total;
+    let puntajeInicialPrevio = dto.puntaje_inicial_previo;
+    let codigoPractica = dto.codigo_practica;
+    let nombrePractica = dto.nombre_practica;
 
-    if (dto.puntaje_total > escalaMax) {
+    if (this.db && (dto.id_oportunidad || dto.id_resultado)) {
+      const rows = await this.db.query<{
+        id_estudiante: number;
+        codigo_instrumento: 'PSS-10' | 'PCL-5';
+        momento: 'INICIAL' | 'FINAL';
+        puntaje_total: number;
+        codigo_intervencion: string | null;
+        nombre_intervencion: string | null;
+        puntaje_inicial_previo: number | null;
+      }>(
+        `
+        SELECT
+          op.id_estudiante,
+          op.codigo_instrumento,
+          op.momento,
+          r.puntaje_total,
+          p.codigo_intervencion,
+          p.nombre_intervencion,
+          (
+            SELECT ri.puntaje_total
+              FROM dbo.oportunidades_evaluacion oi
+              JOIN dbo.resultados_evaluacion ri
+                ON ri.id_oportunidad = oi.id_oportunidad
+               AND ri.es_vigente = 1
+               AND ri.estado_validez = 'VALIDO'
+             WHERE oi.id_asignacion = op.id_asignacion
+               AND oi.id_instrumento = op.id_instrumento
+               AND oi.momento = 'INICIAL'
+               AND oi.id_evento_indice IS NOT DISTINCT FROM op.id_evento_indice
+             LIMIT 1
+          ) AS puntaje_inicial_previo
+        FROM dbo.resultados_evaluacion r
+        JOIN dbo.oportunidades_evaluacion op ON op.id_oportunidad = r.id_oportunidad
+        LEFT JOIN dbo.programas_resumen p ON p.id_programa = op.id_programa
+        WHERE (@idResultado::bigint IS NOT NULL AND r.id_resultado = @idResultado)
+           OR (@idResultado::bigint IS NULL AND r.id_oportunidad = @idOportunidad AND r.es_vigente = 1 AND r.estado_validez = 'VALIDO')
+        ORDER BY r.numero_version DESC, r.id_resultado DESC
+        LIMIT 1
+        `,
+        {
+          idResultado: dto.id_resultado ?? null,
+          idOportunidad: dto.id_oportunidad ?? null,
+        },
+      );
+      if (!rows.length) {
+        throw new NotFoundException('No se encontró un resultado vigente para interpretar en el servidor.');
+      }
+      const srv = rows[0];
+      if (actor?.rol === 'ESTUDIANTE' && Number(srv.id_estudiante) !== Number(actor.id_estudiante)) {
+        throw new ForbiddenException('No puede interpretar evaluaciones de otro estudiante.');
+      }
+      instrumento = srv.codigo_instrumento;
+      momento = srv.momento;
+      puntajeTotal = Number(srv.puntaje_total);
+      puntajeInicialPrevio =
+        momento === 'FINAL' && srv.puntaje_inicial_previo != null
+          ? Number(srv.puntaje_inicial_previo)
+          : undefined;
+      codigoPractica = srv.codigo_intervencion ?? codigoPractica;
+      nombrePractica = srv.nombre_intervencion ?? nombrePractica;
+    }
+
+    const escalaMax = instrumento === 'PSS-10' ? 40 : 80;
+    const metaReduccion = instrumento === 'PSS-10' ? 4 : 10;
+
+    if (puntajeTotal > escalaMax) {
       throw new BadRequestException(
-        `El puntaje ${dto.puntaje_total} excede el máximo permitido (${escalaMax}) para ${dto.instrumento}.`,
+        `El puntaje ${puntajeTotal} excede el máximo permitido (${escalaMax}) para ${instrumento}.`,
       );
     }
-    if (dto.puntaje_inicial_previo !== undefined && dto.puntaje_inicial_previo > escalaMax) {
+    if (puntajeInicialPrevio !== undefined && puntajeInicialPrevio > escalaMax) {
       throw new BadRequestException(
-        `El puntaje inicial previo ${dto.puntaje_inicial_previo} excede el máximo (${escalaMax}) para ${dto.instrumento}.`,
+        `El puntaje inicial previo ${puntajeInicialPrevio} excede el máximo (${escalaMax}) para ${instrumento}.`,
       );
     }
 
     const variacion =
-      dto.puntaje_inicial_previo !== undefined
-        ? Number((dto.puntaje_inicial_previo - dto.puntaje_total).toFixed(2))
+      puntajeInicialPrevio !== undefined
+        ? Number((puntajeInicialPrevio - puntajeTotal).toFixed(2))
         : null;
 
     // Payload estrictamente anonimizado (sin datos personales identificables)
     const sanitizedPayload = {
-      instrumento: dto.instrumento,
+      instrumento,
       escala_rango: `0-${escalaMax}`,
-      momento: dto.momento,
-      puntaje_total: dto.puntaje_total,
-      puntaje_inicial_previo: dto.puntaje_inicial_previo ?? null,
+      momento,
+      puntaje_total: puntajeTotal,
+      puntaje_inicial_previo: puntajeInicialPrevio ?? null,
       reduccion_observada_pts: variacion,
       meta_operativa_referencial_pts: metaReduccion,
-      practica_principal: dto.codigo_practica
-        ? `${dto.codigo_practica}${dto.nombre_practica ? ` - ${dto.nombre_practica}` : ''}`
+      practica_principal: codigoPractica
+        ? `${codigoPractica}${nombrePractica ? ` - ${nombrePractica}` : ''}`
         : null,
     };
 
@@ -137,9 +215,9 @@ export class AiService {
       Array.isArray(llmResult.content.sugerencias_seguimiento)
     ) {
       return {
-        instrumento: dto.instrumento,
-        momento: dto.momento,
-        puntaje_total: dto.puntaje_total,
+        instrumento,
+        momento,
+        puntaje_total: puntajeTotal,
         escala_maxima: escalaMax,
         variacion_vs_inicial: variacion,
         resumen_preliminar: llmResult.content.resumen_preliminar,
@@ -151,31 +229,27 @@ export class AiService {
       };
     }
 
-    // Respaldo estructurado basado en reglas cuando AI_API_KEY no está configurada o el proveedor no responde
-    const ratio = dto.puntaje_total / escalaMax;
-    const nivelReferencial =
-      ratio < 0.35 ? 'bajo' : ratio < 0.65 ? 'moderado' : 'elevado';
-
+    // Respaldo estructurado basado únicamente en la escala y variación observada (sin cortes arbitrarios 35%/65%)
     const observaciones: string[] = [
-      `Se registró un puntaje total de ${dto.puntaje_total}/${escalaMax} en ${dto.instrumento} (${dto.momento}), ubicado en un rango referencial ${nivelReferencial} de la escala.`,
+      `Se registró un puntaje total de ${puntajeTotal}/${escalaMax} en ${instrumento} (${momento}), dentro del rango válido de la escala (0–${escalaMax}).`,
     ];
 
     if (variacion !== null) {
       if (variacion >= metaReduccion) {
         observaciones.push(
-          `Respecto a la medición inicial (${dto.puntaje_inicial_previo} pts), se observa una disminución de ${variacion} puntos, alcanzando o superando la referencia operativa del programa (≥ ${metaReduccion} pts).`,
+          `Respecto a la medición inicial (${puntajeInicialPrevio} pts), se observa una disminución de ${variacion} puntos, alcanzando o superando la referencia operativa del programa (≥ ${metaReduccion} pts).`,
         );
       } else if (variacion > 0) {
         observaciones.push(
-          `Respecto a la medición inicial (${dto.puntaje_inicial_previo} pts), se observa una disminución de ${variacion} puntos, por debajo de la referencia operativa de ${metaReduccion} pts.`,
+          `Respecto a la medición inicial (${puntajeInicialPrevio} pts), se observa una disminución de ${variacion} puntos, por debajo de la referencia operativa de ${metaReduccion} pts.`,
         );
       } else if (variacion === 0) {
         observaciones.push(
-          `El puntaje coincide con la medición inicial (${dto.puntaje_inicial_previo} pts), sin variación numérica observada.`,
+          `El puntaje coincide con la medición inicial (${puntajeInicialPrevio} pts), sin variación numérica observada.`,
         );
       } else {
         observaciones.push(
-          `Respecto a la medición inicial (${dto.puntaje_inicial_previo} pts), se observa un incremento de ${Math.abs(variacion)} puntos en el puntaje reportado.`,
+          `Respecto a la medición inicial (${puntajeInicialPrevio} pts), se observa un incremento de ${Math.abs(variacion)} puntos en el puntaje reportado.`,
         );
       }
     }
@@ -189,7 +263,7 @@ export class AiService {
     const sugerencias: string[] = [
       'Mantener la continuidad en las sesiones programadas y completar las evaluaciones dentro de su ventana reglamentaria.',
     ];
-    if (ratio >= 0.65 || (variacion !== null && variacion < 0)) {
+    if (variacion !== null && variacion < 0) {
       sugerencias.push(
         'Considerar orientación voluntaria con el servicio de bienestar universitario o consejería psicológica institucional para un acompañamiento especializado.',
       );
@@ -200,12 +274,12 @@ export class AiService {
     }
 
     return {
-      instrumento: dto.instrumento,
-      momento: dto.momento,
-      puntaje_total: dto.puntaje_total,
+      instrumento,
+      momento,
+      puntaje_total: puntajeTotal,
       escala_maxima: escalaMax,
       variacion_vs_inicial: variacion,
-      resumen_preliminar: `Resultado ${dto.momento.toLowerCase()} de ${dto.instrumento}: ${dto.puntaje_total} de ${escalaMax} puntos (rango referencial ${nivelReferencial})${variacion !== null ? `, con una variación observada de ${variacion >= 0 ? `-${variacion}` : `+${Math.abs(variacion)}`} pts respecto al inicio` : ''}.`,
+      resumen_preliminar: `Resultado ${momento.toLowerCase()} de ${instrumento}: ${puntajeTotal} de ${escalaMax} puntos${variacion !== null ? `, con una variación observada de ${variacion >= 0 ? `-${variacion}` : `+${Math.abs(variacion)}`} pts respecto al inicio` : ''}.`,
       observaciones_clave: observaciones,
       sugerencias_seguimiento: sugerencias,
       disclaimer: DISCLAIMER_NO_CLINICO,
@@ -214,10 +288,122 @@ export class AiService {
     };
   }
 
+  private async recalcularReporteDesdeServidor(dto: InterpretarReporteDto) {
+    if (!this.analytics) {
+      return { kpis: dto.kpis, grupos: dto.grupos || [] };
+    }
+    const f = dto.filtros || {};
+    const str = (v: any) => (v && v !== 'TODOS' && v !== 'TODAS' && v !== 'AMBOS' ? String(v) : undefined);
+    const num = (v: any) => (v && v !== 'TODOS' && !Number.isNaN(Number(v)) ? Number(v) : undefined);
+
+    if (dto.reporte === 'RO-01') {
+      const res = await this.analytics.getContinuidad({
+        corte: dto.corte,
+        semestre: str(f.semestre),
+        idPrograma: num(f.programa),
+        grupoIntervencion: str(f.intervencion ?? f.grupo_intervencion),
+        facultad: str(f.facultad),
+        ciclo: num(f.ciclo),
+        estado: str(f.estado),
+        buscar: str(f.busqueda_tabla),
+        page: 1,
+        pageSize: 10,
+      });
+      return {
+        kpis: res.resumen_total,
+        grupos: (res.por_programa || []).map((p: any) => ({
+          nombre: p.codigo_programa,
+          n: Number(p.evaluables || 0),
+          valor: p.tasa_continuidad,
+          semaforo: p.semaforo,
+        })),
+      };
+    }
+
+    if (dto.reporte === 'RO-02') {
+      const inst = str(f.instrumento);
+      const mom = str(f.momento);
+      const res = await this.analytics.getCumplimiento({
+        corte: dto.corte,
+        semestre: str(f.semestre),
+        idPrograma: num(f.programa),
+        facultad: str(f.facultad),
+        instrumento: inst === 'PSS-10' || inst === 'PCL-5' ? inst : undefined,
+        momento: mom === 'INICIAL' || mom === 'FINAL' ? mom : undefined,
+        categoriaEvento: str(f.categoria_evento),
+        estado: str(f.estado),
+        buscar: str(f.busqueda_tabla),
+        page: 1,
+        pageSize: 10,
+      });
+      return {
+        kpis: res.resumen_total,
+        grupos: [
+          {
+            nombre: mom ? `Cumplimiento ${mom}` : 'Cumplimiento Global',
+            n: Number(res.resumen_total.elegibles || 0),
+            valor: res.resumen_total.tasa_cumplimiento,
+            semaforo: res.resumen_total.semaforo,
+          },
+        ],
+      };
+    }
+
+    if (dto.reporte === 'RG-01') {
+      const inst = str(f.instrumento);
+      const agrupar = str(f.agrupar_por);
+      const res = await this.analytics.getEvolucion({
+        corte: dto.corte,
+        semestre: str(f.semestre),
+        idPrograma: num(f.programa),
+        grupoIntervencion: str(f.intervencion ?? f.grupo_intervencion),
+        facultad: str(f.facultad),
+        grupoEtario: str(f.grupo_etario),
+        sexo: str(f.sexo),
+        instrumento: inst === 'PSS-10' || inst === 'PCL-5' ? inst : undefined,
+        categoriaEvento: str(f.categoria_evento),
+        agruparPor:
+          agrupar === 'facultad' || agrupar === 'grupo_etario' ? agrupar : 'programa',
+        page: 1,
+        pageSize: 50,
+      });
+      return {
+        kpis: res.totales_por_instrumento,
+        grupos: (res.filas || []).map((r: any) => ({
+          nombre: `${r.codigo_instrumento} · ${r.dim_clave}`,
+          n: Number(r.pares_validos || 0),
+          instrumento: r.codigo_instrumento,
+          valor: r.reduccion_promedio,
+          semaforo: r.semaforo,
+        })),
+      };
+    }
+
+    const inst = str(f.instrumento) === 'PCL-5' ? 'PCL-5' : 'PSS-10';
+    const res = await this.analytics.getImpactoIntervenciones({
+      instrumento: inst,
+      corte: dto.corte,
+      semestre: str(f.semestre),
+      facultad: str(f.facultad),
+    });
+    return {
+      kpis: res.kpi05_meta_intervenciones,
+      grupos: (res.por_intervencion || []).map((g: any) => ({
+        nombre: `${g.codigo_intervencion} · ${g.nombre_intervencion}`,
+        n: Number(g.pares_validos || 0),
+        instrumento: inst,
+        valor: g.reduccion_promedio,
+        semaforo: g.semaforo,
+      })),
+    };
+  }
+
   async interpretarReporte(dto: InterpretarReporteDto) {
+    const { kpis, grupos } = await this.recalcularReporteDesdeServidor(dto);
+
     // 1. Validación estricta de supresión estadística (n < 5)
-    if (dto.grupos && dto.grupos.length > 0) {
-      const violaciones = dto.grupos.filter((g) => g.n > 0 && g.n < 5);
+    if (grupos && grupos.length > 0) {
+      const violaciones = grupos.filter((g) => g.n > 0 && g.n < 5);
       if (violaciones.length > 0) {
         const nombres = violaciones.map((v) => `${v.nombre} (n=${v.n})`).join(', ');
         throw new BadRequestException(
@@ -241,14 +427,14 @@ export class AiService {
         }
       }
     };
-    inspectKpis(dto.kpis);
+    inspectKpis(kpis);
 
     const payload = {
       reporte: dto.reporte,
       corte: dto.corte,
       filtros: dto.filtros || {},
-      kpis: dto.kpis,
-      grupos: dto.grupos || [],
+      kpis,
+      grupos: grupos || [],
     };
 
     const systemPrompt = [
@@ -290,7 +476,7 @@ export class AiService {
     const semaforos: string[] = [];
     const recomendaciones: string[] = [];
 
-    for (const [clave, valor] of Object.entries(dto.kpis || {})) {
+    for (const [clave, valor] of Object.entries(kpis || {})) {
       if (valor && typeof valor === 'object' && 'semaforo' in (valor as any)) {
         const v: any = valor;
         semaforos.push(`${clave}: semáforo ${v.semaforo}.`);
@@ -301,9 +487,9 @@ export class AiService {
       }
     }
 
-    if (dto.grupos && dto.grupos.length > 0) {
-      hechos.push(`Se analizaron ${dto.grupos.length} agrupaciones con tamaño de muestra válido (n ≥ 5).`);
-      const enAlerta = dto.grupos.filter((g) => g.semaforo === 'REGULAR' || g.semaforo === 'MALO');
+    if (grupos && grupos.length > 0) {
+      hechos.push(`Se analizaron ${grupos.length} agrupaciones con tamaño de muestra válido (n ≥ 5).`);
+      const enAlerta = grupos.filter((g) => g.semaforo === 'REGULAR' || g.semaforo === 'MALO');
       if (enAlerta.length > 0) {
         semaforos.push(
           `Agrupaciones en seguimiento prioritario (REGULAR/MALO): ${enAlerta.map((g) => `${g.nombre} (${g.semaforo})`).join(', ')}.`,
