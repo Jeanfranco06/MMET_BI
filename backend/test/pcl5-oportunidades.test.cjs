@@ -99,3 +99,30 @@ test('A04: rechaza evento índice de otro estudiante o inscripción retirada', a
     /inscripción retirada/i,
   );
 });
+
+test('A07: getOportunidadesAbiertas pagina y filtra en servidor sin tope fijo de 50', async () => {
+  const queries = [];
+  const db = {
+    async query(sql, params) {
+      queries.push({ sql, params });
+      if (sql.includes('COUNT(*)::int AS total')) return [{ total: 120 }];
+      return [{ id_oportunidad: 75, codigo_estudiante: '1053300623', codigo_instrumento: 'PCL-5' }];
+    },
+  };
+  const service = new OperacionService(db, {});
+  const res = await service.getOportunidadesAbiertas({
+    buscar: '1053300623',
+    instrumento: 'PCL-5',
+    estado: 'PENDIENTE',
+    page: 3,
+    pageSize: 25,
+  });
+
+  assert.equal(res.paginacion.totalRegistros, 120);
+  assert.equal(res.paginacion.totalPaginas, 5);
+  assert.equal(res.paginacion.page, 3);
+  assert.equal(res.rows[0].id_oportunidad, 75);
+  assert.equal(queries[1].params.offset, 50);
+  assert.equal(queries[1].params.pageSize, 25);
+  assert.equal(queries[1].sql.includes('LIMIT 50'), false);
+});

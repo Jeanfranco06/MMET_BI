@@ -717,35 +717,102 @@ WITH instrumento AS (
     };
   }
 
-  async getOportunidadesAbiertas(idPrograma?: number) {
-    return this.db.query(
-      `
-      SELECT op.id_oportunidad,
-        op.id_asignacion,
-        e.codigo_estudiante,
-        e.nombres,
-        e.apellidos,
-        p.codigo_programa,
-        op.codigo_instrumento,
-        op.momento,
-        to_char(op.fecha_ventana_inicio, 'YYYY-MM-DD') AS fecha_ventana_inicio,
-        to_char(op.fecha_ventana_fin, 'YYYY-MM-DD') AS fecha_ventana_fin,
-        r.id_resultado,
-        r.numero_version,
-        r.puntaje_total,
-        to_char(r.fecha_realizacion, 'YYYY-MM-DD') AS fecha_realizacion,
-        r.en_ventana
-      FROM dbo.oportunidades_evaluacion op
-      JOIN dbo.estudiantes e ON e.id_estudiante = op.id_estudiante
-      JOIN dbo.programas p ON p.id_programa = op.id_programa
-      LEFT JOIN dbo.resultados_evaluacion r
-        ON r.id_oportunidad = op.id_oportunidad
-       AND r.es_vigente = 1 AND r.estado_validez = 'VALIDO'
+  async getOportunidadesAbiertas(params?: {
+    idPrograma?: number;
+    buscar?: string;
+    instrumento?: 'PSS-10' | 'PCL-5';
+    estado?: 'PENDIENTE' | 'COMPLETADA';
+    page?: number;
+    pageSize?: number;
+  }) {
+    const idPrograma = params?.idPrograma ?? null;
+    const buscar = params?.buscar?.trim() || null;
+    const instrumento = params?.instrumento ?? null;
+    const estado = params?.estado ?? null;
+    const page = Math.max(1, Number(params?.page || 1));
+    const pageSize = Math.min(100, Math.max(1, Number(params?.pageSize || 25)));
+    const offset = (page - 1) * pageSize;
+
+    const where = `
       WHERE op.aplicable = 1
         AND (@idPrograma IS NULL OR op.id_programa = @idPrograma)
-      ORDER BY CASE WHEN r.id_resultado IS NULL THEN 0 ELSE 1 END, op.fecha_ventana_fin ASC LIMIT 50`,
-      { idPrograma: idPrograma ?? null },
-    );
+        AND (@instrumento IS NULL OR op.codigo_instrumento = @instrumento)
+        AND (
+          @estado IS NULL
+          OR (@estado = 'PENDIENTE' AND r.id_resultado IS NULL)
+          OR (@estado = 'COMPLETADA' AND r.id_resultado IS NOT NULL)
+        )
+        AND (
+          @buscar IS NULL
+          OR e.codigo_estudiante ILIKE '%' || @buscar || '%'
+          OR e.nombres ILIKE '%' || @buscar || '%'
+          OR e.apellidos ILIKE '%' || @buscar || '%'
+          OR p.codigo_programa ILIKE '%' || @buscar || '%'
+          OR op.codigo_instrumento ILIKE '%' || @buscar || '%'
+          OR COALESCE(ev.codigo_evento_local, '') ILIKE '%' || @buscar || '%'
+          OR CAST(op.id_oportunidad AS TEXT) = @buscar
+        )
+    `;
+    const queryParams = { idPrograma, buscar, instrumento, estado, pageSize, offset };
+
+    const [countRows, rows] = await Promise.all([
+      this.db.query<{ total: number }>(
+        `
+        SELECT COUNT(*)::int AS total
+        FROM dbo.oportunidades_evaluacion op
+        JOIN dbo.estudiantes e ON e.id_estudiante = op.id_estudiante
+        JOIN dbo.programas p ON p.id_programa = op.id_programa
+        LEFT JOIN dbo.eventos_indice ev ON ev.id_evento_indice = op.id_evento_indice
+        LEFT JOIN dbo.resultados_evaluacion r
+          ON r.id_oportunidad = op.id_oportunidad
+         AND r.es_vigente = 1 AND r.estado_validez = 'VALIDO'
+        ${where}
+        `,
+        queryParams,
+      ),
+      this.db.query(
+        `
+        SELECT op.id_oportunidad,
+          op.id_asignacion,
+          e.codigo_estudiante,
+          e.nombres,
+          e.apellidos,
+          p.codigo_programa,
+          op.codigo_instrumento,
+          op.momento,
+          ev.codigo_evento_local,
+          to_char(op.fecha_ventana_inicio, 'YYYY-MM-DD') AS fecha_ventana_inicio,
+          to_char(op.fecha_ventana_fin, 'YYYY-MM-DD') AS fecha_ventana_fin,
+          r.id_resultado,
+          r.numero_version,
+          r.puntaje_total,
+          to_char(r.fecha_realizacion, 'YYYY-MM-DD') AS fecha_realizacion,
+          r.en_ventana
+        FROM dbo.oportunidades_evaluacion op
+        JOIN dbo.estudiantes e ON e.id_estudiante = op.id_estudiante
+        JOIN dbo.programas p ON p.id_programa = op.id_programa
+        LEFT JOIN dbo.eventos_indice ev ON ev.id_evento_indice = op.id_evento_indice
+        LEFT JOIN dbo.resultados_evaluacion r
+          ON r.id_oportunidad = op.id_oportunidad
+         AND r.es_vigente = 1 AND r.estado_validez = 'VALIDO'
+        ${where}
+        ORDER BY CASE WHEN r.id_resultado IS NULL THEN 0 ELSE 1 END, op.fecha_ventana_fin ASC, op.id_oportunidad ASC
+        LIMIT @pageSize OFFSET @offset
+        `,
+        queryParams,
+      ),
+    ]);
+
+    const totalRegistros = Number(countRows[0]?.total || 0);
+    return {
+      rows,
+      paginacion: {
+        page,
+        pageSize,
+        totalRegistros,
+        totalPaginas: Math.max(1, Math.ceil(totalRegistros / pageSize)),
+      },
+    };
   }
 
   async registrarAsistencia(dto: RegistrarAsistenciaDto) {

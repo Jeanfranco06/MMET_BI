@@ -107,6 +107,12 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const [sesEstadoFiltro, setSesEstadoFiltro] = useState<'TODAS' | 'PROGRAMADA' | 'REALIZADA' | 'NO_REALIZADA' | 'CANCELADA'>('TODAS');
   const [sesBuscar, setSesBuscar] = useState('');
   const [oportunidades, setOportunidades] = useState<any[]>([]);
+  const [opBuscar, setOpBuscar] = useState('');
+  const [opInstrumento, setOpInstrumento] = useState<'' | 'PSS-10' | 'PCL-5'>('');
+  const [opEstado, setOpEstado] = useState<'' | 'PENDIENTE' | 'COMPLETADA'>('');
+  const [opPage, setOpPage] = useState(1);
+  const [opPaginacion, setOpPaginacion] = useState({ page: 1, pageSize: 25, totalRegistros: 0, totalPaginas: 1 });
+  const [opLoading, setOpLoading] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Toast notifications
@@ -231,21 +237,59 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const practicasUnicomponente = operativo?.programas.find(p=>String(p.id_programa)===nsProgramaId)?.practicas || [];
   useEffect(()=>{setNsPracticaId(String(practicasUnicomponente[0]?.id_practica || ''));},[nsProgramaId,operativo]);
 
+  const cargarOportunidades = async (pageToLoad = opPage) => {
+    if (!canCorrectEval) return;
+    setOpLoading(true);
+    try {
+      const res = await api.getOportunidadesAbiertas({
+        id_programa: idPrograma || undefined,
+        buscar: opBuscar.trim() || undefined,
+        instrumento: opInstrumento || undefined,
+        estado: opEstado || undefined,
+        page: pageToLoad,
+        pageSize: 25,
+      });
+      setOportunidades(res.rows);
+      setOpPaginacion(res.paginacion);
+    } catch (e: any) {
+      showToast('error', e.message || 'Error al cargar oportunidades.');
+    } finally {
+      setOpLoading(false);
+    }
+  };
+
   const cargar = async () => {
     setLoading(true);
     try {
-      const [ses, ops] = await Promise.all([
+      const [ses, opsRes] = await Promise.all([
         api.getSesiones(idPrograma || undefined),
-        canCorrectEval ? api.getOportunidadesAbiertas(idPrograma || undefined) : Promise.resolve([]),
+        canCorrectEval
+          ? api.getOportunidadesAbiertas({
+              id_programa: idPrograma || undefined,
+              buscar: opBuscar.trim() || undefined,
+              instrumento: opInstrumento || undefined,
+              estado: opEstado || undefined,
+              page: opPage,
+              pageSize: 25,
+            })
+          : Promise.resolve({ rows: [], paginacion: { page: 1, pageSize: 25, totalRegistros: 0, totalPaginas: 1 } }),
       ]);
       setSesiones(ses);
-      setOportunidades(ops);
+      setOportunidades(opsRes.rows);
+      setOpPaginacion(opsRes.paginacion);
     } catch (e: any) {
       showToast('error', e.message || 'Error al cargar datos operativos.');
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (activeTab === 'correcciones' && canCorrectEval) {
+      cargarOportunidades(opPage);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opPage, opInstrumento, opEstado, idPrograma]);
 
   const cargarEstudiantes = async (pageToLoad = estPage) => {
     if (!canManageEventos) return;
@@ -1930,16 +1974,108 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       {/* TAB 3: CORRECCIONES + EVENTOS ÍNDICE OLTP (RQ-BI-04) */}
       {activeTab === 'correcciones' && canCorrectEval && (
         <div className="space-y-5">
-          {loading && !oportunidades.length ? (
-            <TableSkeleton rows={6} cols={6} />
-          ) : (
-            <ResponsiveTable
-              caption="Oportunidades de evaluación PSS-10 / PCL-5 y corrección versionada"
-              columns={opCols}
-              rows={oportunidades}
-              rowKey={(r) => r.id_oportunidad}
-            />
-          )}
+          <section className="rounded-3xl border border-indigo-100/80 bg-white p-5 sm:p-6 shadow-card space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-sm font-bold text-slate-900">
+                  Oportunidades de Evaluación ({opPaginacion.totalRegistros.toLocaleString('es-PE')})
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Búsqueda y paginación en servidor para localizar cualquier oportunidad PSS-10 o PCL-5.
+                </p>
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setOpPage(1);
+                  cargarOportunidades(1);
+                }}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    placeholder="Buscar código, nombre, programa o ID…"
+                    value={opBuscar}
+                    onChange={(e) => setOpBuscar(e.target.value)}
+                    className="rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-800 w-60 focus:bg-white focus:border-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <select
+                  aria-label="Filtrar por instrumento"
+                  value={opInstrumento}
+                  onChange={(e) => {
+                    setOpInstrumento(e.target.value as '' | 'PSS-10' | 'PCL-5');
+                    setOpPage(1);
+                  }}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                >
+                  <option value="">Todos los instrumentos</option>
+                  <option value="PSS-10">PSS-10</option>
+                  <option value="PCL-5">PCL-5</option>
+                </select>
+                <select
+                  aria-label="Filtrar por estado"
+                  value={opEstado}
+                  onChange={(e) => {
+                    setOpEstado(e.target.value as '' | 'PENDIENTE' | 'COMPLETADA');
+                    setOpPage(1);
+                  }}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                >
+                  <option value="">Todos los estados</option>
+                  <option value="PENDIENTE">Pendientes</option>
+                  <option value="COMPLETADA">Completadas</option>
+                </select>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
+                >
+                  Buscar
+                </button>
+              </form>
+            </div>
+
+            {opLoading || (loading && !oportunidades.length) ? (
+              <TableSkeleton rows={6} cols={6} />
+            ) : (
+              <>
+                <ResponsiveTable
+                  caption="Oportunidades de evaluación PSS-10 / PCL-5 y corrección versionada"
+                  columns={opCols}
+                  rows={oportunidades}
+                  rowKey={(r) => r.id_oportunidad}
+                />
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-600">
+                  <span>
+                    Página <strong>{opPaginacion.page}</strong> de <strong>{opPaginacion.totalPaginas}</strong> ·{' '}
+                    {opPaginacion.totalRegistros.toLocaleString('es-PE')} registros
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={opPaginacion.page <= 1}
+                      onClick={() => setOpPage((p) => Math.max(1, p - 1))}
+                      className="rounded-lg border border-slate-200 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                    >
+                      Anterior
+                    </button>
+                    <button
+                      type="button"
+                      disabled={opPaginacion.page >= opPaginacion.totalPaginas}
+                      onClick={() => setOpPage((p) => Math.min(opPaginacion.totalPaginas, p + 1))}
+                      className="rounded-lg border border-slate-200 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                    >
+                      Siguiente
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </section>
 
           {/* Panel OLTP: Eventos Índice (RQ-BI-04) */}
           <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-card space-y-4">

@@ -411,8 +411,18 @@ export const api = {
   getSesiones: (id_programa?: string) => apiGet<any[]>('/operacion/sesiones', { id_programa }),
   getParticipantesSesion: (idSesion: number) =>
     apiGet<ParticipantesSesionResponse>(`/operacion/sesiones/${idSesion}/participantes`),
-  getOportunidadesAbiertas: (id_programa?: string) =>
-    apiGet<any[]>('/operacion/oportunidades-abiertas', { id_programa }),
+  getOportunidadesAbiertas: (params?: {
+    id_programa?: string;
+    buscar?: string;
+    instrumento?: 'PSS-10' | 'PCL-5' | '';
+    estado?: 'PENDIENTE' | 'COMPLETADA' | '';
+    page?: number;
+    pageSize?: number;
+  }) =>
+    apiGet<{
+      rows: any[];
+      paginacion: { page: number; pageSize: number; totalRegistros: number; totalPaginas: number };
+    }>('/operacion/oportunidades-abiertas', params),
   registrarAsistencia: (body: {
     id_asignacion: number;
     id_sesion: number;

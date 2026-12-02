@@ -357,8 +357,22 @@ export class OperacionController {
 
   @Get('oportunidades-abiertas')
   @Roles('ADMIN', 'EVALUACION')
-  getOportunidadesAbiertas(@Query('id_programa') idPrograma?: string) {
-    return this.operacionService.getOportunidadesAbiertas(idPrograma ? Number(idPrograma) : undefined);
+  getOportunidadesAbiertas(
+    @Query('id_programa') idPrograma?: string,
+    @Query('buscar') buscar?: string,
+    @Query('instrumento') instrumento?: string,
+    @Query('estado') estado?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    return this.operacionService.getOportunidadesAbiertas({
+      idPrograma: idPrograma ? Number(idPrograma) : undefined,
+      buscar: buscar?.trim() || undefined,
+      instrumento: instrumento === 'PSS-10' || instrumento === 'PCL-5' ? instrumento : undefined,
+      estado: estado === 'PENDIENTE' || estado === 'COMPLETADA' ? estado : undefined,
+      page: page ? Math.max(1, Number(page)) : 1,
+      pageSize: pageSize ? Math.min(100, Math.max(1, Number(pageSize))) : 25,
+    });
   }
 
   @Post('asistencias')
