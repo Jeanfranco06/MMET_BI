@@ -8,7 +8,7 @@ async function apply(db,file){const client=await db.connect();try{await client.q
   if(importIndex>=0){const result=require('child_process').spawnSync(process.execPath,[path.join(__dirname,'import-oltp.cjs'),process.argv[importIndex+1]],{stdio:'inherit'});if(result.status!==0)throw new Error('Falló la importación OLTP.');}
   await apply(oltp,'02_reglas.sql');await apply(dm,'03_datamart.sql');await apply(dm,'04_etl.sql');
  }else if(mode==='seed'){
-  await apply(oltp,'05_catalogos_y_formularios.sql');await apply(oltp,'06_datos_demo.sql');
+  await apply(oltp,'05_catalogos_y_formularios.sql');
   await apply(oltp,'09_cuestionarios_textos_20261130.sql');
   await apply(oltp,'10_cuestionarios_pendientes_legado.sql');
  }else if(mode==='forms'){
