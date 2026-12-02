@@ -6,6 +6,7 @@ import { Calendar, Filter, Info, RotateCcw } from 'lucide-react';
 import { api, type FiltrosResponse } from '@/lib/api';
 import { ProgramPracticeFilters, useProgramPracticeFilters } from './ProgramPracticeFilters';
 import { AiReportButton } from './AiReportButton';
+import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { SemaforoBadge } from './SemaforoBadge';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
@@ -263,7 +264,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
             </span>
             <span className="text-xs text-slate-500 flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              Corte: <strong className="text-slate-700">{formatFechaEs(data?.corte || corte)}</strong>
+              Corte: <strong className="text-slate-700">{formatCorteEtiqueta(data, corte)}</strong>
             </span>
           </div>
           <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight mt-1">
@@ -272,6 +273,9 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
           <p className="text-xs text-slate-500 mt-0.5">
             Reporte tabular oficial de pares válidos pre–post en ventana. Escalas estrictamente separadas y supresión estadística cuando n &lt; 5.
           </p>
+          <div className="mt-2">
+            <CorteAviso meta={data} corteSolicitado={corte} />
+          </div>
         </div>
 
         <AiReportButton

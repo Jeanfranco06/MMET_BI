@@ -11,6 +11,7 @@ import {
 } from '@/lib/api';
 import { practiceName } from '@/lib/program-practice';
 import { AiReportButton } from './AiReportButton';
+import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { SemaforoBadge } from './SemaforoBadge';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
@@ -214,7 +215,7 @@ export function EfectividadPracticaReport({
             </span>
             <span className="text-xs text-slate-500 flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              Corte: <strong className="text-slate-700">{formatFechaEs(data?.corte || corte)}</strong>
+              Corte: <strong className="text-slate-700">{formatCorteEtiqueta(data, corte)}</strong>
             </span>
           </div>
           <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight mt-1">
@@ -223,6 +224,9 @@ export function EfectividadPracticaReport({
           <p className="text-xs text-slate-500 mt-0.5">
             Reporte tabular oficial de desempeño por intervención del programa: técnica única (P-01 a P-04) o combinación de técnicas (MIXTO) frente a la meta operativa de KPI-05.
           </p>
+          <div className="mt-2">
+            <CorteAviso meta={data} corteSolicitado={corte} />
+          </div>
         </div>
 
         <AiReportButton

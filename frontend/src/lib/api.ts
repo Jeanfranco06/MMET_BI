@@ -53,6 +53,9 @@ export type SemaforoEstado = 'BUENO' | 'REGULAR' | 'MALO' | 'SIN_DATOS' | 'SUPRI
 
 export interface FiltrosResponse {
   corte_aplicado?: string | null;
+  corte_solicitado?: string | null;
+  sin_corte_disponible?: boolean;
+  primer_corte_disponible?: string | null;
   intervenciones: Array<{codigo_intervencion:string;nombre_intervencion:string}>;
   practicas: Array<{
     id_practica: number;
@@ -86,7 +89,10 @@ export interface FiltrosResponse {
 }
 
 export interface ResumenResponse {
-  corte: string;
+  corte: string | null;
+  corte_solicitado?: string;
+  sin_corte_disponible?: boolean;
+  primer_corte_disponible?: string | null;
   totales: {
     total_estudiantes: number;
     total_programas: number;
@@ -169,7 +175,10 @@ export interface ImpactoIntervencionRow {
 
 export interface ImpactoIntervencionesResponse {
   instrumento: 'PSS-10' | 'PCL-5';
-  corte: string;
+  corte: string | null;
+  corte_solicitado?: string;
+  sin_corte_disponible?: boolean;
+  primer_corte_disponible?: string | null;
   facultad: string;
   meta_operativa_pts: number;
   kpi05_meta_intervenciones: {

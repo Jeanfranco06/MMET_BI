@@ -148,15 +148,18 @@ function buildSnapshot({
   };
 }
 
-test('A08/A09: snapshot incluye vigencia y analytics filtra es_actual = 1', () => {
+test('A08/A09: snapshot incluye vigencia/historiales y analytics filtra dimensiones por corte o es_actual', () => {
   assert.ok(ETL_SOURCE_COLUMNS.resultados_evaluacion.includes('vigente_desde'));
   assert.ok(ETL_SOURCE_COLUMNS.resultados_evaluacion.includes('vigente_hasta'));
+  assert.ok(ETL_SOURCE_COLUMNS.historial_estados_asignacion.includes('anulado_en'));
+  assert.ok(ETL_SOURCE_COLUMNS.historial_estados_sesion.includes('fecha_cambio'));
+  assert.ok(ETL_SOURCE_COLUMNS.historial_asistencias.includes('tipo_operacion'));
 
   const analyticsSrc = fs.readFileSync(
     path.resolve(__dirname, '../src/analytics/analytics.service.ts'),
     'utf8',
   );
-  assert.ok(analyticsSrc.includes('FROM dm.DimPrograma p WHERE p.es_actual = 1'));
+  assert.ok(analyticsSrc.includes('@fechaCorte::date BETWEEN p.fecha_vigencia_desde AND COALESCE(p.fecha_vigencia_hasta'));
   assert.ok(analyticsSrc.includes('SELECT COUNT(*) FROM dm.DimEstudiante WHERE es_actual = 1'));
   assert.ok(analyticsSrc.includes('SELECT COUNT(*) FROM dm.DimPrograma WHERE es_actual = 1'));
 });
@@ -174,11 +177,18 @@ async function dropEtlTempTables(client) {
       pg_temp.src_asignaciones,
       pg_temp.src_historial_estados_asignacion,
       pg_temp.src_sesiones,
+      pg_temp.src_historial_estados_sesion,
       pg_temp.src_asistencias,
+      pg_temp.src_historial_asistencias,
       pg_temp.src_oportunidades_evaluacion,
       pg_temp.src_resultados_evaluacion,
       pg_temp.tmp_src_estudiantes,
+      pg_temp.tmp_prog_practicas_agg,
+      pg_temp.tmp_dim_prog_practicas_agg,
       pg_temp.tmp_src_eventos_indice,
+      pg_temp.tmp_historial_asig_al_corte,
+      pg_temp.tmp_sesiones_al_corte,
+      pg_temp.tmp_asistencias_al_corte,
       pg_temp.tmp_resultados_al_corte;
   `);
 }
@@ -188,6 +198,7 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
   const client = await dm.connect();
   try {
     await client.query('BEGIN');
+    await client.query("UPDATE dm.etl_log_ejecuciones SET estado = 'ERROR' WHERE estado = 'EXITOSO'");
 
     const snapOct = buildSnapshot({
       edadAnios: 19,
@@ -196,6 +207,38 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
       estadoPrograma: 'ACTIVO',
       anioEvento: 2023,
     });
+    snapOct.cat_practicas.push({
+      id_practica: 2,
+      codigo_practica: 'P-02',
+      nombre_practica: 'Escaneo corporal',
+    });
+    snapOct.sesiones = [
+      { id_sesion: 990001, id_programa: 990001, fecha_sesion: '2026-10-02', estado_sesion: 'CANCELADA', numero_sesion: 1 },
+      { id_sesion: 990002, id_programa: 990001, fecha_sesion: '2026-10-05', estado_sesion: 'REALIZADA', numero_sesion: 2 },
+      { id_sesion: 990003, id_programa: 990001, fecha_sesion: '2026-10-09', estado_sesion: 'REALIZADA', numero_sesion: 3 },
+    ];
+    snapOct.historial_estados_sesion = [
+      { id_historial_sesion: 990001, id_sesion: 990001, estado_anterior: 'REALIZADA', estado_nuevo: 'CANCELADA', fecha_cambio: '2026-11-10T10:00:00-05:00' },
+    ];
+    snapOct.asistencias = [
+      { id_asignacion: 990001, id_sesion: 990001, estado_asistencia: 'ASISTIO', minutos_asistidos: 45 },
+      { id_asignacion: 990001, id_sesion: 990002, estado_asistencia: 'INASISTENCIA', minutos_asistidos: 0 },
+      { id_asignacion: 990001, id_sesion: 990003, estado_asistencia: 'ASISTIO', minutos_asistidos: 45 },
+    ];
+    snapOct.historial_asistencias = [
+      {
+        id_historial_asistencia: 990001,
+        id_asignacion: 990001,
+        id_sesion: 990002,
+        tipo_operacion: 'UPDATE',
+        estado_anterior: 'ASISTIO',
+        estado_nuevo: 'INASISTENCIA',
+        minutos_anteriores: 45,
+        minutos_nuevos: 0,
+        fecha_registro_original: '2026-10-05T10:00:00-05:00',
+        fecha_cambio: '2026-11-10T10:00:00-05:00',
+      },
+    ];
     const r1 = await client.query('SELECT dm.ejecutar_etl($1::date, $2::jsonb) AS id', [
       '2026-10-15',
       JSON.stringify(snapOct),
@@ -214,6 +257,12 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
       estadoPrograma: 'FINALIZADO',
       anioEvento: 2024,
     });
+    snapNov.cat_practicas = snapOct.cat_practicas;
+    snapNov.programa_practicas = [{ id_programa: 990001, id_practica: 2 }];
+    snapNov.sesiones = snapOct.sesiones;
+    snapNov.historial_estados_sesion = snapOct.historial_estados_sesion;
+    snapNov.asistencias = snapOct.asistencias;
+    snapNov.historial_asistencias = snapOct.historial_asistencias;
     const r2 = await client.query('SELECT dm.ejecutar_etl($1::date, $2::jsonb) AS id', [
       '2026-11-15',
       JSON.stringify(snapNov),
@@ -266,7 +315,12 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     });
 
     const hechosCont = await client.query(
-      `SELECT hc.sk_tiempo_corte, de.ciclo_academico, de.grupo_etario, dp.estado_programa
+      `SELECT hc.sk_tiempo_corte, de.ciclo_academico, de.grupo_etario, dp.estado_programa,
+              hc.Asistencias, hc.SesionesExigibles,
+              (SELECT STRING_AGG(t.codigo_practica, ',')
+                 FROM dm.PuenteProgramaPractica ppp
+                 JOIN dm.DimPractica t ON t.sk_practica = ppp.sk_practica
+                WHERE ppp.sk_programa = dp.sk_programa) AS practicas_version
          FROM dm.HechoContinuidad hc
          JOIN dm.DimEstudiante de ON de.sk_estudiante = hc.sk_estudiante
          JOIN dm.DimPrograma dp ON dp.sk_programa = hc.sk_programa
@@ -279,12 +333,18 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
       ciclo_academico: 3,
       grupo_etario: '18-20',
       estado_programa: 'ACTIVO',
+      asistencias: 3,
+      sesionesexigibles: 3,
+      practicas_version: 'P-01',
     });
     assert.deepEqual(hechosCont.rows[1], {
       sk_tiempo_corte: 20261115,
       ciclo_academico: 5,
       grupo_etario: '21-24',
       estado_programa: 'FINALIZADO',
+      asistencias: 1,
+      sesionesexigibles: 1,
+      practicas_version: 'P-02',
     });
 
     const hechosEval = await client.query(

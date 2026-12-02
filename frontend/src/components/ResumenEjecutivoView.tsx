@@ -17,6 +17,7 @@ import {
 import { api, type FiltrosResponse, type ResumenResponse, type ImpactoIntervencionesResponse, type ImpactoIntervencionRow } from '@/lib/api';
 import { KpiCard } from './KpiCard';
 import { ChartCard } from './ChartCard';
+import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { ChartSkeleton, KpiGridSkeleton } from './UiStates';
 import {
   CHART_COLORS,
@@ -255,8 +256,9 @@ export function ResumenEjecutivoView({
 
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               Monitorea, analiza y potencia el seguimiento de <strong className="text-slate-900">KPI-01 a KPI-05</strong> al corte{' '}
-              <strong className="text-indigo-700">{corte}</strong>. Haz clic en cualquier indicador para explorar el reporte detallado con análisis IA.
+              <strong className="text-indigo-700">{formatCorteEtiqueta(resumen, corte)}</strong>. Haz clic en cualquier indicador para explorar el reporte detallado con análisis IA.
             </p>
+            <CorteAviso meta={resumen} corteSolicitado={corte} />
 
             {/* Accent underline matching reference */}
             <div className="flex items-center gap-1.5 pt-1" aria-hidden="true">
@@ -560,7 +562,7 @@ export function ResumenEjecutivoView({
           </span>
           <span className="inline-flex items-center gap-1">
             <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-            Corte {corte}
+            Corte: {formatCorteEtiqueta(resumen, corte)}
           </span>
         </div>
       </div>

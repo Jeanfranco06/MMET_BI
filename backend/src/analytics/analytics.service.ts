@@ -60,8 +60,16 @@ export class AnalyticsService {
   /**
    * Resuelve la fecha de corte solicitada a la clave sustituta `sk_tiempo`
    * disponible en el Data Mart (exacta o el corte cargado inmediato anterior).
+   * Si la fecha solicitada es anterior al primer corte cargado, NO retrocede al
+   * último corte disponible: devuelve `fechaAplicada = null` y `sinCorteDisponible = true`.
    */
-  private async resolveCorteDm(corte: string): Promise<{ skCorte: number; fechaAplicada: string }> {
+  private async resolveCorteDm(corte: string): Promise<{
+    skCorte: number;
+    fechaAplicada: string | null;
+    fechaSolicitada: string;
+    sinCorteDisponible: boolean;
+    primerCorteDisponible: string | null;
+  }> {
     const clean = /^\d{4}-\d{2}-\d{2}$/.test(corte) ? corte : '2026-11-23';
     const targetSk = Number(clean.replace(/-/g, ''));
 
@@ -77,27 +85,51 @@ export class AnalyticsService {
     );
 
     if (rows.length > 0) {
-      return { skCorte: Number(rows[0].sk_tiempo), fechaAplicada: rows[0].fecha };
+      return {
+        skCorte: Number(rows[0].sk_tiempo),
+        fechaAplicada: rows[0].fecha,
+        fechaSolicitada: clean,
+        sinCorteDisponible: false,
+        primerCorteDisponible: null,
+      };
     }
 
-    const latest = await this.db.queryDm<{ sk_tiempo: number; fecha: string }>(
+    const earliest = await this.db.queryDm<{ sk_tiempo: number; fecha: string }>(
       `
       SELECT t.sk_tiempo,
         to_char(t.fecha, 'YYYY-MM-DD') AS fecha
       FROM dm.DimTiempo t
       WHERE t.sk_tiempo IN (SELECT DISTINCT sk_tiempo_corte FROM dm.HechoContinuidad)
-      ORDER BY t.sk_tiempo DESC LIMIT 1`,
+      ORDER BY t.sk_tiempo ASC LIMIT 1`,
     );
 
-    if (latest.length > 0) {
-      return { skCorte: Number(latest[0].sk_tiempo), fechaAplicada: latest[0].fecha };
-    }
+    return {
+      skCorte: targetSk,
+      fechaAplicada: null,
+      fechaSolicitada: clean,
+      sinCorteDisponible: true,
+      primerCorteDisponible: earliest[0]?.fecha ?? null,
+    };
+  }
 
-    return { skCorte: targetSk, fechaAplicada: clean };
+  private buildCorteMeta(ctx: {
+    fechaAplicada: string | null;
+    fechaSolicitada: string;
+    sinCorteDisponible: boolean;
+    primerCorteDisponible: string | null;
+  }) {
+    return {
+      corte: ctx.fechaAplicada,
+      corte_solicitado: ctx.fechaSolicitada,
+      sin_corte_disponible: ctx.sinCorteDisponible,
+      primer_corte_disponible: ctx.primerCorteDisponible,
+    };
   }
 
   async getFiltros(corte?: string) {
     const contexto = corte ? await this.resolveCorteDm(corte) : null;
+    const fechaCorteFiltro = contexto?.fechaAplicada ?? null;
+    const filtroParams = { fechaCorte: fechaCorteFiltro };
     const [
       practicas,
       programas,
@@ -117,63 +149,96 @@ export class AnalyticsService {
         FROM dm.DimPractica
         ORDER BY id_practica
       `),
-      this.db.queryDm(`
+      this.db.queryDm(
+        `
         SELECT p.id_programa,p.codigo_programa,p.nombre_programa,p.periodo_academico,p.codigo_intervencion,p.nombre_intervencion,
           to_char(p.fecha_inicio,'YYYY-MM-DD') fecha_inicio,to_char(p.fecha_cierre,'YYYY-MM-DD') fecha_cierre,p.estado_programa,
           COALESCE((SELECT jsonb_agg(jsonb_build_object('id_practica',t.id_practica,'codigo_practica',t.codigo_practica,'nombre_practica',t.nombre_practica) ORDER BY t.id_practica)
             FROM dm.PuenteProgramaPractica pp JOIN dm.DimPractica t USING(sk_practica) WHERE pp.sk_programa=p.sk_programa),'[]') practicas
-        FROM dm.DimPrograma p WHERE p.es_actual = 1 ORDER BY p.fecha_inicio,p.id_programa
-      `),
-      this.db.queryDm(`
+        FROM dm.DimPrograma p
+        WHERE ((@fechaCorte::date IS NULL AND p.es_actual = 1)
+           OR (@fechaCorte::date IS NOT NULL AND @fechaCorte::date BETWEEN p.fecha_vigencia_desde AND COALESCE(p.fecha_vigencia_hasta, DATE '9999-12-31')))
+        ORDER BY p.fecha_inicio,p.id_programa
+      `,
+        filtroParams,
+      ),
+      this.db.queryDm(
+        `
         SELECT DISTINCT facultad_o_area AS facultad
         FROM dm.DimEstudiante
-        WHERE es_actual = 1
+        WHERE ((@fechaCorte::date IS NULL AND es_actual = 1)
+           OR (@fechaCorte::date IS NOT NULL AND @fechaCorte::date BETWEEN fecha_vigencia_desde AND COALESCE(fecha_vigencia_hasta, DATE '9999-12-31')))
         ORDER BY facultad_o_area
-      `),
-      this.db.queryDm(`
+      `,
+        filtroParams,
+      ),
+      this.db.queryDm(
+        `
         SELECT DISTINCT ciclo_academico
         FROM dm.DimEstudiante
-        WHERE es_actual = 1
+        WHERE ((@fechaCorte::date IS NULL AND es_actual = 1)
+           OR (@fechaCorte::date IS NOT NULL AND @fechaCorte::date BETWEEN fecha_vigencia_desde AND COALESCE(fecha_vigencia_hasta, DATE '9999-12-31')))
         ORDER BY ciclo_academico
-      `),
-      this.db.queryDm(`
+      `,
+        filtroParams,
+      ),
+      this.db.queryDm(
+        `
         SELECT DISTINCT grupo_etario
         FROM dm.DimEstudiante
-        WHERE es_actual = 1
+        WHERE ((@fechaCorte::date IS NULL AND es_actual = 1)
+           OR (@fechaCorte::date IS NOT NULL AND @fechaCorte::date BETWEEN fecha_vigencia_desde AND COALESCE(fecha_vigencia_hasta, DATE '9999-12-31')))
         ORDER BY grupo_etario
-      `),
-      this.db.queryDm(`
+      `,
+        filtroParams,
+      ),
+      this.db.queryDm(
+        `
         SELECT DISTINCT sexo_codificado
         FROM dm.DimEstudiante
-        WHERE es_actual = 1
+        WHERE ((@fechaCorte::date IS NULL AND es_actual = 1)
+           OR (@fechaCorte::date IS NOT NULL AND @fechaCorte::date BETWEEN fecha_vigencia_desde AND COALESCE(fecha_vigencia_hasta, DATE '9999-12-31')))
         ORDER BY sexo_codificado
-      `),
-      this.db.queryDm(`
+      `,
+        filtroParams,
+      ),
+      this.db.queryDm(
+        `
         SELECT DISTINCT
           codigo_categoria,
           nombre_categoria
         FROM dm.DimEventoIndice
         WHERE es_no_aplica = 0
-          AND es_actual = 1
+          AND ((@fechaCorte::date IS NULL AND es_actual = 1)
+           OR (@fechaCorte::date IS NOT NULL AND @fechaCorte::date BETWEEN fecha_vigencia_desde AND COALESCE(fecha_vigencia_hasta, DATE '9999-12-31')))
         ORDER BY codigo_categoria
-      `),
+      `,
+        filtroParams,
+      ),
       this.db.queryDm(`
         SELECT to_char(t.fecha, 'YYYY-MM-DD') AS fecha_corte
         FROM dm.DimTiempo t
         WHERE t.sk_tiempo IN (SELECT DISTINCT sk_tiempo_corte FROM dm.HechoContinuidad)
         ORDER BY t.fecha DESC
       `),
-      this.db.queryDm(`
+      this.db.queryDm(
+        `
         SELECT
           to_char(MIN(fecha_inicio), 'YYYY-MM-DD') AS fecha_min,
           to_char(MAX(fecha_cierre), 'YYYY-MM-DD') AS fecha_max
         FROM dm.DimPrograma
-        WHERE es_actual = 1
-      `),
+        WHERE ((@fechaCorte::date IS NULL AND es_actual = 1)
+           OR (@fechaCorte::date IS NOT NULL AND @fechaCorte::date BETWEEN fecha_vigencia_desde AND COALESCE(fecha_vigencia_hasta, DATE '9999-12-31')))
+      `,
+        filtroParams,
+      ),
     ]);
 
     return {
       corte_aplicado: contexto?.fechaAplicada ?? null,
+      corte_solicitado: contexto?.fechaSolicitada ?? null,
+      sin_corte_disponible: contexto?.sinCorteDisponible ?? false,
+      primer_corte_disponible: contexto?.primerCorteDisponible ?? null,
       practicas,
       intervenciones: [...practicas.map(p=>({codigo_intervencion:p.codigo_practica,nombre_intervencion:p.nombre_practica})),{codigo_intervencion:'MIXTO',nombre_intervencion:'Combinación de técnicas'}],
       programas,
@@ -190,7 +255,8 @@ export class AnalyticsService {
 
   async getResumen(f: FiltrosQuery) {
     this.validarGrupo(f.grupoIntervencion);
-    const { skCorte, fechaAplicada } = await this.resolveCorteDm(f.corte);
+    const corteCtx = await this.resolveCorteDm(f.corte);
+    const { skCorte } = corteCtx;
     const params: Record<string, any> = {
       skCorte,
       semestre: f.semestre ?? null,
@@ -305,15 +371,24 @@ export class AnalyticsService {
     const pclPares = Number(pclRow?.pares_validos || 0);
     const pclRed = pclPares >= 5 ? Number(pclRow.reduccion_promedio) : null;
 
+    const totalesBase = totalesRows[0] || {
+      total_estudiantes: 0,
+      total_programas: 0,
+      sesiones_realizadas: 0,
+      total_asistencias: 0,
+    };
+
     return {
-      corte: fechaAplicada,
+      ...this.buildCorteMeta(corteCtx),
       fuente_datos: 'Data Mart (dm.*)',
-      totales: totalesRows[0] || {
-        total_estudiantes: 0,
-        total_programas: 0,
-        sesiones_realizadas: 0,
-        total_asistencias: 0,
-      },
+      totales: corteCtx.sinCorteDisponible
+        ? {
+            total_estudiantes: 0,
+            total_programas: 0,
+            sesiones_realizadas: 0,
+            total_asistencias: 0,
+          }
+        : totalesBase,
       kpi01_pss10: {
         pares_validos: pssPares,
         suprimido: pssPares > 0 && pssPares < 5,
@@ -391,7 +466,8 @@ export class AnalyticsService {
     pageSize?: number;
   }) {
     this.validarGrupo(f.grupoIntervencion);
-    const { skCorte, fechaAplicada } = await this.resolveCorteDm(f.corte);
+    const corteCtx = await this.resolveCorteDm(f.corte);
+    const { skCorte } = corteCtx;
     const agruparPor = f.agruparPor ?? 'programa';
     const page = f.page ?? 1;
     const pageSize = f.pageSize ?? 10;
@@ -537,7 +613,7 @@ export class AnalyticsService {
     const totalRegistros = Number(countRow[0]?.total_registros || 0);
 
     return {
-      corte: fechaAplicada,
+      ...this.buildCorteMeta(corteCtx),
       agrupar_por: agruparPor,
       totales_por_instrumento: totalesInst.map(mapRow),
       paginacion: {
@@ -556,7 +632,8 @@ export class AnalyticsService {
     semestre?: string;
     facultad?: string;
   }) {
-    const { skCorte, fechaAplicada } = await this.resolveCorteDm(q.corte);
+    const corteCtx = await this.resolveCorteDm(q.corte);
+    const { skCorte } = corteCtx;
     const metaPts = q.instrumento === 'PSS-10' ? 4.0 : 10.0;
     const params = {
       instrumento: q.instrumento,
@@ -678,7 +755,7 @@ export class AnalyticsService {
 
     return {
       instrumento: q.instrumento,
-      corte: fechaAplicada,
+      ...this.buildCorteMeta(corteCtx),
       facultad: q.facultad ?? 'TODAS',
       meta_operativa_pts: metaPts,
       kpi05_meta_intervenciones: {
@@ -706,7 +783,8 @@ export class AnalyticsService {
     pageSize?: number;
   }) {
     this.validarGrupo(f.grupoIntervencion);
-    const { skCorte, fechaAplicada } = await this.resolveCorteDm(f.corte);
+    const corteCtx = await this.resolveCorteDm(f.corte);
+    const { skCorte } = corteCtx;
     const page = f.page ?? 1;
     const pageSize = f.pageSize ?? 10;
     const offset = (page - 1) * pageSize;
@@ -842,7 +920,7 @@ export class AnalyticsService {
       evaluables > 0 ? Number(((continuan / evaluables) * 100).toFixed(1)) : null;
 
     return {
-      corte: fechaAplicada,
+      ...this.buildCorteMeta(corteCtx),
       resumen_total: {
         total_registros: totalRegistros,
         evaluables,
@@ -898,7 +976,8 @@ export class AnalyticsService {
     page?: number;
     pageSize?: number;
   }) {
-    const { skCorte, fechaAplicada } = await this.resolveCorteDm(f.corte);
+    const corteCtx = await this.resolveCorteDm(f.corte);
+    const { skCorte } = corteCtx;
     const page = f.page ?? 1;
     const pageSize = f.pageSize ?? 10;
     const offset = (page - 1) * pageSize;
@@ -1019,7 +1098,7 @@ export class AnalyticsService {
       elegibles > 0 ? Number(((elegiblesCompletadas / elegibles) * 100).toFixed(1)) : null;
 
     return {
-      corte: fechaAplicada,
+      ...this.buildCorteMeta(corteCtx),
       resumen_total: {
         total_registros: totalRegistros,
         elegibles,

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { api, type FiltrosResponse } from '@/lib/api';
 import { AiReportButton } from './AiReportButton';
+import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
 
@@ -251,7 +252,7 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
             </span>
             <span className="text-xs text-slate-500 flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              Corte: <strong className="text-slate-700">{formatFechaEs(data?.corte || corte)}</strong>
+              Corte: <strong className="text-slate-700">{formatCorteEtiqueta(data, corte)}</strong>
             </span>
           </div>
           <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight mt-1">
@@ -260,6 +261,9 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
           <p className="text-xs text-slate-500 mt-0.5">
             Reporte nominal oficial de oportunidades de evaluación PSS-10 y PCL-5 (INICIAL / FINAL), ventana de aplicación y validación de pares.
           </p>
+          <div className="mt-2">
+            <CorteAviso meta={data} corteSolicitado={corte} />
+          </div>
         </div>
 
         <AiReportButton

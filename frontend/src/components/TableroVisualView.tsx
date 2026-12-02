@@ -25,6 +25,7 @@ import {
 } from '@/lib/api';
 import { AiReportButton } from './AiReportButton';
 import { ChartCard } from './ChartCard';
+import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { KpiCard } from './KpiCard';
 import { CrossFilterBanner, PowerBiHintBadge, SlicerPills } from './PowerBiControls';
 import { ChartSkeleton, KpiGridSkeleton } from './UiStates';
@@ -939,6 +940,14 @@ export function TableroVisualView({
   }, [cuEffectiveKpi]);
 
   const currentTabMeta = VISUAL_TABS.find((t) => t.id === activeTab)!;
+  const activeCorteData =
+    activeTab === 'evolucion'
+      ? evData
+      : activeTab === 'practicas'
+        ? prData
+        : activeTab === 'continuidad'
+          ? coData
+          : cuData;
 
   return (
     <div className="space-y-5">
@@ -952,7 +961,7 @@ export function TableroVisualView({
             <PowerBiHintBadge />
             <span className="text-xs text-slate-500 flex items-center gap-1">
               <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              Corte: <strong className="text-slate-700">{formatFechaEs(corte)}</strong>
+              Corte: <strong className="text-slate-700">{formatCorteEtiqueta(activeCorteData, corte)}</strong>
             </span>
           </div>
           <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight mt-1">
@@ -961,6 +970,9 @@ export function TableroVisualView({
           <p className="text-xs text-slate-500 mt-0.5">
             Explora gráficos interactivos con filtrado cruzado, Modo Enfoque y descarga PNG. Cambia de pestaña para analizar cada proceso.
           </p>
+          <div className="mt-2">
+            <CorteAviso meta={activeCorteData} corteSolicitado={corte} />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
