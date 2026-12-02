@@ -27,7 +27,7 @@ test('Programas: composición, sesiones, concurrencia, evaluaciones y ETL',{skip
   const dto=input(ids.slice(0,2));dto.codigo_programa=single.codigo_programa;await programs.save(dto,single.id_programa);assert.equal((await programs.list()).find(p=>p.id_programa===single.id_programa).codigo_intervencion,'MIXTO');
  });
  await t.test('inscripción y sesiones fijan composición; no cambian ventanas ni clasifican por asistencia',async()=>{
-  student=(await ops.crearEstudiante({codigo_estudiante:'REL-'+suffix,nombres:'Prueba',apellidos:'Relaciones',correo_institucional:suffix+'@example.invalid',edad_anios:20,sexo_codificado:'F',facultad_o_area:'Prueba',carrera:'Prueba',ciclo_academico:1})).estudiante;
+  student=(await ops.crearEstudiante({codigo_estudiante:'REL-'+suffix,nombres:'Prueba',apellidos:'Relaciones',correo_institucional:suffix+'@example.invalid',edad_anios:20,sexo_codificado:'F',facultad:'Prueba',carrera:'Prueba',ciclo_academico:1})).estudiante;
   assignment=(await ops.crearAsignacion({id_estudiante:student.id_estudiante,id_programa:mixed.id_programa,fecha_inscripcion:'2026-08-01'})).asignacion;
   assert.equal((await forms.list(student.id_estudiante)).length,2);
   await assert.rejects(()=>programs.save({...input([ids[0]]),codigo_programa:mixed.codigo_programa},mixed.id_programa));

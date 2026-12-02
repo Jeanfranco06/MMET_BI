@@ -56,7 +56,7 @@ CREATE TABLE dm.DimEstudiante (
     edad_anios        SMALLINT       NOT NULL,
     grupo_etario      VARCHAR(20)   NOT NULL,
     sexo_codificado   VARCHAR(20)   NOT NULL,
-    facultad_o_area   VARCHAR(80)   NOT NULL,
+    facultad   VARCHAR(80)   NOT NULL,
     carrera           VARCHAR(120)  NOT NULL,
     ciclo_academico   SMALLINT       NOT NULL,
 
@@ -374,9 +374,9 @@ SELECT
     t.fecha                                                        AS fecha_corte,
     t.semestre_academico                                           AS periodo_academico,
     CASE
-        WHEN GROUPING(e.facultad_o_area) = 1 THEN 'TODAS'
-        ELSE e.facultad_o_area
-    END                                                            AS facultad_o_area,
+        WHEN GROUPING(e.facultad) = 1 THEN 'TODAS'
+        ELSE e.facultad
+    END                                                            AS facultad,
     p.sk_practica,
     p.codigo_practica,
     p.nombre_practica,
@@ -425,7 +425,7 @@ SELECT
   JOIN dm.DimInstrumento i ON i.sk_instrumento = h.sk_instrumento
  GROUP BY GROUPING SETS (
     (t.sk_tiempo, t.fecha, t.semestre_academico, p.sk_practica, p.codigo_practica, p.nombre_practica, p.tipo_practica, i.sk_instrumento, i.codigo_instrumento, i.version_instrumento, i.meta_reduccion_operativa),
-    (t.sk_tiempo, t.fecha, t.semestre_academico, e.facultad_o_area, p.sk_practica, p.codigo_practica, p.nombre_practica, p.tipo_practica, i.sk_instrumento, i.codigo_instrumento, i.version_instrumento, i.meta_reduccion_operativa)
+    (t.sk_tiempo, t.fecha, t.semestre_academico, e.facultad, p.sk_practica, p.codigo_practica, p.nombre_practica, p.tipo_practica, i.sk_instrumento, i.codigo_instrumento, i.version_instrumento, i.meta_reduccion_operativa)
  );
 
 COMMIT;

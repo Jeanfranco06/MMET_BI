@@ -166,11 +166,11 @@ export class AnalyticsService {
       ),
       this.db.queryDm(
         `
-        SELECT DISTINCT facultad_o_area AS facultad
+        SELECT DISTINCT facultad AS facultad
         FROM dm.DimEstudiante
         WHERE ((@fechaCorte::date IS NULL AND es_actual = 1)
            OR (@fechaCorte::date IS NOT NULL AND @fechaCorte::date BETWEEN fecha_vigencia_desde AND COALESCE(fecha_vigencia_hasta, DATE '9999-12-31')))
-        ORDER BY facultad_o_area
+        ORDER BY facultad
       `,
         filtroParams,
       ),
@@ -306,7 +306,7 @@ export class AnalyticsService {
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
           AND (@grupoIntervencion IS NULL OR p.codigo_intervencion = @grupoIntervencion)
-          AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
+          AND (@facultad IS NULL OR e.facultad = @facultad)
         GROUP BY i.sk_instrumento, i.id_version_instrumento, i.codigo_instrumento, i.version_instrumento
         `,
         params,
@@ -332,7 +332,7 @@ export class AnalyticsService {
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
           AND (@grupoIntervencion IS NULL OR p.codigo_intervencion = @grupoIntervencion)
-          AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
+          AND (@facultad IS NULL OR e.facultad = @facultad)
         `,
         params,
       ),
@@ -355,7 +355,7 @@ export class AnalyticsService {
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
           AND (@grupoIntervencion IS NULL OR p.codigo_intervencion = @grupoIntervencion)
-          AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
+          AND (@facultad IS NULL OR e.facultad = @facultad)
         `,
         params,
       ),
@@ -523,14 +523,14 @@ export class AnalyticsService {
 
     const dimSelect =
       agruparPor === 'facultad'
-        ? `facultad_o_area AS dim_clave, facultad_o_area AS dim_subtitulo, '' AS codigo_intervencion, '' AS estado_programa`
+        ? `facultad AS dim_clave, facultad AS dim_subtitulo, '' AS codigo_intervencion, '' AS estado_programa`
         : agruparPor === 'grupo_etario'
           ? `grupo_etario AS dim_clave, 'Grupo etario (' || grupo_etario || ' años)' AS dim_subtitulo, '' AS codigo_intervencion, '' AS estado_programa`
           : `codigo_programa AS dim_clave, codigo_intervencion || ' · ' || nombre_intervencion AS dim_subtitulo, codigo_intervencion, estado_programa`;
 
     const dimGroup =
       agruparPor === 'facultad'
-        ? `facultad_o_area`
+        ? `facultad`
         : agruparPor === 'grupo_etario'
           ? `grupo_etario`
           : `codigo_programa, codigo_intervencion, nombre_intervencion, estado_programa`;
@@ -547,7 +547,7 @@ export class AnalyticsService {
           p.estado_programa,
           p.codigo_intervencion,
           p.nombre_intervencion,
-          e.facultad_o_area,
+          e.facultad,
           e.grupo_etario,
           e.sexo_codificado,
           h.ParesValidos,
@@ -565,7 +565,7 @@ export class AnalyticsService {
         JOIN dm.DimEventoIndice ev ON ev.sk_evento_indice = h.sk_evento_indice
         WHERE h.sk_tiempo_corte = @skCorte
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
-          AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
+          AND (@facultad IS NULL OR e.facultad = @facultad)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
           AND (@grupoIntervencion IS NULL OR p.codigo_intervencion = @grupoIntervencion)
           AND (@grupoEtario IS NULL OR e.grupo_etario = @grupoEtario)
@@ -720,12 +720,12 @@ export class AnalyticsService {
           WHERE h.sk_tiempo_corte = @skCorte
             AND i.codigo_instrumento = @instrumento
             AND (@semestre IS NULL OR p.periodo_academico = @semestre)
-            AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
+            AND (@facultad IS NULL OR e.facultad = @facultad)
           GROUP BY i.sk_instrumento, p.codigo_intervencion
         ) det ON det.codigo_intervencion = v.codigo_intervencion AND det.sk_instrumento = v.sk_instrumento
         WHERE v.sk_tiempo_corte = @skCorte
           AND v.codigo_instrumento = @instrumento
-          AND v.facultad_o_area = @facultadVista
+          AND v.facultad = @facultadVista
           AND (@semestre IS NULL OR v.periodo_academico = @semestre)
         ORDER BY
           CASE WHEN v.ParesValidos >= 5 THEN 0 ELSE 1 END,
@@ -761,7 +761,7 @@ export class AnalyticsService {
         WHERE h.sk_tiempo_corte = @skCorte
           AND i.codigo_instrumento = @instrumento
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
-          AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
+          AND (@facultad IS NULL OR e.facultad = @facultad)
         GROUP BY i.sk_instrumento, i.id_version_instrumento, i.version_instrumento, p.id_programa, p.codigo_programa, p.nombre_programa, p.codigo_intervencion, p.nombre_intervencion, p.estado_programa
         ORDER BY
           CASE WHEN SUM(CAST(h.ParesValidos AS INT)) >= 5 THEN 0 ELSE 1 END,
@@ -867,7 +867,7 @@ export class AnalyticsService {
         SELECT
           h.id_asignacion,
           e.codigo_estudiante,
-          e.facultad_o_area,
+          e.facultad,
           e.ciclo_academico,
           p.id_programa,
           p.codigo_programa,
@@ -894,13 +894,13 @@ export class AnalyticsService {
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
           AND (@grupoIntervencion IS NULL OR p.codigo_intervencion = @grupoIntervencion)
-          AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
+          AND (@facultad IS NULL OR e.facultad = @facultad)
           AND (@ciclo IS NULL OR e.ciclo_academico = @ciclo)
           AND (@estado IS NULL OR ec.codigo_estado = @estado)
       ),
       filtrado_busqueda AS (
         SELECT * FROM filtrado
-        WHERE @buscar IS NULL OR codigo_estudiante LIKE @buscar OR facultad_o_area LIKE @buscar
+        WHERE @buscar IS NULL OR codigo_estudiante LIKE @buscar OR facultad LIKE @buscar
           OR codigo_programa LIKE @buscar OR nombre_intervencion LIKE @buscar
       )
     `;
@@ -929,7 +929,7 @@ export class AnalyticsService {
         SELECT
           id_asignacion,
           codigo_estudiante,
-          facultad_o_area,
+          facultad,
           ciclo_academico,
           codigo_programa,
           codigo_intervencion,
@@ -1085,7 +1085,7 @@ export class AnalyticsService {
           h.id_oportunidad,
           p.id_programa,
           e.codigo_estudiante,
-          e.facultad_o_area,
+          e.facultad,
           p.codigo_programa,
           p.periodo_academico,
           p.codigo_intervencion,
@@ -1129,7 +1129,7 @@ export class AnalyticsService {
         WHERE h.sk_tiempo_corte = @skCorte
           AND (@semestre IS NULL OR p.periodo_academico = @semestre)
           AND (@idPrograma IS NULL OR p.id_programa = @idPrograma)
-          AND (@facultad IS NULL OR e.facultad_o_area = @facultad)
+          AND (@facultad IS NULL OR e.facultad = @facultad)
           AND (@instrumento IS NULL OR i.codigo_instrumento = @instrumento)
           AND (@categoriaEvento IS NULL OR (ev.es_no_aplica = 0 AND ev.codigo_categoria = @categoriaEvento))
           AND (@estado IS NULL OR ee.codigo_estado = @estado)
@@ -1137,7 +1137,7 @@ export class AnalyticsService {
       ),
       filtrado_busqueda AS (
         SELECT * FROM filtrado
-        WHERE @buscar IS NULL OR codigo_estudiante LIKE @buscar OR facultad_o_area LIKE @buscar
+        WHERE @buscar IS NULL OR codigo_estudiante LIKE @buscar OR facultad LIKE @buscar
           OR codigo_programa LIKE @buscar OR codigo_instrumento LIKE @buscar OR momento LIKE @buscar
           OR estado_evaluacion LIKE @buscar OR categoria_evento LIKE @buscar
       )

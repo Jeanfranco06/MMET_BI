@@ -242,8 +242,18 @@ export function DashboardApp() {
     api
       .me()
       .then((user) => {
-        setCurrentUser(user);
-        setAuthState('signed-in');
+        if (user && user.id_usuario && user.nombre_usuario && user.rol) {
+          setCurrentUser({
+            id_usuario: user.id_usuario,
+            id_estudiante: user.id_estudiante,
+            nombre_usuario: user.nombre_usuario,
+            rol: user.rol,
+          });
+          setAuthState('signed-in');
+        } else {
+          setCurrentUser(null);
+          setAuthState('signed-out');
+        }
       })
       .catch(() => setAuthState('signed-out'));
   }, []);

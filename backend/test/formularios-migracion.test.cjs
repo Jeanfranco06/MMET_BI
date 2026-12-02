@@ -129,7 +129,7 @@ test('contenido 20261130: migración, portal, correcciones y pares del DM', {
     await t.test('nuevas inscripciones seleccionan el contenido nuevo y las versiones siguen siendo inmutables', async()=>{
       const ops = new OperacionService(db,etl);
       await raw.query("UPDATE dbo.programas SET estado_programa='ACTIVO' WHERE id_programa=$1",[clean.program]);
-      const s = (await ops.crearEstudiante({codigo_estudiante:'FORM-'+suffix,nombres:'Prueba',apellidos:'Contenido',correo_institucional:suffix+'@example.invalid',edad_anios:20,sexo_codificado:'F',facultad_o_area:'Prueba',carrera:'Prueba',ciclo_academico:1})).estudiante;
+      const s = (await ops.crearEstudiante({codigo_estudiante:'FORM-'+suffix,nombres:'Prueba',apellidos:'Contenido',correo_institucional:suffix+'@example.invalid',edad_anios:20,sexo_codificado:'F',facultad:'Prueba',carrera:'Prueba',ciclo_academico:1})).estudiante;
       await ops.crearAsignacion({id_estudiante:s.id_estudiante,id_programa:Number(clean.program),fecha_inscripcion:'2026-08-01'});
       const list = await forms.list(s.id_estudiante);
       assert.equal(list.length,2); assert(list.every(o=>o.numero_version==='MMET-ES-2026-11-30'));

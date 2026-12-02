@@ -37,7 +37,7 @@ IF NOT EXISTS(SELECT 1 FROM dbo.instrumento_versiones WHERE id_instrumento=v_pcl
  VALUES(v_pcl,'VA-2023-08-29','es','Último mes',
  'A continuación, hay una lista de problemas que a veces tienen las personas en respuesta a una experiencia muy estresante. Teniendo en mente su peor evento, lea cada problema y seleccione cuánto le ha molestado durante el último mes.',
  'Durante el último mes, ¿cuánta molestia ha sentido por:',
- 'https://www.ptsd.va.gov/professional/assessment/documents/PCL-5_spanish_508_v16.pdf','BORRADOR',
+ 'https://www.ptsd.va.gov/professional/assessment/documents/PCL-5_spanish_508_v16.pdf — Weathers, F.W., Litz, B.T., Keane, T.M., Palmieri, P.A., Marx, B.P., & Schnurr, P.P. (2013). The PTSD Checklist for DSM-5 (PCL-5). [Measurement instrument.] Available from www.ptsd.va.gov.','BORRADOR',
  'Dominio público; traducción española confirmada por NCPTSD y no validada en investigación publicada. La institución exige reconocer esta limitación.');
 END IF;
 
@@ -53,7 +53,7 @@ IF NOT EXISTS(SELECT 1 FROM dbo.instrumento_items WHERE id_version_instrumento=v
  (v_pclv,6,'Evitar recuerdos, pensamientos o sentimientos relacionados con la experiencia estresante?',0),
  (v_pclv,7,'Evitar recordatorios externos de la experiencia estresante (por ejemplo, personas, lugares, conversaciones, actividades, objetos o situaciones)?',0),
  (v_pclv,8,'Dificultad para recordar partes importantes de la experiencia estresante?',0),
- (v_pclv,9,'Tener creencias negativas muy fuertes acerca de sí mismo(a), otras personas o el mundo (por ejemplo, pensamientos como: soy malo(a), hay algo seriamente mal en mí, no se puede confiar en nadie, el mundo es completamente peligroso)?',0),
+ (v_pclv,9,'Tener creencias negativas muy fuertes acerca de sí mismo(a), otras personas o el mundo (por ejemplo, pensamientos como: ¿soy malo(a), hay algo seriamente mal en mí, no se puede confiar en nadie, el mundo es completamente peligroso)?',0),
  (v_pclv,10,'Culparse a sí mismo(a) o a otros por la experiencia estresante, o por lo que sucedió después de ésta?',0),
  (v_pclv,11,'Tener sentimientos negativos intensos, como miedo, terror, ira, culpa o vergüenza?',0),
  (v_pclv,12,'Pérdida de interés en actividades que antes disfrutaba?',0),
@@ -61,7 +61,7 @@ IF NOT EXISTS(SELECT 1 FROM dbo.instrumento_items WHERE id_version_instrumento=v
  (v_pclv,14,'Dificultad para sentir emociones positivas (por ejemplo, no poder sentir felicidad o sentimientos de amor por las personas cercanas a usted)?',0),
  (v_pclv,15,'Comportamiento irritable, explosiones de rabia o actuar agresivamente?',0),
  (v_pclv,16,'Tomar demasiados riesgos o hacer cosas que podrían causarle daño?',0),
- (v_pclv,17,'Estar súper alerta, o vigilante, o en guardia?',0),
+ (v_pclv,17,'Estar "súper alerta", o vigilante, o en guardia?',0),
  (v_pclv,18,'Sentirse muy nervioso(a) o sobresaltarse fácilmente?',0),
  (v_pclv,19,'Tener dificultad para concentrarse?',0),
  (v_pclv,20,'Tener dificultad para dormirse o mantenerse dormido(a)?',0);
@@ -83,7 +83,7 @@ IF NOT EXISTS(SELECT 1 FROM dbo.instrumento_versiones WHERE id_instrumento=v_pss
  VALUES(v_pss,'PSS10-ES-2026','es','Último mes',
  'Las preguntas en esta escala hacen referencia a sus sentimientos y pensamientos durante el último mes. En cada caso, indique con qué frecuencia usted se sintió o pensó de determinada manera.',
  'En el último mes, ¿con qué frecuencia...',
- 'Cohen & Williamson (1988); adaptación española PSS-10 (Remor, 2006) — uso académico MMET_BI UNT 2026-II','BORRADOR',
+ 'https://www.redalyc.org/pdf/172/17290110.pdf — Remor, E. (2006). Psychometric properties of a European Spanish version of the perceived stress scale (PSS). The Spanish Journal of Psychology, 9(1), 86-93.','BORRADOR',
  'Uso académico y de investigación no comercial para el proyecto universitario MMET_BI (UNT Trujillo 2026-II). Escala 0-4 con inversión automática en ítems 4, 5, 7 y 8 (puntaje total 0-40).');
 END IF;
 

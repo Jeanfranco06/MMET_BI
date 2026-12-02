@@ -36,7 +36,7 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM dm.DimTiempo WHERE sk_tiempo=v_sk_tiempo_corte) THEN RAISE EXCEPTION 'Fecha fuera del calendario del Data Mart'; END IF;
   -- Convierte cada colección JSON en filas tipadas. Estas tablas residen en PostgreSQL DM,
   -- son temporales de esta sesión y ON COMMIT DROP las elimina al confirmar la transacción externa.
-  CREATE TEMP TABLE src_estudiantes (id_estudiante BIGINT, codigo_estudiante VARCHAR(50), edad_anios SMALLINT, sexo_codificado VARCHAR(20), facultad_o_area VARCHAR(80), carrera VARCHAR(120), ciclo_academico SMALLINT) ON COMMIT DROP;
+  CREATE TEMP TABLE src_estudiantes (id_estudiante BIGINT, codigo_estudiante VARCHAR(50), edad_anios SMALLINT, sexo_codificado VARCHAR(20), facultad VARCHAR(80), carrera VARCHAR(120), ciclo_academico SMALLINT) ON COMMIT DROP;
   INSERT INTO pg_temp.src_estudiantes SELECT * FROM jsonb_populate_recordset(NULL::pg_temp.src_estudiantes, p_snapshot->'estudiantes');
   CREATE TEMP TABLE src_programas (id_programa BIGINT, codigo_programa VARCHAR(40), nombre_programa VARCHAR(150), periodo_academico VARCHAR(20), fecha_inicio DATE, fecha_cierre DATE, estado_programa VARCHAR(20), codigo_intervencion VARCHAR(20), nombre_intervencion VARCHAR(100)) ON COMMIT DROP;
   INSERT INTO pg_temp.src_programas SELECT * FROM jsonb_populate_recordset(NULL::pg_temp.src_programas, p_snapshot->'programas');
@@ -113,7 +113,7 @@ BEGIN
                 ELSE '25+'
             END AS grupo_etario,
             e.sexo_codificado,
-            e.facultad_o_area,
+            e.facultad,
             e.carrera,
             e.ciclo_academico
           FROM pg_temp.src_estudiantes e;
@@ -130,7 +130,7 @@ BEGIN
                    edad_anios        = src.edad_anios,
                    grupo_etario      = src.grupo_etario,
                    sexo_codificado   = src.sexo_codificado,
-                   facultad_o_area   = src.facultad_o_area,
+                   facultad   = src.facultad,
                    carrera           = src.carrera,
                    ciclo_academico   = src.ciclo_academico
               FROM pg_temp.tmp_src_estudiantes AS src
@@ -142,7 +142,7 @@ BEGIN
                 OR tgt.edad_anios        IS DISTINCT FROM src.edad_anios
                 OR tgt.grupo_etario      IS DISTINCT FROM src.grupo_etario
                 OR tgt.sexo_codificado   IS DISTINCT FROM src.sexo_codificado
-                OR tgt.facultad_o_area   IS DISTINCT FROM src.facultad_o_area
+                OR tgt.facultad   IS DISTINCT FROM src.facultad
                 OR tgt.carrera           IS DISTINCT FROM src.carrera
                 OR tgt.ciclo_academico   IS DISTINCT FROM src.ciclo_academico
                );
@@ -160,7 +160,7 @@ BEGIN
                     OR tgt.edad_anios        IS DISTINCT FROM src.edad_anios
                     OR tgt.grupo_etario      IS DISTINCT FROM src.grupo_etario
                     OR tgt.sexo_codificado   IS DISTINCT FROM src.sexo_codificado
-                    OR tgt.facultad_o_area   IS DISTINCT FROM src.facultad_o_area
+                    OR tgt.facultad   IS DISTINCT FROM src.facultad
                     OR tgt.carrera           IS DISTINCT FROM src.carrera
                     OR tgt.ciclo_academico   IS DISTINCT FROM src.ciclo_academico
                    )
@@ -168,12 +168,12 @@ BEGIN
             )
             INSERT INTO dm.DimEstudiante (
                 id_estudiante, codigo_estudiante, edad_anios, grupo_etario,
-                sexo_codificado, facultad_o_area, carrera, ciclo_academico,
+                sexo_codificado, facultad, carrera, ciclo_academico,
                 fecha_vigencia_desde, fecha_vigencia_hasta, es_actual
             )
             SELECT
                 src.id_estudiante, src.codigo_estudiante, src.edad_anios, src.grupo_etario,
-                src.sexo_codificado, src.facultad_o_area, src.carrera, src.ciclo_academico,
+                src.sexo_codificado, src.facultad, src.carrera, src.ciclo_academico,
                 v_fecha_observacion, NULL, 1
               FROM pg_temp.tmp_src_estudiantes AS src
               JOIN CerradosEst c ON c.id_estudiante = src.id_estudiante;
@@ -181,12 +181,12 @@ BEGIN
 
         INSERT INTO dm.DimEstudiante (
             id_estudiante, codigo_estudiante, edad_anios, grupo_etario,
-            sexo_codificado, facultad_o_area, carrera, ciclo_academico,
+            sexo_codificado, facultad, carrera, ciclo_academico,
             fecha_vigencia_desde, fecha_vigencia_hasta, es_actual
         )
         SELECT
             src.id_estudiante, src.codigo_estudiante, src.edad_anios, src.grupo_etario,
-            src.sexo_codificado, src.facultad_o_area, src.carrera, src.ciclo_academico,
+            src.sexo_codificado, src.facultad, src.carrera, src.ciclo_academico,
             v_fecha_observacion, NULL, 1
           FROM pg_temp.tmp_src_estudiantes AS src
          WHERE NOT v_es_recorte_pasado AND NOT EXISTS (

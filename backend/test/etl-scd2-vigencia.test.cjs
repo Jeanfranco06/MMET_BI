@@ -30,7 +30,7 @@ function buildSnapshot({
         codigo_estudiante: 'TEST-SCD2-990001',
         edad_anios: edadAnios,
         sexo_codificado: 'F',
-        facultad_o_area: facultad,
+        facultad: facultad,
         carrera: 'Psicología',
         ciclo_academico: cicloAcademico,
       },
@@ -307,7 +307,7 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     assert.equal(log3.rows[0].estado, 'EXITOSO', log3.rows[0].mensaje);
 
     const estVersions = await client.query(
-      `SELECT edad_anios, grupo_etario, facultad_o_area, ciclo_academico,
+      `SELECT edad_anios, grupo_etario, facultad, ciclo_academico,
               to_char(fecha_vigencia_desde, 'YYYY-MM-DD') AS desde,
               to_char(fecha_vigencia_hasta, 'YYYY-MM-DD') AS hasta,
               es_actual
@@ -319,7 +319,7 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     assert.deepEqual(estVersions.rows[0], {
       edad_anios: 19,
       grupo_etario: '18-20',
-      facultad_o_area: 'Ingeniería',
+      facultad: 'Ingeniería',
       ciclo_academico: 3,
       desde: '2026-10-15',
       hasta: '2026-11-14',
@@ -328,7 +328,7 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     assert.deepEqual(estVersions.rows[1], {
       edad_anios: 21,
       grupo_etario: '21-24',
-      facultad_o_area: 'Psicología',
+      facultad: 'Psicología',
       ciclo_academico: 5,
       desde: '2026-11-15',
       hasta: null,
@@ -421,9 +421,9 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     await client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb)', ['2026-10-15',JSON.stringify(lateSnapshot)]);
     assert.equal((await client.query('SELECT id_resultado_vigente FROM dm.HechoCumplimientoEvaluaciones WHERE id_oportunidad=990001 AND sk_tiempo_corte=20261015')).rows[0].id_resultado_vigente,null);
     await dropEtlTempTables(client);
-    lateSnapshot.estudiantes[0].facultad_o_area='Cambio posterior al cierre';
+    lateSnapshot.estudiantes[0].facultad='Cambio posterior al cierre';
     await client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb)', ['2026-11-15',JSON.stringify(lateSnapshot)]);
-    assert.equal((await client.query('SELECT facultad_o_area FROM dm.DimEstudiante WHERE id_estudiante=990001 AND es_actual=1')).rows[0].facultad_o_area,'Psicología');
+    assert.equal((await client.query('SELECT facultad FROM dm.DimEstudiante WHERE id_estudiante=990001 AND es_actual=1')).rows[0].facultad,'Psicología');
     await dropEtlTempTables(client);
     const multi = structuredClone(snapNov);
     multi.instrumento_versiones.push({id_version_instrumento:99902,id_instrumento:2,numero_version:'PCL-TEST-V2',idioma:'ES',estado_contenido:'PUBLICADO'});

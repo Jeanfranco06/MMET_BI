@@ -28,9 +28,9 @@ SELECT
     t.fecha                                                        AS fecha_corte,
     t.semestre_academico                                           AS periodo_academico,
     CASE
-        WHEN GROUPING(e.facultad_o_area) = 1 THEN 'TODAS'
-        ELSE e.facultad_o_area
-    END                                                            AS facultad_o_area,
+        WHEN GROUPING(e.facultad) = 1 THEN 'TODAS'
+        ELSE e.facultad
+    END                                                            AS facultad,
     p.codigo_intervencion,
     p.nombre_intervencion,
     i.sk_instrumento,
@@ -77,7 +77,7 @@ SELECT
   JOIN dm.DimInstrumento i ON i.sk_instrumento = h.sk_instrumento
  GROUP BY GROUPING SETS (
     (t.sk_tiempo, t.fecha, t.semestre_academico, p.codigo_intervencion, p.nombre_intervencion, i.sk_instrumento, i.codigo_instrumento, i.version_instrumento, i.meta_reduccion_operativa),
-    (t.sk_tiempo, t.fecha, t.semestre_academico, e.facultad_o_area, p.codigo_intervencion, p.nombre_intervencion, i.sk_instrumento, i.codigo_instrumento, i.version_instrumento, i.meta_reduccion_operativa)
+    (t.sk_tiempo, t.fecha, t.semestre_academico, e.facultad, p.codigo_intervencion, p.nombre_intervencion, i.sk_instrumento, i.codigo_instrumento, i.version_instrumento, i.meta_reduccion_operativa)
  );
 
 

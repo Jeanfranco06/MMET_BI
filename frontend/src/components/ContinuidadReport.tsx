@@ -30,7 +30,7 @@ interface ContinuidadReportProps {
 interface EstudianteContinuidadRow {
   id_asignacion: number;
   codigo_estudiante: string;
-  facultad_o_area: string;
+  facultad: string;
   ciclo_academico: number;
   codigo_programa: string;
   codigo_intervencion: string;
@@ -180,7 +180,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
               {row.original.codigo_estudiante}
             </div>
             <div className="text-[11px] text-slate-500">
-              {row.original.facultad_o_area} · Ciclo {row.original.ciclo_academico}
+              {row.original.facultad} · Ciclo {row.original.ciclo_academico}
             </div>
           </div>
         ),
@@ -415,7 +415,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
           csvFilename={`RO01_continuidad_${corte}.csv`}
           csvColumns={[
             { header: 'Código Estudiante', accessor: (r) => r.codigo_estudiante },
-            { header: 'Facultad / Área', accessor: (r) => r.facultad_o_area },
+            { header: 'Facultad / Área', accessor: (r) => r.facultad },
             { header: 'Ciclo', accessor: (r) => r.ciclo_academico },
             { header: 'Programa', accessor: (r) => r.codigo_programa },
             { header: 'Intervención del programa', accessor: (r) => practiceName(r.nombre_intervencion) },

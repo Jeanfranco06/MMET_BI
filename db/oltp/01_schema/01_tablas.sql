@@ -71,7 +71,7 @@ CREATE TABLE dbo.estudiantes (
     correo_institucional character varying(150) NOT NULL,
     edad_anios smallint NOT NULL,
     sexo_codificado character varying(20) NOT NULL,
-    facultad_o_area character varying(80) NOT NULL,
+    facultad character varying(80) NOT NULL,
     carrera character varying(120) NOT NULL,
     ciclo_academico smallint NOT NULL,
     creado_en timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,

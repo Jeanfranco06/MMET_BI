@@ -565,6 +565,11 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
 
             {/* Right Question Stream */}
             <div className="lg:col-span-8 xl:col-span-9 space-y-4">
+              {form.oportunidad.texto_periodo && (
+                <div className="rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
+                  <p className="text-sm font-bold text-slate-900">{form.oportunidad.texto_periodo}</p>
+                </div>
+              )}
               {form.items.map((item) => {
                 const selectedVal = answers[item.numero_item];
                 const isAnswered = selectedVal !== undefined;
