@@ -781,7 +781,7 @@ export function TableroVisualView({
         trigger: 'item',
         formatter: (p: any) =>
           `<div style="font-weight:700;margin-bottom:4px">${p.name}</div>
-           <div>Estudiantes: <strong style="color:#5EEAD4">${p.value}</strong> (${pct(p.value)}%)</div>`,
+           <div>Inscripciones: <strong style="color:#5EEAD4">${p.value}</strong> (${pct(p.value)}%)</div>`,
       },
       series: [
         {
@@ -820,7 +820,7 @@ export function TableroVisualView({
     if (slices.length === 0) return null;
 
     return {
-      tooltip: { trigger: 'item', formatter: '{b}: <strong>{c}</strong> estudiantes ({d}%)' },
+      tooltip: { trigger: 'item', formatter: '{b}: <strong>{c}</strong> inscripciones ({d}%)' },
       legend: { bottom: 0, icon: 'circle', itemWidth: 9, itemHeight: 9, textStyle: { color: '#475569', fontSize: 11 } },
       series: [
         {
@@ -1413,7 +1413,11 @@ export function TableroVisualView({
                   code="KPI-03 · CONTINUIDAD"
                   title="Tasa de Continuidad"
                   value={coRt?.suprimido ? 'SUPRIMIDO' : coRt?.tasa_continuidad != null ? `${Number(coRt.tasa_continuidad).toFixed(1)}%` : '—'}
-                  subtitle={`${coRt?.continuan ?? 0} de ${coRt?.evaluables ?? 0} evaluables`}
+                  subtitle={
+                    coRt?.suprimido
+                      ? `Suprimido (n = ${coRt?.evaluables ?? 0} < 5)`
+                      : `${coRt?.continuan ?? 0} de ${coRt?.evaluables ?? 0} evaluables`
+                  }
                   metaLabel="Meta ≥ 80.0%"
                   semaforo={coRt?.semaforo || 'SIN_DATOS'}
                   accent="teal"
@@ -1430,7 +1434,7 @@ export function TableroVisualView({
                 <KpiCard
                   code="ALERTA TEMPRANA"
                   title="En Riesgo"
-                  value={String(coRt?.en_riesgo ?? 0)}
+                  value={coRt?.suprimido ? 'Suprimido' : String(coRt?.en_riesgo ?? 0)}
                   subtitle="Seguimiento preventivo"
                   accent="amber"
                   Icon={AlertTriangle}
@@ -1438,7 +1442,7 @@ export function TableroVisualView({
                 <KpiCard
                   code="DESERCIÓN"
                   title="Abandono / Retiro"
-                  value={`${coRt?.abandono ?? 0} / ${coRt?.retirados ?? 0}`}
+                  value={coRt?.suprimido ? 'Suprimido' : `${coRt?.abandono ?? 0} / ${coRt?.retirados ?? 0}`}
                   subtitle={`No evaluables: ${coRt?.no_evaluables ?? 0}`}
                   accent="rose"
                   Icon={UserX}
@@ -1566,7 +1570,11 @@ export function TableroVisualView({
                   code="KPI-04 · CUMPLIMIENTO"
                   title={cuCrossMomento ? `Cumplimiento (${cuCrossMomento})` : 'Tasa de Cumplimiento'}
                   value={cuEffectiveKpi?.suprimido ? 'SUPRIMIDO' : cuEffectiveKpi?.tasa_cumplimiento != null ? `${Number(cuEffectiveKpi.tasa_cumplimiento).toFixed(1)}%` : '—'}
-                  subtitle={`${cuEffectiveKpi?.elegibles_completadas ?? 0} de ${cuEffectiveKpi?.elegibles ?? 0} elegibles`}
+                  subtitle={
+                    cuEffectiveKpi?.suprimido
+                      ? `Suprimido (n = ${cuEffectiveKpi?.elegibles ?? 0} < 5)`
+                      : `${cuEffectiveKpi?.elegibles_completadas ?? 0} de ${cuEffectiveKpi?.elegibles ?? 0} elegibles (en ventana + tardías)`
+                  }
                   metaLabel="Meta ≥ 90.0%"
                   semaforo={cuEffectiveKpi?.semaforo || 'SIN_DATOS'}
                   accent="indigo"
@@ -1630,7 +1638,7 @@ export function TableroVisualView({
                 <ChartCard
                   className="lg:col-span-5"
                   title="Velocímetro KPI-04 vs. Meta (90%)"
-                  subtitle="Cumplimiento de oportunidades elegibles al corte."
+                  subtitle="Cumplimiento total (en ventana + tardías) de oportunidades elegibles al corte."
                   contextBadge={cuCrossMomento || 'Global'}
                   option={cuChartGauge}
                   height={330}

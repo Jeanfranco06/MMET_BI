@@ -322,7 +322,7 @@ export class AnalyticsService {
           COALESCE(SUM(CASE WHEN ec.codigo_estado = 'ABANDONO' THEN 1 ELSE 0 END), 0) AS abandono,
           COALESCE(SUM(CASE WHEN ec.codigo_estado = 'RETIRADO' AND h.EsEvaluable = 1 THEN 1 ELSE 0 END), 0) AS retirados_evaluables,
           COALESCE(SUM(CASE WHEN ec.codigo_estado = 'RETIRADO' THEN 1 ELSE 0 END), 0) AS retirados,
-          COALESCE(SUM(CASE WHEN h.EsEvaluable = 0 THEN 1 ELSE 0 END), 0) AS no_evaluables
+          COALESCE(SUM(CASE WHEN ec.codigo_estado = 'NO_EVALUABLE' THEN 1 ELSE 0 END), 0) AS no_evaluables
         FROM dm.HechoContinuidad h
         JOIN dm.DimPrograma          p  ON p.sk_programa           = h.sk_programa
 
@@ -920,7 +920,7 @@ export class AnalyticsService {
           COALESCE(SUM(CASE WHEN estado_continuidad = 'EN_RIESGO' THEN 1 ELSE 0 END), 0) AS en_riesgo,
           COALESCE(SUM(CASE WHEN estado_continuidad = 'ABANDONO' THEN 1 ELSE 0 END), 0) AS abandono,
           COALESCE(SUM(CASE WHEN estado_continuidad = 'RETIRADO' THEN 1 ELSE 0 END), 0) AS retirados,
-          COALESCE(SUM(CASE WHEN es_evaluable = 0 THEN 1 ELSE 0 END), 0) AS no_evaluables
+          COALESCE(SUM(CASE WHEN estado_continuidad = 'NO_EVALUABLE' THEN 1 ELSE 0 END), 0) AS no_evaluables
         FROM filtrado`,
         params,
       ),
@@ -960,7 +960,7 @@ export class AnalyticsService {
           COALESCE(SUM(CASE WHEN estado_continuidad = 'EN_RIESGO' THEN 1 ELSE 0 END), 0) AS en_riesgo,
           COALESCE(SUM(CASE WHEN estado_continuidad = 'ABANDONO' THEN 1 ELSE 0 END), 0) AS abandono,
           COALESCE(SUM(CASE WHEN estado_continuidad = 'RETIRADO' THEN 1 ELSE 0 END), 0) AS retirados,
-          COALESCE(SUM(CASE WHEN es_evaluable = 0 THEN 1 ELSE 0 END), 0) AS no_evaluables
+          COALESCE(SUM(CASE WHEN estado_continuidad = 'NO_EVALUABLE' THEN 1 ELSE 0 END), 0) AS no_evaluables
         FROM filtrado
         GROUP BY id_programa, codigo_programa, nombre_programa, codigo_intervencion, nombre_intervencion
         ORDER BY id_programa`,
@@ -979,24 +979,25 @@ export class AnalyticsService {
       totalExigibles > 0 ? Number(((totalAsistencias / totalExigibles) * 100).toFixed(1)) : null;
     const tasaContinuidad =
       evaluables > 0 ? Number(((continuan / evaluables) * 100).toFixed(1)) : null;
+    const suprimidoCont = evaluables > 0 && evaluables < 5;
 
     return {
       ...this.buildCorteMeta(corteCtx),
       resumen_total: {
         total_registros: totalRegistros,
         evaluables,
-        continuan,
+        continuan: suprimidoCont ? null : continuan,
         sesiones_exigibles: totalExigibles,
         asistencias: totalAsistencias,
         inasistencias: Number(t.inasistencias || 0),
         asistencia_pct: asistenciaPct,
-        activos: Number(t.activos || 0),
-        en_riesgo: Number(t.en_riesgo || 0),
-        abandono: Number(t.abandono || 0),
-        retirados: Number(t.retirados || 0),
+        activos: suprimidoCont ? null : Number(t.activos || 0),
+        en_riesgo: suprimidoCont ? null : Number(t.en_riesgo || 0),
+        abandono: suprimidoCont ? null : Number(t.abandono || 0),
+        retirados: suprimidoCont ? null : Number(t.retirados || 0),
         no_evaluables: Number(t.no_evaluables || 0),
         tasa_continuidad: evaluables >= 5 ? tasaContinuidad : null,
-        suprimido: evaluables > 0 && evaluables < 5,
+        suprimido: suprimidoCont,
         semaforo: this.semaforoContinuidad(evaluables, tasaContinuidad),
       },
       paginacion: {
@@ -1014,11 +1015,17 @@ export class AnalyticsService {
         const evals = Number(r.evaluables || 0);
         const cont = Number(r.continuan || 0);
         const tasa = evals > 0 ? Number(((cont / evals) * 100).toFixed(1)) : null;
+        const supProg = evals > 0 && evals < 5;
         return {
           ...r,
           evaluables: evals,
+          continuan: supProg ? null : cont,
+          activos: supProg ? null : Number(r.activos || 0),
+          en_riesgo: supProg ? null : Number(r.en_riesgo || 0),
+          abandono: supProg ? null : Number(r.abandono || 0),
+          retirados: supProg ? null : Number(r.retirados || 0),
           tasa_continuidad: evals >= 5 ? tasa : null,
-          suprimido: evals > 0 && evals < 5,
+          suprimido: supProg,
           semaforo: this.semaforoContinuidad(evals, tasa),
         };
       }),
@@ -1180,22 +1187,23 @@ export class AnalyticsService {
     const vencidas = Number(t.vencidas || 0);
     const tasaCumplimiento =
       elegibles > 0 ? Number(((elegiblesCompletadas / elegibles) * 100).toFixed(1)) : null;
+    const suprimidoCump = elegibles > 0 && elegibles < 5;
 
     return {
       ...this.buildCorteMeta(corteCtx),
       resumen_total: {
         total_registros: totalRegistros,
         elegibles,
-        elegibles_completadas: elegiblesCompletadas,
-        completadas_en_ventana: enVentana,
-        completadas_tardias: tardias,
-        total_completadas: enVentana + tardias,
-        pendientes_en_ventana: pendientes,
-        vencidas,
-        en_par_valido: Number(t.en_par_valido || 0),
+        elegibles_completadas: suprimidoCump ? null : elegiblesCompletadas,
+        completadas_en_ventana: suprimidoCump ? null : enVentana,
+        completadas_tardias: suprimidoCump ? null : tardias,
+        total_completadas: suprimidoCump ? null : enVentana + tardias,
+        pendientes_en_ventana: suprimidoCump ? null : pendientes,
+        vencidas: suprimidoCump ? null : vencidas,
+        en_par_valido: suprimidoCump ? null : Number(t.en_par_valido || 0),
         tasa_cumplimiento: elegibles >= 5 ? tasaCumplimiento : null,
         umbrales_semaforo: { regular_desde: KPI04_UMBRAL_REGULAR, bueno_desde: KPI04_UMBRAL_BUENO },
-        suprimido: elegibles > 0 && elegibles < 5,
+        suprimido: suprimidoCump,
         semaforo: this.semaforoCumplimiento(elegibles, tasaCumplimiento),
       },
       paginacion: {

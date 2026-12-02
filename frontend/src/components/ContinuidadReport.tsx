@@ -236,9 +236,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
         accessorKey: 'estado_continuidad',
         header: 'Estado',
         cell: ({ row }) => (
-          <EstadoContinuidadBadge
-            estado={row.original.es_evaluable ? row.original.estado_continuidad : 'NO_EVALUABLE'}
-          />
+          <EstadoContinuidadBadge estado={row.original.estado_continuidad} />
         ),
       },
     ],
@@ -269,7 +267,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
             Continuidad, Asistencia y Alerta de Abandono
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Reporte nominal anonimizado de continuidad por estudiante evaluable (≥ 3 sesiones exigibles a la fecha de corte).
+            Reporte nominal anonimizado de continuidad por inscripción evaluable (≥ 3 sesiones exigibles a la fecha de corte).
           </p>
           <div className="mt-2">
             <CorteAviso meta={data} corteSolicitado={corte} />
@@ -427,7 +425,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
             { header: 'Última Asistencia', accessor: (r) => r.ultima_asistencia || '' },
             {
               header: 'Estado Continuidad',
-              accessor: (r) => (r.es_evaluable ? r.estado_continuidad : 'NO_EVALUABLE'),
+              accessor: (r) => r.estado_continuidad,
             },
           ]}
         />
@@ -436,7 +434,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
       <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-slate-100/80 border border-slate-200/80 text-xs text-slate-600">
         <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
         <p>
-          <strong>Criterio operativo KPI-03:</strong> Se consideran evaluables los estudiantes con al menos 3 sesiones exigibles al corte. Para explorar el embudo de retención y el anillo de estados, visita el <strong>Tablero Visual BI</strong>.
+          <strong>Criterio operativo KPI-03:</strong> Se consideran evaluables las inscripciones con al menos 3 sesiones exigibles al corte. Para explorar el embudo de retención y el anillo de estados, visita el <strong>Tablero Visual BI</strong>.
         </p>
       </div>
     </div>

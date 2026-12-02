@@ -400,7 +400,7 @@ export function ResumenEjecutivoView({
             unit={!resumen.kpi04_cumplimiento.suprimido ? '%' : undefined}
             semaforo={resumen.kpi04_cumplimiento.semaforo}
             metaLabel="Meta: ≥ 90%"
-            subtitle={`n = ${resumen.kpi04_cumplimiento.elegibles} elegibles`}
+            subtitle={`n = ${resumen.kpi04_cumplimiento.elegibles} elegibles (incluye tardías)`}
             progressPct={resumen.kpi04_cumplimiento.tasa_cumplimiento}
             accent="amber"
             Icon={ClipboardCheck}

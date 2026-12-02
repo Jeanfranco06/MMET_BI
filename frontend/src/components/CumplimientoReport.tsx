@@ -286,7 +286,7 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
             </span>
           </div>
           <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight mt-1">
-            Control de Evaluaciones y Cumplimiento en Ventana
+            Control de Evaluaciones y Cumplimiento (en ventana y tardías)
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
             Reporte nominal oficial de oportunidades de evaluación PSS-10 y PCL-5 (INICIAL / FINAL), ventana de aplicación y validación de pares.
