@@ -35,6 +35,7 @@ import {
   type ParticipantesSesionResponse,
 } from '@/lib/api';
 import { ResponsiveTable, type TableColumn } from './ResponsiveTable';
+import { KpiCard } from './KpiCard';
 import { ModalDialog } from './ModalDialog';
 import { SessionStateActions } from './SessionStateActions';
 import { TableSkeleton } from './UiStates';
@@ -103,6 +104,8 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
 
   const [idPrograma, setIdPrograma] = useState<string>('');
   const [sesiones, setSesiones] = useState<any[]>([]);
+  const [sesEstadoFiltro, setSesEstadoFiltro] = useState<'TODAS' | 'PROGRAMADA' | 'REALIZADA' | 'NO_REALIZADA' | 'CANCELADA'>('TODAS');
+  const [sesBuscar, setSesBuscar] = useState('');
   const [oportunidades, setOportunidades] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -171,6 +174,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const [paseParticipantes, setPaseParticipantes] = useState<ParticipanteSesionRow[]>([]);
   const [paseLoading, setPaseLoading] = useState(false);
   const [paseBuscar, setPaseBuscar] = useState('');
+  const [paseEstadoFiltro, setPaseEstadoFiltro] = useState<'TODOS' | 'ASISTIO' | 'INASISTENCIA' | 'RETIRO_BAJA' | 'PENDIENTE'>('TODOS');
   const [savingAsigId, setSavingAsigId] = useState<number | null>(null);
   const [retiroTarget, setRetiroTarget] = useState<ParticipanteSesionRow | null>(null);
 
@@ -459,6 +463,26 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, canManageSessions, paseSesionId]);
 
+  const handleReincorporar = async (part: ParticipanteSesionRow) => {
+    setSavingAsigId(part.id_asignacion);
+    try {
+      const res = await api.reincorporarAsignacion(part.id_asignacion);
+      setPaseParticipantes((prev) =>
+        prev.map((row) =>
+          row.id_asignacion === part.id_asignacion
+            ? { ...row, estado_asignacion: res.asignacion.estado_asignacion, fecha_retiro: null }
+            : row,
+        ),
+      );
+      showToast('success', `${part.nombres} ${part.apellidos}: inscripción reincorporada a ACTIVO.`);
+      onDataMutated();
+    } catch (err: any) {
+      showToast('error', err.message || 'No se pudo reincorporar la inscripción.');
+    } finally {
+      setSavingAsigId(null);
+    }
+  };
+
   const handleMarcarAsistencia = async (
     part: ParticipanteSesionRow,
     nuevoEstado: 'ASISTIO' | 'INASISTENCIA' | 'RETIRO_BAJA',
@@ -528,15 +552,17 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
 
   const participantesFiltrados = useMemo(() => {
     const q = paseBuscar.trim().toLowerCase();
-    if (!q) return paseParticipantes;
-    return paseParticipantes.filter(
-      (p) =>
+    return paseParticipantes.filter((p) => {
+      if (paseEstadoFiltro !== 'TODOS' && p.estado !== paseEstadoFiltro) return false;
+      if (!q) return true;
+      return (
         p.codigo_estudiante.toLowerCase().includes(q) ||
         `${p.nombres} ${p.apellidos}`.toLowerCase().includes(q) ||
         `${p.apellidos}, ${p.nombres}`.toLowerCase().includes(q) ||
-        p.carrera.toLowerCase().includes(q),
-    );
-  }, [paseParticipantes, paseBuscar]);
+        p.carrera.toLowerCase().includes(q)
+      );
+    });
+  }, [paseParticipantes, paseBuscar, paseEstadoFiltro]);
 
   const handleCrearSesion = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -851,8 +877,10 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             r.estado_sesion === 'REALIZADA'
               ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
               : r.estado_sesion === 'CANCELADA'
-                ? 'bg-slate-100 text-slate-700 border-slate-200'
-                : 'bg-sky-50 text-sky-800 border-sky-200'
+                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                : r.estado_sesion === 'NO_REALIZADA'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-indigo-50 text-indigo-700 border-indigo-200'
           }`}
         >
           {r.estado_sesion}
@@ -862,6 +890,33 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
     { key: 'asis', header: 'Asistieron / Faltaron', render: (r) => `${r.total_asistieron} / ${r.total_faltaron}` },
     { key: 'acciones', header: 'Gestión de estado', render: (r) => <SessionStateActions session={r} role={userRole} onSaved={async()=>{await cargar(); if(paseProgramaId) setPaseSesiones(await api.getSesiones(paseProgramaId)); if(paseSesionId) await cargarParticipantesSesion(Number(paseSesionId));}} onAttendance={()=>{setPaseProgramaId(String(r.id_programa));setPaseSesionId(String(r.id_sesion));onOpenAttendance();}}/> },
   ];
+
+  const sesStats = useMemo(() => {
+    const total = sesiones.length;
+    const realizadas = sesiones.filter((s) => s.estado_sesion === 'REALIZADA').length;
+    const programadas = sesiones.filter((s) => s.estado_sesion === 'PROGRAMADA').length;
+    const noRealizadas = sesiones.filter((s) => s.estado_sesion === 'NO_REALIZADA').length;
+    const canceladas = sesiones.filter((s) => s.estado_sesion === 'CANCELADA').length;
+    return {
+      total,
+      realizadas,
+      programadas,
+      noRealizadas,
+      canceladas,
+      pctRealizadas: total > 0 ? Math.round((realizadas / total) * 100) : 0,
+    };
+  }, [sesiones]);
+
+  const sesionesFiltradas = useMemo(() => {
+    const q = sesBuscar.trim().toLowerCase();
+    return sesiones.filter((s) => {
+      if (sesEstadoFiltro !== 'TODAS' && s.estado_sesion !== sesEstadoFiltro) return false;
+      if (!q) return true;
+      return `${s.codigo_programa} ${s.codigo_practica} ${s.nombre_practica} ${s.fecha_sesion} ${s.modalidad}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [sesiones, sesEstadoFiltro, sesBuscar]);
 
   const sesionSeleccionadaEsRealizada = paseSesionMeta?.estado_sesion === 'REALIZADA';
 
@@ -921,8 +976,13 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       key: 'estado',
       header: 'Estado actual',
       render: (r) => (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {renderEstadoBadge(r)}
+          {r.estado_asignacion === 'RETIRADO' && r.estado !== 'RETIRO_BAJA' && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+              Retirado{r.fecha_retiro ? ` · ${r.fecha_retiro}` : ''}
+            </span>
+          )}
           {savingAsigId === r.id_asignacion && (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-teal-700">
               <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
@@ -937,58 +997,89 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       header: 'Registro rápido',
       render: (r) => {
         const isSaving = savingAsigId === r.id_asignacion;
-        const disableAsist = isSaving || !sesionSeleccionadaEsRealizada;
+        const retiradoDespues =
+          r.estado_asignacion === 'RETIRADO' &&
+          Boolean(r.fecha_retiro) &&
+          Boolean(paseSesionMeta?.fecha_sesion) &&
+          paseSesionMeta!.fecha_sesion > r.fecha_retiro!;
+        const disableAsist = isSaving || !sesionSeleccionadaEsRealizada || retiradoDespues;
         return (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              disabled={disableAsist}
-              onClick={() => handleMarcarAsistencia(r, 'ASISTIO')}
-              title={
-                sesionSeleccionadaEsRealizada
-                  ? `Marcar asistencia (${paseSesionMeta?.duracion_programada_min ?? 45} min)`
-                  : 'Solo disponible para sesiones en estado REALIZADA'
-              }
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
-                r.estado === 'ASISTIO'
-                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                  : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-              }`}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Segmented attendance toggle */}
+            <div
+              role="group"
+              aria-label="Marcar asistencia o falta"
+              className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100/80 p-0.5"
             >
-              <Check className="w-3.5 h-3.5" aria-hidden="true" />
-              Asistió
-            </button>
-            <button
-              type="button"
-              disabled={disableAsist}
-              onClick={() => handleMarcarAsistencia(r, 'INASISTENCIA')}
-              title={
-                sesionSeleccionadaEsRealizada
-                  ? 'Marcar inasistencia (0 min)'
-                  : 'Solo disponible para sesiones en estado REALIZADA'
-              }
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
-                r.estado === 'INASISTENCIA'
-                  ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
-                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
-              }`}
-            >
-              <UserX className="w-3.5 h-3.5" aria-hidden="true" />
-              Inasistencia
-            </button>
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={() => setRetiroTarget(r)}
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
-                r.estado === 'RETIRO_BAJA'
-                  ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                  : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
-              }`}
-            >
-              <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
-              Retirar
-            </button>
+              <button
+                type="button"
+                disabled={disableAsist}
+                onClick={() => handleMarcarAsistencia(r, 'ASISTIO')}
+                title={
+                  retiradoDespues
+                    ? `Retirado el ${r.fecha_retiro}. Reincorpora primero para sesiones posteriores.`
+                    : sesionSeleccionadaEsRealizada
+                      ? `Marcar asistencia (${paseSesionMeta?.duracion_programada_min ?? 45} min)`
+                      : 'Solo disponible para sesiones en estado REALIZADA'
+                }
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
+                  r.estado === 'ASISTIO'
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-emerald-700 hover:bg-white'
+                }`}
+              >
+                <Check className="w-3 h-3" aria-hidden="true" />
+                Asistió
+              </button>
+              <button
+                type="button"
+                disabled={disableAsist}
+                onClick={() => handleMarcarAsistencia(r, 'INASISTENCIA')}
+                title={
+                  retiradoDespues
+                    ? `Retirado el ${r.fecha_retiro}. Reincorpora primero para sesiones posteriores.`
+                    : sesionSeleccionadaEsRealizada
+                      ? 'Marcar inasistencia (0 min)'
+                      : 'Solo disponible para sesiones en estado REALIZADA'
+                }
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
+                  r.estado === 'INASISTENCIA'
+                    ? 'bg-amber-500 text-white shadow-sm'
+                    : 'text-slate-600 hover:text-amber-700 hover:bg-white'
+                }`}
+              >
+                <UserX className="w-3 h-3" aria-hidden="true" />
+                Falta
+              </button>
+            </div>
+
+            {r.estado_asignacion === 'RETIRADO' ? (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => handleReincorporar(r)}
+                title="Reincorporar inscripción a estado ACTIVO"
+                className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors disabled:opacity-45"
+              >
+                <UserCheck className="w-3 h-3" aria-hidden="true" />
+                Reincorporar
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => setRetiroTarget(r)}
+                title="Registrar retiro del programa"
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors disabled:opacity-45 disabled:cursor-not-allowed ${
+                  r.estado === 'RETIRO_BAJA'
+                    ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                    : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50'
+                }`}
+              >
+                <UserMinus className="w-3 h-3" aria-hidden="true" />
+                Retirar
+              </button>
+            )}
           </div>
         );
       },
@@ -1029,26 +1120,38 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       )}
 
       {/* Header & Program Filter */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1">
+      <section className="relative overflow-hidden rounded-3xl border border-indigo-100/80 bg-white p-6 sm:p-7 shadow-card">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -right-16 w-72 h-72 rounded-full bg-indigo-400/10 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 right-1/4 w-64 h-64 rounded-full bg-blue-400/10 blur-3xl"
+        />
+        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase border ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase border ${
                   isEtlLayer
-                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                    : 'bg-teal-50 text-teal-800 border-teal-200'
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
+                    : 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
                 }`}
               >
                 {headerMeta.layerBadge}
               </span>
             </div>
-            <h2 className="font-display text-lg font-bold text-slate-900">
+            <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
               {headerMeta.title}
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs sm:text-sm text-slate-600 max-w-2xl">
               {headerMeta.description}
             </p>
+            <div className="flex items-center gap-1.5 pt-1" aria-hidden="true">
+              <span className="h-1 w-9 rounded-full bg-indigo-600" />
+              <span className="h-1 w-4 rounded-full bg-indigo-200" />
+            </div>
           </div>
           {!isEtlLayer && activeTab === 'estudiantes' && canManageSessions && (
             <div className="flex flex-wrap items-center gap-2.5">
@@ -1122,7 +1225,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
                     setNsPracticaId(String(programa?.practicas[0]?.id_practica || ''));
                     setSesionModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-700 transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-blue-500 px-4 py-2 text-xs font-semibold text-white shadow-nav-active hover:from-violet-700 hover:via-indigo-700 hover:to-blue-600 transition-all"
                 >
                   <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
                   Programar sesión
@@ -1257,34 +1360,132 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       {/* TAB 1: PASE DE LISTA POR SESIÓN */}
       {activeTab === 'asistencias' && canManageSessions && (
         <div className="space-y-5">
-          {/* Paso 1: Selector de Programa y Sesión */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-4">
-            <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 border border-teal-200/80 flex items-center justify-center shrink-0">
-                <UserCheck className="w-4 h-4" aria-hidden="true" />
-              </span>
-              <div>
-                <h3 className="font-display text-sm font-bold text-slate-900">
-                  Paso 1 · Seleccionar Programa y Sesión
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Elige el programa y la sesión para desplegar automáticamente la lista de estudiantes inscritos.
-                </p>
+          {/* 4 Interactive KPI Summary Cards */}
+          <section
+            aria-label="Resumen de asistencia en la sesión"
+            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+          >
+            <KpiCard
+              code="ASISTIÓ"
+              title="Estudiantes con asistencia"
+              value={paseResumen.asistieron.toLocaleString('es-PE')}
+              subtitle={
+                paseResumen.total > 0
+                  ? `${Math.round((paseResumen.asistieron / paseResumen.total) * 100)}% de ${paseResumen.total} inscritos`
+                  : 'Selecciona una sesión'
+              }
+              progressPct={
+                paseResumen.total > 0
+                  ? Math.round((paseResumen.asistieron / paseResumen.total) * 100)
+                  : null
+              }
+              metaLabel="Filtrar"
+              accent="emerald"
+              Icon={CheckCircle2}
+              onClick={() => setPaseEstadoFiltro((f) => (f === 'ASISTIO' ? 'TODOS' : 'ASISTIO'))}
+            />
+            <KpiCard
+              code="FALTA"
+              title="Inasistencias registradas"
+              value={paseResumen.inasistencias.toLocaleString('es-PE')}
+              subtitle="0 minutos computados"
+              metaLabel="Filtrar"
+              accent="amber"
+              Icon={UserX}
+              onClick={() => setPaseEstadoFiltro((f) => (f === 'INASISTENCIA' ? 'TODOS' : 'INASISTENCIA'))}
+            />
+            <KpiCard
+              code="RETIROS"
+              title="Retiros / bajas del programa"
+              value={paseResumen.retiros.toLocaleString('es-PE')}
+              subtitle="Baja registrada en sesión"
+              metaLabel="Filtrar"
+              accent="rose"
+              Icon={UserMinus}
+              onClick={() => setPaseEstadoFiltro((f) => (f === 'RETIRO_BAJA' ? 'TODOS' : 'RETIRO_BAJA'))}
+            />
+            <KpiCard
+              code="PENDIENTES"
+              title="Por pasar lista"
+              value={paseResumen.pendientes.toLocaleString('es-PE')}
+              subtitle={`${paseResumen.total} inscritos en total`}
+              metaLabel="Filtrar"
+              accent="indigo"
+              Icon={Clock}
+              onClick={() => setPaseEstadoFiltro((f) => (f === 'PENDIENTE' ? 'TODOS' : 'PENDIENTE'))}
+            />
+          </section>
+
+          {/* Paso 1: Selector fluido de Programa y Sesión */}
+          <section className="rounded-3xl border border-indigo-100/80 bg-white p-5 sm:p-6 shadow-card space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm flex items-center justify-center shrink-0">
+                  <UserCheck className="w-4 h-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h3 className="font-display text-sm font-bold text-slate-900">
+                    Selección rápida de Programa y Sesión
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Elige el programa y cambia entre sus sesiones en un clic.
+                  </p>
+                </div>
               </div>
+
+              {paseSesiones.length > 1 && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={
+                      paseSesionesLoading ||
+                      paseSesiones.findIndex((s) => String(s.id_sesion) === paseSesionId) <= 0
+                    }
+                    onClick={() => {
+                      const idx = paseSesiones.findIndex((s) => String(s.id_sesion) === paseSesionId);
+                      if (idx > 0) setPaseSesionId(String(paseSesiones[idx - 1].id_sesion));
+                    }}
+                    className="rounded-full border border-indigo-100 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40 transition-colors"
+                  >
+                    ← Sesión anterior
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      paseSesionesLoading ||
+                      paseSesiones.findIndex((s) => String(s.id_sesion) === paseSesionId) >=
+                        paseSesiones.length - 1
+                    }
+                    onClick={() => {
+                      const idx = paseSesiones.findIndex((s) => String(s.id_sesion) === paseSesionId);
+                      if (idx >= 0 && idx < paseSesiones.length - 1) {
+                        setPaseSesionId(String(paseSesiones[idx + 1].id_sesion));
+                      }
+                    }}
+                    className="rounded-full border border-indigo-100 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40 transition-colors"
+                  >
+                    Siguiente sesión →
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              <label className="block">
-                <span className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  1. Programa
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <label className="block rounded-2xl border border-indigo-100/80 bg-slate-50/60 p-3.5 focus-within:border-indigo-400 focus-within:bg-white transition-colors">
+                <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700 mb-1.5">
+                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] flex items-center justify-center">
+                    1
+                  </span>
+                  Programa
                 </span>
                 <select
                   value={paseProgramaId}
                   onChange={(e) => {
                     setPaseProgramaId(e.target.value);
                     setPaseBuscar('');
+                    setPaseEstadoFiltro('TODOS');
                   }}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:border-teal-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
                 >
                   <option value="">Seleccione un programa…</option>
                   {(filtros?.programas || []).map((p) => (
@@ -1295,15 +1496,18 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
                 </select>
               </label>
 
-              <label className="block">
-                <span className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  2. Sesión ({paseSesiones.length} disponibles)
+              <label className="block rounded-2xl border border-indigo-100/80 bg-slate-50/60 p-3.5 focus-within:border-indigo-400 focus-within:bg-white transition-colors">
+                <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700 mb-1.5">
+                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] flex items-center justify-center">
+                    2
+                  </span>
+                  Sesión ({paseSesiones.length} disponibles)
                 </span>
                 <select
                   value={paseSesionId}
                   disabled={!paseProgramaId || paseSesionesLoading}
                   onChange={(e) => setPaseSesionId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:border-teal-500 focus:outline-none disabled:opacity-50"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
                 >
                   {paseSesionesLoading ? (
                     <option value="">Cargando sesiones…</option>
@@ -1320,28 +1524,59 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               </label>
             </div>
 
+            {/* Quick-switch session chips */}
+            {paseSesiones.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-[11px] font-semibold text-slate-400 mr-1">Sesiones del programa:</span>
+                {paseSesiones.map((s) => {
+                  const active = String(s.id_sesion) === paseSesionId;
+                  const realizada = s.estado_sesion === 'REALIZADA';
+                  return (
+                    <button
+                      key={s.id_sesion}
+                      type="button"
+                      onClick={() => setPaseSesionId(String(s.id_sesion))}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
+                        active
+                          ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                          : 'bg-slate-100/90 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          active ? 'bg-white' : realizada ? 'bg-emerald-500' : 'bg-amber-400'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      #{s.numero_sesion} · {s.fecha_sesion}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {paseSesionMeta && !sesionSeleccionadaEsRealizada && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900">
+              <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
                   Esta sesión se encuentra en estado <strong>{paseSesionMeta.estado_sesion}</strong>. El registro de{' '}
-                  <strong>Asistió</strong> e <strong>Inasistencia</strong> se habilita únicamente cuando la sesión ha sido{' '}
-                  <strong>REALIZADA</strong> (el retiro de participantes sigue disponible).
+                  <strong>Asistió</strong> y <strong>Falta</strong> se habilita únicamente cuando la sesión ha sido{' '}
+                  <strong>REALIZADA</strong> (el retiro o reincorporación siguen disponibles).
                 </span>
               </div>
             )}
           </section>
 
           {/* Paso 2: Lista Interactiva de Estudiantes Inscritos */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card space-y-4">
+          <section className="rounded-3xl border border-indigo-100/80 bg-white p-5 sm:p-6 shadow-card space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 border border-slate-200/80 flex items-center justify-center shrink-0">
+                <span className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-100 flex items-center justify-center shrink-0">
                   <Users className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <div>
                   <h3 className="font-display text-sm font-bold text-slate-900">
-                    Paso 2 · Lista de Estudiantes Inscritos ({paseResumen.total})
+                    Lista de Estudiantes Inscritos ({participantesFiltrados.length} de {paseResumen.total})
                   </h3>
                   {paseSesionMeta ? (
                     <p className="text-xs text-slate-500">
@@ -1361,40 +1596,38 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
                 <input
                   type="search"
                   aria-label="Buscar estudiante por código o nombre"
-                  placeholder="Buscar por código (UNT26-EST-) o nombre…"
+                  placeholder="Buscar por código o nombre…"
                   value={paseBuscar}
                   onChange={(e) => setPaseBuscar(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-2 text-xs text-slate-800 focus:bg-white focus:border-teal-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-8 pr-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
                 />
               </div>
             </div>
 
-            {/* Contador Resumen */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5 flex items-center justify-between">
-                <span className="text-xs font-semibold text-emerald-800">Asistieron</span>
-                <span className="font-display text-lg font-extrabold text-emerald-950 tabular-nums">
-                  {paseResumen.asistieron}
-                </span>
-              </div>
-              <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 flex items-center justify-between">
-                <span className="text-xs font-semibold text-amber-800">Inasistencias</span>
-                <span className="font-display text-lg font-extrabold text-amber-950 tabular-nums">
-                  {paseResumen.inasistencias}
-                </span>
-              </div>
-              <div className="rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-2.5 flex items-center justify-between">
-                <span className="text-xs font-semibold text-rose-800">Retiros</span>
-                <span className="font-display text-lg font-extrabold text-rose-950 tabular-nums">
-                  {paseResumen.retiros}
-                </span>
-              </div>
-              <div className="rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 flex items-center justify-between">
-                <span className="text-xs font-semibold text-slate-700">Pendientes</span>
-                <span className="font-display text-lg font-extrabold text-slate-900 tabular-nums">
-                  {paseResumen.pendientes}
-                </span>
-              </div>
+            {/* Quick status filter pills */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar lista por estado">
+              {(
+                [
+                  ['TODOS', `Todos (${paseResumen.total})`],
+                  ['ASISTIO', `Asistieron (${paseResumen.asistieron})`],
+                  ['INASISTENCIA', `Faltas (${paseResumen.inasistencias})`],
+                  ['RETIRO_BAJA', `Retiros (${paseResumen.retiros})`],
+                  ['PENDIENTE', `Pendientes (${paseResumen.pendientes})`],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setPaseEstadoFiltro(key)}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-all ${
+                    paseEstadoFiltro === key
+                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                      : 'bg-slate-100/80 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
 
             {paseLoading ? (
@@ -1423,16 +1656,105 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
 
       {/* TAB 2: SESIONES */}
       {activeTab === 'sesiones' && (
-        loading && !sesiones.length ? (
-          <TableSkeleton rows={6} cols={7} />
-        ) : (
-          <ResponsiveTable
-            caption="Programación y estado de sesiones (solo sesiones REALIZADA computan asistencias)"
-            columns={sesCols}
-            rows={sesiones}
-            rowKey={(r) => r.id_sesion}
-          />
-        )
+        <div className="space-y-5">
+          {/* 4 Summary KPI Cards */}
+          <section
+            aria-label="Resumen operativo de sesiones"
+            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+          >
+            <KpiCard
+              code="SESIONES"
+              title="Total de sesiones registradas"
+              value={sesStats.total.toLocaleString('es-PE')}
+              subtitle={idPrograma ? 'Programa filtrado' : 'Todos los programas'}
+              metaLabel="Ver todas"
+              accent="indigo"
+              Icon={Calendar}
+              onClick={() => setSesEstadoFiltro('TODAS')}
+            />
+            <KpiCard
+              code="REALIZADAS"
+              title="Sesiones habilitadas para pase de lista"
+              value={sesStats.realizadas.toLocaleString('es-PE')}
+              subtitle={`${sesStats.pctRealizadas}% del total`}
+              progressPct={sesStats.pctRealizadas}
+              metaLabel="Filtrar realizadas"
+              accent="emerald"
+              Icon={CheckCircle2}
+              onClick={() => setSesEstadoFiltro('REALIZADA')}
+            />
+            <KpiCard
+              code="PROGRAMADAS"
+              title="Sesiones pendientes de ejecución"
+              value={sesStats.programadas.toLocaleString('es-PE')}
+              subtitle="Esperando fecha de cierre"
+              metaLabel="Filtrar programadas"
+              accent="sky"
+              Icon={Clock}
+              onClick={() => setSesEstadoFiltro('PROGRAMADA')}
+            />
+            <KpiCard
+              code="SIN EJECUCIÓN"
+              title="No realizadas o canceladas"
+              value={(sesStats.noRealizadas + sesStats.canceladas).toLocaleString('es-PE')}
+              subtitle={`${sesStats.noRealizadas} no realiz. · ${sesStats.canceladas} canceladas`}
+              metaLabel="Filtrar no realizadas"
+              accent="amber"
+              Icon={AlertCircle}
+              onClick={() => setSesEstadoFiltro('NO_REALIZADA')}
+            />
+          </section>
+
+          {/* Filter & Search Bar */}
+          <section className="rounded-3xl border border-indigo-100/80 bg-white p-4 sm:p-5 shadow-card flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por estado de sesión">
+              {(
+                [
+                  ['TODAS', `Todas (${sesStats.total})`],
+                  ['REALIZADA', `Realizadas (${sesStats.realizadas})`],
+                  ['PROGRAMADA', `Programadas (${sesStats.programadas})`],
+                  ['NO_REALIZADA', `No realizadas (${sesStats.noRealizadas})`],
+                  ['CANCELADA', `Canceladas (${sesStats.canceladas})`],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSesEstadoFiltro(key)}
+                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
+                    sesEstadoFiltro === key
+                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                      : 'bg-slate-100/80 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={sesBuscar}
+                onChange={(e) => setSesBuscar(e.target.value)}
+                placeholder="Buscar programa, técnica o fecha…"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+          </section>
+
+          {loading && !sesiones.length ? (
+            <TableSkeleton rows={6} cols={7} />
+          ) : (
+            <ResponsiveTable
+              caption="Programación y estado de sesiones (solo sesiones REALIZADA computan asistencias)"
+              columns={sesCols}
+              rows={sesionesFiltradas}
+              rowKey={(r) => r.id_sesion}
+            />
+          )}
+        </div>
       )}
 
       {/* TAB 3: CORRECCIONES + EVENTOS ÍNDICE OLTP (RQ-BI-04) */}
