@@ -40,8 +40,8 @@ function createMockDb(state) {
           ],
         };
       }
-      if (normalized.startsWith('SELECT id_asignacion,estado_asignacion')) {
-        return { rows: [{ ...state.asig }] };
+      if (normalized.startsWith('SELECT id_asignacion,')) {
+        return { rows: [{ ...state.asig, hoy_lima: '2026-11-30' }] };
       }
       if (normalized.startsWith('UPDATE dbo.asignaciones')) {
         state.asig.estado_asignacion = 'ACTIVO';
@@ -55,6 +55,8 @@ function createMockDb(state) {
           estado_nuevo: 'ACTIVO',
           fecha_efectiva: params[1],
           motivo_codigo: 'REINCORPORACION',
+          id_usuario: params[2],
+          motivo_detalle: params[3],
         });
         return { rows: [] };
       }
@@ -126,9 +128,24 @@ test('A02: bloquea asistencia posterior al retiro hasta que se reincorpore', asy
     /reincorpora/i,
   );
 
-  const reinc = await service.reincorporarAsignacion(77, { fecha_reincorporacion: '2026-10-24' });
+  await assert.rejects(
+    () => service.reincorporarAsignacion(77, { fecha_reincorporacion: '2099-01-01', motivo: 'Motivo válido' }, 42),
+    /futura/i,
+  );
+  await assert.rejects(
+    () => service.reincorporarAsignacion(77, { fecha_reincorporacion: '2026-10-24', motivo: 'abc' }, 42),
+    /motivo/i,
+  );
+
+  const reinc = await service.reincorporarAsignacion(
+    77,
+    { fecha_reincorporacion: '2026-10-24', motivo: 'Solicitud de reingreso aprobada' },
+    42,
+  );
   assert.equal(reinc.asignacion.estado_asignacion, 'ACTIVO');
   assert.equal(state.historial.at(-1).motivo_codigo, 'REINCORPORACION');
+  assert.equal(state.historial.at(-1).id_usuario, 42);
+  assert.equal(state.historial.at(-1).motivo_detalle, 'Solicitud de reingreso aprobada');
 
   const ok = await service.registrarAsistencia({ id_sesion: 11, id_asignacion: 77, estado_asistencia: 'ASISTIO' });
   assert.equal(ok.estado_asignacion, 'ACTIVO');

@@ -423,10 +423,10 @@ export const api = {
       estado_asignacion: string;
       fecha_retiro: string | null;
     }>('/operacion/asistencias', body),
-  reincorporarAsignacion: (idAsignacion: number, body?: { fecha_reincorporacion?: string; motivo?: string }) =>
+  reincorporarAsignacion: (idAsignacion: number, body: { fecha_reincorporacion?: string; motivo: string }) =>
     apiPost<{ ok: boolean; mensaje: string; asignacion: { id_asignacion: number; estado_asignacion: string; fecha_retiro: string | null } }>(
       `/operacion/asignaciones/${idAsignacion}/reincorporar`,
-      body || {},
+      body,
     ),
   crearSesion: (body: {
     id_programa: number;

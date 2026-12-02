@@ -879,16 +879,22 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
   async reincorporarAsignacion(
     idAsignacion: number,
     dto: { fecha_reincorporacion?: string; motivo?: string },
+    actorId?: number,
   ) {
-    const fecha = dto.fecha_reincorporacion
-      ? String(dto.fecha_reincorporacion).slice(0, 10)
-      : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+    const motivo = dto.motivo?.trim() || '';
+    if (motivo.length < 6) {
+      throw new BadRequestException('Indique un motivo de reincorporación de al menos 6 caracteres.');
+    }
 
     const tx = await this.db.beginTransaction();
     try {
       const row = (
         await tx.client.query(
-          `SELECT id_asignacion,estado_asignacion,to_char(fecha_inscripcion,'YYYY-MM-DD') AS fecha_inscripcion,to_char(fecha_retiro,'YYYY-MM-DD') AS fecha_retiro
+          `SELECT id_asignacion,
+                  estado_asignacion,
+                  to_char(fecha_inscripcion,'YYYY-MM-DD') AS fecha_inscripcion,
+                  to_char(fecha_retiro,'YYYY-MM-DD') AS fecha_retiro,
+                  to_char(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima','YYYY-MM-DD') AS hoy_lima
            FROM dbo.asignaciones WHERE id_asignacion=$1 FOR UPDATE`,
           [idAsignacion],
         )
@@ -897,9 +903,26 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
       if (row.estado_asignacion !== 'RETIRADO') {
         throw new BadRequestException('Solo se puede reincorporar una inscripción en estado RETIRADO.');
       }
+
+      const hoyLima =
+        row.hoy_lima || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+      const fecha = dto.fecha_reincorporacion
+        ? String(dto.fecha_reincorporacion).slice(0, 10)
+        : hoyLima;
+
+      if (fecha > hoyLima) {
+        throw new BadRequestException(
+          `La fecha de reincorporación (${fecha}) no puede ser futura (hoy: ${hoyLima}).`,
+        );
+      }
       if (row.fecha_retiro && fecha < row.fecha_retiro) {
         throw new BadRequestException(
           `La fecha de reincorporación (${fecha}) no puede ser anterior al retiro (${row.fecha_retiro}).`,
+        );
+      }
+      if (row.fecha_inscripcion && fecha < row.fecha_inscripcion) {
+        throw new BadRequestException(
+          `La fecha de reincorporación (${fecha}) no puede ser anterior a la inscripción (${row.fecha_inscripcion}).`,
         );
       }
 
@@ -914,9 +937,9 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
       ).rows[0];
 
       await tx.client.query(
-        `INSERT INTO dbo.historial_estados_asignacion(id_asignacion,estado_anterior,estado_nuevo,fecha_efectiva,motivo_codigo)
-         VALUES($1,'RETIRADO','ACTIVO',CAST($2 AS DATE),'REINCORPORACION')`,
-        [idAsignacion, fecha],
+        `INSERT INTO dbo.historial_estados_asignacion(id_asignacion,estado_anterior,estado_nuevo,fecha_efectiva,motivo_codigo,id_usuario,motivo_detalle)
+         VALUES($1,'RETIRADO','ACTIVO',CAST($2 AS DATE),'REINCORPORACION',$3,$4)`,
+        [idAsignacion, fecha, actorId ?? null, motivo],
       );
 
       await tx.commit();

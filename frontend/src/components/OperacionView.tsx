@@ -189,6 +189,10 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const [paseEstadoFiltro, setPaseEstadoFiltro] = useState<'TODOS' | 'ASISTIO' | 'INASISTENCIA' | 'RETIRO_BAJA' | 'PENDIENTE'>('TODOS');
   const [savingAsigId, setSavingAsigId] = useState<number | null>(null);
   const [retiroTarget, setRetiroTarget] = useState<ParticipanteSesionRow | null>(null);
+  const [reincorpTarget, setReincorpTarget] = useState<ParticipanteSesionRow | null>(null);
+  const [reincorpFecha, setReincorpFecha] = useState<string>(() => new Date().toLocaleDateString('en-CA'));
+  const [reincorpMotivo, setReincorpMotivo] = useState<string>('');
+  const [reincorpBusy, setReincorpBusy] = useState<boolean>(false);
 
   // 2. Nueva sesión modal
   const [sesionModalOpen, setSesionModalOpen] = useState(false);
@@ -524,22 +528,37 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, canManageSessions, paseSesionId]);
 
-  const handleReincorporar = async (part: ParticipanteSesionRow) => {
-    setSavingAsigId(part.id_asignacion);
+  const openReincorporarModal = (part: ParticipanteSesionRow) => {
+    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+    setReincorpTarget(part);
+    setReincorpFecha(hoy);
+    setReincorpMotivo('');
+  };
+
+  const handleReincorporar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reincorpTarget) return;
+    setReincorpBusy(true);
+    setSavingAsigId(reincorpTarget.id_asignacion);
     try {
-      const res = await api.reincorporarAsignacion(part.id_asignacion);
+      const res = await api.reincorporarAsignacion(reincorpTarget.id_asignacion, {
+        fecha_reincorporacion: reincorpFecha,
+        motivo: reincorpMotivo.trim(),
+      });
       setPaseParticipantes((prev) =>
         prev.map((row) =>
-          row.id_asignacion === part.id_asignacion
+          row.id_asignacion === reincorpTarget.id_asignacion
             ? { ...row, estado_asignacion: res.asignacion.estado_asignacion, fecha_retiro: null }
             : row,
         ),
       );
-      showToast('success', `${part.nombres} ${part.apellidos}: inscripción reincorporada a ACTIVO.`);
+      showToast('success', `${reincorpTarget.nombres} ${reincorpTarget.apellidos}: inscripción reincorporada a ACTIVO.`);
+      setReincorpTarget(null);
       onDataMutated();
     } catch (err: any) {
       showToast('error', err.message || 'No se pudo reincorporar la inscripción.');
     } finally {
+      setReincorpBusy(false);
       setSavingAsigId(null);
     }
   };
@@ -1144,7 +1163,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               <button
                 type="button"
                 disabled={isSaving}
-                onClick={() => handleReincorporar(r)}
+                onClick={() => openReincorporarModal(r)}
                 title="Reincorporar inscripción a estado ACTIVO"
                 className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors disabled:opacity-45"
               >
@@ -2679,6 +2698,106 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               </button>
             </div>
           </div>
+        )}
+      </ModalDialog>
+
+      {/* Modal: Reincorporación explícita de estudiante retirado (A02) */}
+      <ModalDialog
+        open={Boolean(reincorpTarget)}
+        onClose={() => !reincorpBusy && setReincorpTarget(null)}
+        title="Reincorporar estudiante al programa"
+        subtitle={
+          reincorpTarget
+            ? `${reincorpTarget.codigo_estudiante} · ${reincorpTarget.nombres} ${reincorpTarget.apellidos}`
+            : undefined
+        }
+      >
+        {reincorpTarget && (
+          <form onSubmit={handleReincorporar} className="space-y-4 text-sm">
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5 text-xs text-indigo-950 space-y-1">
+              <p className="font-semibold">
+                Estado actual: RETIRADO
+                {reincorpTarget.fecha_retiro ? ` (baja el ${reincorpTarget.fecha_retiro})` : ''}
+              </p>
+              <p className="text-indigo-800/90">
+                La reincorporación reactiva la inscripción a <strong>ACTIVO</strong> y registra la fecha efectiva, el motivo y tu usuario en el historial.
+              </p>
+            </div>
+
+            <label className="block">
+              <span className="block text-xs font-semibold text-slate-700 mb-1">
+                Fecha efectiva de reincorporación
+              </span>
+              <input
+                type="date"
+                required
+                min={reincorpTarget.fecha_retiro || undefined}
+                max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' })}
+                value={reincorpFecha}
+                onChange={(e) => setReincorpFecha(e.target.value)}
+                disabled={reincorpBusy}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-800"
+              />
+            </label>
+
+            <div className="space-y-2">
+              <label htmlFor="reincorp-motivo" className="block text-xs font-semibold text-slate-700">
+                Motivo de reincorporación (obligatorio, mín. 6 caracteres)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'Solicitud de reingreso del estudiante',
+                  'Retiro registrado por error operativo',
+                  'Regularización autorizada por coordinación',
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    disabled={reincorpBusy}
+                    onClick={() => setReincorpMotivo(preset)}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                      reincorpMotivo === preset
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-800'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                id="reincorp-motivo"
+                rows={3}
+                required
+                minLength={6}
+                maxLength={500}
+                value={reincorpMotivo}
+                onChange={(e) => setReincorpMotivo(e.target.value)}
+                disabled={reincorpBusy}
+                placeholder="Describe el sustento de la reincorporación…"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-900 focus:bg-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={reincorpBusy}
+                onClick={() => setReincorpTarget(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={reincorpBusy || reincorpMotivo.trim().length < 6}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:from-violet-700 hover:to-indigo-700 disabled:opacity-50"
+              >
+                <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                {reincorpBusy ? 'Reincorporando…' : 'Confirmar reincorporación'}
+              </button>
+            </div>
+          </form>
         )}
       </ModalDialog>
 

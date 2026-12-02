@@ -187,11 +187,10 @@ export class ReincorporarAsignacionDto {
   @IsDateString()
   fecha_reincorporacion?: string;
 
-  @IsOptional()
   @IsString()
-  @MinLength(6)
+  @MinLength(6, { message: 'El motivo de reincorporación debe tener al menos 6 caracteres.' })
   @MaxLength(500)
-  motivo?: string;
+  motivo: string;
 }
 
 export class AsignarPcl5Dto {
@@ -274,8 +273,9 @@ export class OperacionController {
   reincorporarAsignacion(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ReincorporarAsignacionDto,
+    @Req() req: any,
   ) {
-    return this.operacionService.reincorporarAsignacion(id, dto);
+    return this.operacionService.reincorporarAsignacion(id, dto, req.user?.id_usuario);
   }
 
   @Get('categorias-evento')
