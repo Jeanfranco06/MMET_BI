@@ -113,6 +113,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const [opPage, setOpPage] = useState(1);
   const [opPaginacion, setOpPaginacion] = useState({ page: 1, pageSize: 25, totalRegistros: 0, totalPaginas: 1 });
   const [opLoading, setOpLoading] = useState(false);
+  const [correccionesSubTab, setCorreccionesSubTab] = useState<'oportunidades' | 'eventos'>('oportunidades');
   const [loading, setLoading] = useState(true);
 
   // Toast notifications
@@ -1974,127 +1975,248 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       {/* TAB 3: CORRECCIONES + EVENTOS ÍNDICE OLTP (RQ-BI-04) */}
       {activeTab === 'correcciones' && canCorrectEval && (
         <div className="space-y-5">
-          <section className="rounded-3xl border border-indigo-100/80 bg-white p-5 sm:p-6 shadow-card space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="font-display text-sm font-bold text-slate-900">
-                  Oportunidades de Evaluación ({opPaginacion.totalRegistros.toLocaleString('es-PE')})
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Búsqueda y paginación en servidor para localizar cualquier oportunidad PSS-10 o PCL-5.
-                </p>
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  setOpPage(1);
-                  cargarOportunidades(1);
-                }}
-                className="flex flex-wrap items-center gap-2"
-              >
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="search"
-                    placeholder="Buscar código, nombre, programa o ID…"
-                    value={opBuscar}
-                    onChange={(e) => setOpBuscar(e.target.value)}
-                    className="rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-800 w-60 focus:bg-white focus:border-indigo-500 focus:outline-none"
-                  />
-                </div>
-                <select
-                  aria-label="Filtrar por instrumento"
-                  value={opInstrumento}
-                  onChange={(e) => {
-                    setOpInstrumento(e.target.value as '' | 'PSS-10' | 'PCL-5');
-                    setOpPage(1);
-                  }}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                >
-                  <option value="">Todos los instrumentos</option>
-                  <option value="PSS-10">PSS-10</option>
-                  <option value="PCL-5">PCL-5</option>
-                </select>
-                <select
-                  aria-label="Filtrar por estado"
-                  value={opEstado}
-                  onChange={(e) => {
-                    setOpEstado(e.target.value as '' | 'PENDIENTE' | 'COMPLETADA');
-                    setOpPage(1);
-                  }}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                >
-                  <option value="">Todos los estados</option>
-                  <option value="PENDIENTE">Pendientes</option>
-                  <option value="COMPLETADA">Completadas</option>
-                </select>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
-                >
-                  Buscar
-                </button>
-              </form>
-            </div>
-
-            {opLoading || (loading && !oportunidades.length) ? (
-              <TableSkeleton rows={6} cols={6} />
-            ) : (
-              <>
-                <ResponsiveTable
-                  caption="Oportunidades de evaluación PSS-10 / PCL-5 y corrección versionada"
-                  columns={opCols}
-                  rows={oportunidades}
-                  rowKey={(r) => r.id_oportunidad}
-                />
-
-                <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-600">
-                  <span>
-                    Página <strong>{opPaginacion.page}</strong> de <strong>{opPaginacion.totalPaginas}</strong> ·{' '}
-                    {opPaginacion.totalRegistros.toLocaleString('es-PE')} registros
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={opPaginacion.page <= 1}
-                      onClick={() => setOpPage((p) => Math.max(1, p - 1))}
-                      className="rounded-lg border border-slate-200 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                    >
-                      Anterior
-                    </button>
-                    <button
-                      type="button"
-                      disabled={opPaginacion.page >= opPaginacion.totalPaginas}
-                      onClick={() => setOpPage((p) => Math.min(opPaginacion.totalPaginas, p + 1))}
-                      className="rounded-lg border border-slate-200 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                    >
-                      Siguiente
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
+          {/* 4 Summary KPI Cards */}
+          <section
+            aria-label="Resumen de evaluaciones y eventos índice"
+            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+          >
+            <KpiCard
+              code="OPORTUNIDADES"
+              title="Total filtradas en servidor"
+              value={opPaginacion.totalRegistros.toLocaleString('es-PE')}
+              subtitle={`Página ${opPaginacion.page} de ${opPaginacion.totalPaginas}`}
+              metaLabel="Ver todas"
+              accent="indigo"
+              Icon={ClipboardCheck}
+              onClick={() => {
+                setCorreccionesSubTab('oportunidades');
+                setOpEstado('');
+                setOpPage(1);
+              }}
+            />
+            <KpiCard
+              code="PENDIENTES"
+              title="Sin resultado en esta página"
+              value={oportunidades.filter((o) => !o.id_resultado).length.toLocaleString('es-PE')}
+              subtitle="Filtrar pendientes globales"
+              metaLabel="Filtrar"
+              accent="amber"
+              Icon={Clock}
+              onClick={() => {
+                setCorreccionesSubTab('oportunidades');
+                setOpEstado('PENDIENTE');
+                setOpPage(1);
+              }}
+            />
+            <KpiCard
+              code="COMPLETADAS"
+              title="Con resultado en esta página"
+              value={oportunidades.filter((o) => Boolean(o.id_resultado)).length.toLocaleString('es-PE')}
+              subtitle="Listas para corrección versionada"
+              metaLabel="Filtrar"
+              accent="emerald"
+              Icon={CheckCircle2}
+              onClick={() => {
+                setCorreccionesSubTab('oportunidades');
+                setOpEstado('COMPLETADA');
+                setOpPage(1);
+              }}
+            />
+            <KpiCard
+              code="EVENTOS ÍNDICE"
+              title="Registros clínicos confidenciales"
+              value={eventosIndice.length.toLocaleString('es-PE')}
+              subtitle="Asignación explícita PCL-5"
+              metaLabel="Abrir pestaña"
+              accent="rose"
+              Icon={ShieldAlert}
+              onClick={() => setCorreccionesSubTab('eventos')}
+            />
           </section>
 
-          {/* Panel OLTP: Eventos Índice (RQ-BI-04) */}
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-card space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/80 flex items-center justify-center">
-                  <ShieldAlert className="w-4 h-4" aria-hidden="true" />
+          {/* Sub-Tabs Switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-indigo-100/80 bg-white px-5 py-3.5 shadow-card">
+            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Secciones de evaluación y eventos">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={correccionesSubTab === 'oportunidades'}
+                onClick={() => setCorreccionesSubTab('oportunidades')}
+                className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all ${
+                  correccionesSubTab === 'oportunidades'
+                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                    : 'bg-slate-100/80 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
+                }`}
+              >
+                <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Oportunidades y Correcciones</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                    correccionesSubTab === 'oportunidades' ? 'bg-white/20 text-white' : 'bg-white text-slate-700'
+                  }`}
+                >
+                  {opPaginacion.totalRegistros.toLocaleString('es-PE')}
                 </span>
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={correccionesSubTab === 'eventos'}
+                onClick={() => setCorreccionesSubTab('eventos')}
+                className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all ${
+                  correccionesSubTab === 'eventos'
+                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                    : 'bg-slate-100/80 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
+                }`}
+              >
+                <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Eventos Índice (PCL-5)</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                    correccionesSubTab === 'eventos' ? 'bg-white/20 text-white' : 'bg-white text-slate-700'
+                  }`}
+                >
+                  {eventosIndice.length}
+                </span>
+              </button>
+            </div>
+
+            {correccionesSubTab === 'eventos' && (
+              <button
+                type="button"
+                onClick={() => openEventoModal()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:from-amber-600 hover:to-orange-600 transition-all"
+              >
+                <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
+                Registrar Evento Índice
+              </button>
+            )}
+          </div>
+
+          {correccionesSubTab === 'oportunidades' && (
+            <section className="rounded-3xl border border-indigo-100/80 bg-white p-5 sm:p-6 shadow-card space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="font-display text-sm font-bold text-slate-900">
-                    Eventos Índice Registrados
+                    Oportunidades de Evaluación ({opPaginacion.totalRegistros.toLocaleString('es-PE')})
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Registro confidencial de sucesos relevantes para seguimiento psicológico; no se incluye en reportes analíticos.
+                    Búsqueda y paginación en servidor para localizar cualquier oportunidad PSS-10 o PCL-5.
                   </p>
                 </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setOpPage(1);
+                    cargarOportunidades(1);
+                  }}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="search"
+                      placeholder="Buscar código, nombre, programa o ID…"
+                      value={opBuscar}
+                      onChange={(e) => setOpBuscar(e.target.value)}
+                      className="rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-800 w-60 focus:bg-white focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                  <select
+                    aria-label="Filtrar por instrumento"
+                    value={opInstrumento}
+                    onChange={(e) => {
+                      setOpInstrumento(e.target.value as '' | 'PSS-10' | 'PCL-5');
+                      setOpPage(1);
+                    }}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  >
+                    <option value="">Todos los instrumentos</option>
+                    <option value="PSS-10">PSS-10</option>
+                    <option value="PCL-5">PCL-5</option>
+                  </select>
+                  <select
+                    aria-label="Filtrar por estado"
+                    value={opEstado}
+                    onChange={(e) => {
+                      setOpEstado(e.target.value as '' | 'PENDIENTE' | 'COMPLETADA');
+                      setOpPage(1);
+                    }}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  >
+                    <option value="">Todos los estados</option>
+                    <option value="PENDIENTE">Pendientes</option>
+                    <option value="COMPLETADA">Completadas</option>
+                  </select>
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
+                  >
+                    Buscar
+                  </button>
+                </form>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              {opLoading || (loading && !oportunidades.length) ? (
+                <TableSkeleton rows={6} cols={6} />
+              ) : (
+                <>
+                  <ResponsiveTable
+                    caption="Oportunidades de evaluación PSS-10 / PCL-5 y corrección versionada"
+                    columns={opCols}
+                    rows={oportunidades}
+                    rowKey={(r) => r.id_oportunidad}
+                  />
+
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-600">
+                    <span>
+                      Página <strong>{opPaginacion.page}</strong> de <strong>{opPaginacion.totalPaginas}</strong> ·{' '}
+                      {opPaginacion.totalRegistros.toLocaleString('es-PE')} registros
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={opPaginacion.page <= 1}
+                        onClick={() => setOpPage((p) => Math.max(1, p - 1))}
+                        className="rounded-lg border border-slate-200 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                      >
+                        Anterior
+                      </button>
+                      <button
+                        type="button"
+                        disabled={opPaginacion.page >= opPaginacion.totalPaginas}
+                        onClick={() => setOpPage((p) => Math.min(opPaginacion.totalPaginas, p + 1))}
+                        className="rounded-lg border border-slate-200 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                      >
+                        Siguiente
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+
+          {/* Panel OLTP: Eventos Índice (RQ-BI-04) */}
+          {correccionesSubTab === 'eventos' && (
+            <section className="rounded-3xl border border-indigo-100/80 bg-white p-5 sm:p-6 shadow-card space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-9 h-9 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200/80 flex items-center justify-center">
+                    <ShieldAlert className="w-4 h-4" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <h3 className="font-display text-sm font-bold text-slate-900">
+                      Eventos Índice Registrados
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Registro confidencial de sucesos relevantes para seguimiento psicológico; no se incluye en reportes analíticos.
+                    </p>
+                  </div>
+                </div>
+
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -2107,37 +2229,29 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
                     placeholder="Filtrar por código (ej. UNT26-EST-)…"
                     value={evBuscar}
                     onChange={(e) => setEvBuscar(e.target.value)}
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 w-56 focus:bg-white focus:border-teal-500 focus:outline-none"
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 w-56 focus:bg-white focus:border-indigo-500 focus:outline-none"
                   />
                   <button
                     type="submit"
-                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
                   >
                     Filtrar
                   </button>
                 </form>
-                <button
-                  type="button"
-                  onClick={() => openEventoModal()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-amber-700 transition-colors"
-                >
-                  <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-                  Registrar Evento Índice
-                </button>
               </div>
-            </div>
 
-            {evLoading ? (
-              <TableSkeleton rows={5} cols={5} />
-            ) : (
-              <ResponsiveTable
-                caption="Eventos índice registrados para seguimiento psicológico"
-                columns={evCols}
-                rows={eventosIndice}
-                rowKey={(r) => r.id_evento_indice}
-              />
-            )}
-          </section>
+              {evLoading ? (
+                <TableSkeleton rows={5} cols={5} />
+              ) : (
+                <ResponsiveTable
+                  caption="Eventos índice registrados para seguimiento psicológico"
+                  columns={evCols}
+                  rows={eventosIndice}
+                  rowKey={(r) => r.id_evento_indice}
+                />
+              )}
+            </section>
+          )}
         </div>
       )}
 
