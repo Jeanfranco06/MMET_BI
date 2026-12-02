@@ -122,26 +122,30 @@ export class AnalyticsService {
           to_char(p.fecha_inicio,'YYYY-MM-DD') fecha_inicio,to_char(p.fecha_cierre,'YYYY-MM-DD') fecha_cierre,p.estado_programa,
           COALESCE((SELECT jsonb_agg(jsonb_build_object('id_practica',t.id_practica,'codigo_practica',t.codigo_practica,'nombre_practica',t.nombre_practica) ORDER BY t.id_practica)
             FROM dm.PuenteProgramaPractica pp JOIN dm.DimPractica t USING(sk_practica) WHERE pp.sk_programa=p.sk_programa),'[]') practicas
-        FROM dm.DimPrograma p ORDER BY p.fecha_inicio,p.id_programa
+        FROM dm.DimPrograma p WHERE p.es_actual = 1 ORDER BY p.fecha_inicio,p.id_programa
       `),
       this.db.queryDm(`
         SELECT DISTINCT facultad_o_area AS facultad
         FROM dm.DimEstudiante
+        WHERE es_actual = 1
         ORDER BY facultad_o_area
       `),
       this.db.queryDm(`
         SELECT DISTINCT ciclo_academico
         FROM dm.DimEstudiante
+        WHERE es_actual = 1
         ORDER BY ciclo_academico
       `),
       this.db.queryDm(`
         SELECT DISTINCT grupo_etario
         FROM dm.DimEstudiante
+        WHERE es_actual = 1
         ORDER BY grupo_etario
       `),
       this.db.queryDm(`
         SELECT DISTINCT sexo_codificado
         FROM dm.DimEstudiante
+        WHERE es_actual = 1
         ORDER BY sexo_codificado
       `),
       this.db.queryDm(`
@@ -150,6 +154,7 @@ export class AnalyticsService {
           nombre_categoria
         FROM dm.DimEventoIndice
         WHERE es_no_aplica = 0
+          AND es_actual = 1
         ORDER BY codigo_categoria
       `),
       this.db.queryDm(`
@@ -163,6 +168,7 @@ export class AnalyticsService {
           to_char(MIN(fecha_inicio), 'YYYY-MM-DD') AS fecha_min,
           to_char(MAX(fecha_cierre), 'YYYY-MM-DD') AS fecha_max
         FROM dm.DimPrograma
+        WHERE es_actual = 1
       `),
     ]);
 
@@ -272,8 +278,8 @@ export class AnalyticsService {
       this.db.queryDm(
         `
         SELECT
-          (SELECT COUNT(*) FROM dm.DimEstudiante) AS total_estudiantes,
-          (SELECT COUNT(*) FROM dm.DimPrograma) AS total_programas,
+          (SELECT COUNT(*) FROM dm.DimEstudiante WHERE es_actual = 1) AS total_estudiantes,
+          (SELECT COUNT(*) FROM dm.DimPrograma WHERE es_actual = 1) AS total_programas,
           (SELECT COALESCE(SUM(SesionesExigibles), 0) FROM dm.HechoContinuidad WHERE sk_tiempo_corte = @skCorte) AS sesiones_realizadas,
           (SELECT COALESCE(SUM(Asistencias), 0) FROM dm.HechoContinuidad WHERE sk_tiempo_corte = @skCorte) AS total_asistencias
         `,
