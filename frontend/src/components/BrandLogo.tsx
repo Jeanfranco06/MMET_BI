@@ -3,12 +3,14 @@
 interface BrandLogoProps {
   variant?: 'dark' | 'light';
   compact?: boolean;
+  flat?: boolean;
   subtitle?: string;
 }
 
 export function BrandLogo({
   variant = 'light',
   compact = false,
+  flat = false,
   subtitle = 'Bienestar Universitario',
 }: BrandLogoProps) {
   const isDark = variant === 'dark';
@@ -16,7 +18,7 @@ export function BrandLogo({
   return (
     <div className="flex items-center gap-3 select-none min-w-0">
       <div
-        className={`relative flex items-center justify-center w-10 h-10 rounded-xl shrink-0 shadow-sm ${
+        className={`relative flex items-center justify-center w-10 h-10 rounded-xl shrink-0 ${flat ? '' : 'shadow-sm'} ${
           isDark
             ? 'bg-gradient-to-br from-indigo-500/25 via-violet-500/20 to-blue-500/25 border border-indigo-400/30'
             : 'bg-gradient-to-br from-indigo-50 via-white to-blue-50 border border-indigo-100'
