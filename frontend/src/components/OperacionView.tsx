@@ -997,12 +997,16 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       header: 'Registro rápido',
       render: (r) => {
         const isSaving = savingAsigId === r.id_asignacion;
+        const antesDeInscripcion =
+          Boolean(r.fecha_inscripcion) &&
+          Boolean(paseSesionMeta?.fecha_sesion) &&
+          paseSesionMeta!.fecha_sesion < r.fecha_inscripcion!;
         const retiradoDespues =
           r.estado_asignacion === 'RETIRADO' &&
           Boolean(r.fecha_retiro) &&
           Boolean(paseSesionMeta?.fecha_sesion) &&
           paseSesionMeta!.fecha_sesion > r.fecha_retiro!;
-        const disableAsist = isSaving || !sesionSeleccionadaEsRealizada || retiradoDespues;
+        const disableAsist = isSaving || !sesionSeleccionadaEsRealizada || retiradoDespues || antesDeInscripcion;
         return (
           <div className="flex flex-wrap items-center gap-2">
             {/* Segmented attendance toggle */}
@@ -1016,11 +1020,13 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
                 disabled={disableAsist}
                 onClick={() => handleMarcarAsistencia(r, 'ASISTIO')}
                 title={
-                  retiradoDespues
-                    ? `Retirado el ${r.fecha_retiro}. Reincorpora primero para sesiones posteriores.`
-                    : sesionSeleccionadaEsRealizada
-                      ? `Marcar asistencia (${paseSesionMeta?.duracion_programada_min ?? 45} min)`
-                      : 'Solo disponible para sesiones en estado REALIZADA'
+                  antesDeInscripcion
+                    ? `Sesión anterior a la inscripción (${r.fecha_inscripcion}).`
+                    : retiradoDespues
+                      ? `Retirado el ${r.fecha_retiro}. Reincorpora primero para sesiones posteriores.`
+                      : sesionSeleccionadaEsRealizada
+                        ? `Marcar asistencia (${paseSesionMeta?.duracion_programada_min ?? 45} min)`
+                        : 'Solo disponible para sesiones en estado REALIZADA'
                 }
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
                   r.estado === 'ASISTIO'
@@ -1036,11 +1042,13 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
                 disabled={disableAsist}
                 onClick={() => handleMarcarAsistencia(r, 'INASISTENCIA')}
                 title={
-                  retiradoDespues
-                    ? `Retirado el ${r.fecha_retiro}. Reincorpora primero para sesiones posteriores.`
-                    : sesionSeleccionadaEsRealizada
-                      ? 'Marcar inasistencia (0 min)'
-                      : 'Solo disponible para sesiones en estado REALIZADA'
+                  antesDeInscripcion
+                    ? `Sesión anterior a la inscripción (${r.fecha_inscripcion}).`
+                    : retiradoDespues
+                      ? `Retirado el ${r.fecha_retiro}. Reincorpora primero para sesiones posteriores.`
+                      : sesionSeleccionadaEsRealizada
+                        ? 'Marcar inasistencia (0 min)'
+                        : 'Solo disponible para sesiones en estado REALIZADA'
                 }
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
                   r.estado === 'INASISTENCIA'

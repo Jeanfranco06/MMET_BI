@@ -133,3 +133,26 @@ test('A02: bloquea asistencia posterior al retiro hasta que se reincorpore', asy
   const ok = await service.registrarAsistencia({ id_sesion: 11, id_asignacion: 77, estado_asistencia: 'ASISTIO' });
   assert.equal(ok.estado_asignacion, 'ACTIVO');
 });
+
+test('A03: rechaza asistencia/inasistencia en sesión anterior a la inscripción', async () => {
+  const state = {
+    sesion: { id_sesion: 12, id_programa: 1, estado_sesion: 'REALIZADA', duracion_programada_min: 45, fecha_sesion: '2026-08-20' },
+    asig: { id_asignacion: 78, id_programa: 1, estado_asignacion: 'ACTIVO', fecha_inscripcion: '2026-09-01', fecha_retiro: null },
+    asistencias: new Map(),
+    historial: [],
+  };
+  const service = new OperacionService(createMockDb(state), {});
+
+  await assert.rejects(
+    () => service.registrarAsistencia({ id_sesion: 12, id_asignacion: 78, estado_asistencia: 'ASISTIO' }),
+    /anterior a la fecha de inscripción/i,
+  );
+  await assert.rejects(
+    () => service.registrarAsistencia({ id_sesion: 12, id_asignacion: 78, estado_asistencia: 'INASISTENCIA' }),
+    /anterior a la fecha de inscripción/i,
+  );
+
+  // RETIRO_BAJA sí se permite aunque la sesión sea anterior (fecha_retiro usa GREATEST(fechaSes, fecha_inscripcion))
+  const ret = await service.registrarAsistencia({ id_sesion: 12, id_asignacion: 78, estado_asistencia: 'RETIRO_BAJA' });
+  assert.equal(ret.estado_asignacion, 'RETIRADO');
+});

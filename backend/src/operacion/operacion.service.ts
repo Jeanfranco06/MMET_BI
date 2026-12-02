@@ -474,6 +474,7 @@ WITH instrumento AS (
         e.facultad_o_area,
         e.carrera,
         asig.estado_asignacion,
+        to_char(asig.fecha_inscripcion, 'YYYY-MM-DD') AS fecha_inscripcion,
         to_char(asig.fecha_retiro, 'YYYY-MM-DD') AS fecha_retiro,
         COALESCE(asis.estado_asistencia, 'PENDIENTE') AS estado,
         asis.minutos_asistidos
@@ -483,9 +484,10 @@ WITH instrumento AS (
         ON asis.id_asignacion = asig.id_asignacion
        AND asis.id_sesion = @idSesion
       WHERE asig.id_programa = @idPrograma
+        AND (asig.fecha_inscripcion <= CAST(@fechaSesion AS DATE) OR asis.id_asistencia IS NOT NULL)
       ORDER BY e.apellidos ASC, e.nombres ASC, e.codigo_estudiante ASC
       `,
-      { idSesion, idPrograma: Number(ses.id_programa) },
+      { idSesion, idPrograma: Number(ses.id_programa), fechaSesion: ses.fecha_sesion },
     );
 
     return {
@@ -505,6 +507,7 @@ WITH instrumento AS (
         facultad_o_area: r.facultad_o_area,
         carrera: r.carrera,
         estado_asignacion: r.estado_asignacion,
+        fecha_inscripcion: r.fecha_inscripcion || null,
         fecha_retiro: r.fecha_retiro || null,
         estado: r.estado as 'ASISTIO' | 'INASISTENCIA' | 'RETIRO_BAJA' | 'PENDIENTE',
         minutos_asistidos: r.minutos_asistidos != null ? Number(r.minutos_asistidos) : null,
@@ -596,6 +599,16 @@ WITH instrumento AS (
 
     if (
       estado !== 'RETIRO_BAJA' &&
+      asig.fecha_inscripcion &&
+      ses.fecha_sesion < asig.fecha_inscripcion
+    ) {
+      throw new BadRequestException(
+        `La sesión (${ses.fecha_sesion}) es anterior a la fecha de inscripción del estudiante (${asig.fecha_inscripcion}).`,
+      );
+    }
+
+    if (
+      estado !== 'RETIRO_BAJA' &&
       asig.estado_asignacion === 'RETIRADO' &&
       asig.fecha_retiro &&
       ses.fecha_sesion > asig.fecha_retiro
@@ -628,7 +641,11 @@ WITH anterior AS MATERIALIZED (
 ), asistencia AS (
  INSERT INTO dbo.asistencias(id_programa,id_asignacion,id_sesion,estado_asistencia,minutos_asistidos)
  SELECT @idProg,@idAsig,@idSes,@estado,@mins FROM anterior
- WHERE @estado='RETIRO_BAJA' OR anterior.estado_asignacion<>'RETIRADO' OR anterior.fecha_retiro IS NULL OR CAST(@fechaSes AS DATE)<=anterior.fecha_retiro
+ WHERE @estado='RETIRO_BAJA'
+    OR (
+      (anterior.fecha_inscripcion IS NULL OR CAST(@fechaSes AS DATE)>=anterior.fecha_inscripcion)
+      AND (anterior.estado_asignacion<>'RETIRADO' OR anterior.fecha_retiro IS NULL OR CAST(@fechaSes AS DATE)<=anterior.fecha_retiro)
+    )
  ON CONFLICT(id_asignacion,id_sesion) DO UPDATE SET estado_asistencia=EXCLUDED.estado_asistencia,minutos_asistidos=EXCLUDED.minutos_asistidos,actualizado_en=CURRENT_TIMESTAMP
  RETURNING id_asistencia
 ), actualizada AS (
@@ -646,12 +663,18 @@ WITH anterior AS MATERIALIZED (
 SELECT
  COALESCE(u.estado_asignacion,a.estado_asignacion) AS estado_asignacion,
  to_char(COALESCE(u.fecha_retiro,a.fecha_retiro),'YYYY-MM-DD') AS fecha_retiro,
+ to_char(a.fecha_inscripcion,'YYYY-MM-DD') AS fecha_inscripcion,
  EXISTS(SELECT 1 FROM asistencia) AS registrada
 FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
 `);
 
       const updatedAsig = res.recordset?.[0];
       if (!updatedAsig?.registrada) {
+        if (updatedAsig?.fecha_inscripcion && ses.fecha_sesion < updatedAsig.fecha_inscripcion) {
+          throw new BadRequestException(
+            `La sesión (${ses.fecha_sesion}) es anterior a la fecha de inscripción del estudiante (${updatedAsig.fecha_inscripcion}).`,
+          );
+        }
         throw new ConflictException(
           `El estudiante se retiró el ${updatedAsig?.fecha_retiro || 'registro previo'}. Reincorpora primero su inscripción para sesiones posteriores.`,
         );

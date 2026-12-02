@@ -243,6 +243,7 @@ export interface ParticipanteSesionRow {
   facultad_o_area: string;
   carrera: string;
   estado_asignacion: string;
+  fecha_inscripcion?: string | null;
   fecha_retiro: string | null;
   estado: EstadoAsistenciaOltp;
   minutos_asistidos: number | null;
