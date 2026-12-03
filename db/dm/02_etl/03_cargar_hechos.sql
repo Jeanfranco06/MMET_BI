@@ -48,8 +48,8 @@ BEGIN
           WHEN (
             COUNT(asis.id_asistencia) FILTER (WHERE asis.estado_asistencia = 'ASISTIO' AND s.estado_sesion = 'REALIZADA' AND s.fecha_sesion <= v_fecha_corte)::numeric
             / NULLIF(COUNT(s.id_sesion) FILTER (WHERE s.estado_sesion = 'REALIZADA' AND s.fecha_sesion >= a.fecha_inscripcion AND s.fecha_sesion <= v_fecha_corte), 0)
-          ) >= 0.70 THEN 'CONTINUA'
-          ELSE 'DESERTA'
+          ) >= 0.70 THEN 'ACTIVO'
+          ELSE 'ABANDONO'
         END AS codigo_estado_calc,
         CASE
           WHEN a.estado_asignacion = 'RETIRADO' AND a.fecha_retiro <= v_fecha_corte THEN 0::smallint
@@ -77,7 +77,7 @@ BEGIN
       dec_est.sk_estado_continuidad,
       bc.id_asignacion,
       bc.esevaluable_calc AS esevaluable,
-      CASE WHEN bc.codigo_estado_calc = 'CONTINUA' THEN 1::smallint ELSE 0::smallint END AS continua,
+      CASE WHEN bc.codigo_estado_calc IN ('ACTIVO', 'EN_RIESGO') THEN 1::smallint ELSE 0::smallint END AS continua,
       bc.sesionesexigibles,
       bc.asistencias,
       bc.inasistencias,
@@ -175,10 +175,10 @@ BEGIN
         WHEN r.id_resultado IS NOT NULL AND r.en_ventana = 1 THEN 'COMPLETADA_EN_VENTANA'
         WHEN r.id_resultado IS NOT NULL AND r.en_ventana = 0 THEN 'COMPLETADA_TARDIA'
         WHEN v_fecha_corte > op.fecha_ventana_fin THEN 'VENCIDA'
-        ELSE 'PENDIENTE'
+        ELSE 'PENDIENTE_EN_VENTANA'
       END
     )
-    WHERE op.fecha_ventana_inicio <= v_fecha_corte
+    WHERE op.aplicable = 1 AND op.fecha_ventana_inicio <= v_fecha_corte
   ) AS oltp
   ON dim.id_oportunidad = oltp.id_oportunidad
      AND dim.sk_tiempo_corte = oltp.sk_tiempo_corte

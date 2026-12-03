@@ -32,8 +32,6 @@ WITH fechas_union AS (
 SELECT
   TO_CHAR(f.fecha, 'YYYYMMDD')::int AS sk_tiempo,
   f.fecha,
-  EXTRACT(YEAR FROM f.fecha)::smallint AS anio,
-  EXTRACT(QUARTER FROM f.fecha)::smallint AS trimestre,
   EXTRACT(MONTH FROM f.fecha)::smallint AS mes,
   CASE EXTRACT(MONTH FROM f.fecha)::int
     WHEN 1 THEN 'Enero' WHEN 2 THEN 'Febrero' WHEN 3 THEN 'Marzo'
@@ -41,16 +39,9 @@ SELECT
     WHEN 7 THEN 'Julio' WHEN 8 THEN 'Agosto' WHEN 9 THEN 'Septiembre'
     WHEN 10 THEN 'Octubre' WHEN 11 THEN 'Noviembre' ELSE 'Diciembre'
   END::varchar(20) AS nombre_mes,
-  EXTRACT(DAY FROM f.fecha)::smallint AS dia,
-  EXTRACT(ISODOW FROM f.fecha)::smallint AS dia_semana,
-  CASE EXTRACT(ISODOW FROM f.fecha)::int
-    WHEN 1 THEN 'Lunes' WHEN 2 THEN 'Martes' WHEN 3 THEN 'Miércoles'
-    WHEN 4 THEN 'Jueves' WHEN 5 THEN 'Viernes' WHEN 6 THEN 'Sábado' ELSE 'Domingo'
-  END::varchar(20) AS nombre_dia,
-  EXTRACT(WEEK FROM f.fecha)::smallint AS semana_anio,
   (EXTRACT(YEAR FROM f.fecha)::text || '-' ||
     CASE WHEN EXTRACT(MONTH FROM f.fecha) <= 7 THEN 'I' ELSE 'II' END)::varchar(15) AS semestre_academico,
-  TO_CHAR(f.fecha, 'YYYY-MM-DD')::varchar(20) AS etiqueta_fecha,
+  EXTRACT(YEAR FROM f.fecha)::smallint AS anio,
   0::smallint AS es_no_aplica
 FROM fechas_union f;
 
