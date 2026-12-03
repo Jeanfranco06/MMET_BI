@@ -98,3 +98,28 @@ export class InterpretarReporteDto {
   @Type(() => GrupoReporteAiDto)
   grupos?: GrupoReporteAiDto[];
 }
+
+
+export class TableroAiFiltrosDto {
+  @IsOptional() @IsString() @MaxLength(20) semestre?: string;
+  @IsOptional() @IsString() @MaxLength(150) facultad?: string;
+  @IsOptional() @IsString() @MaxLength(30) intervencion?: string;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) programa?: number;
+  @IsOptional() @IsIn(['PSS-10','PCL-5']) instrumento?: 'PSS-10'|'PCL-5';
+  @IsOptional() @IsIn(['programa','facultad','grupo_etario']) agrupar_por?: 'programa'|'facultad'|'grupo_etario';
+  @IsOptional() @IsIn(['practica','programa']) vista?: 'practica'|'programa';
+  @IsOptional() @IsIn(['INICIAL','FINAL']) momento?: 'INICIAL'|'FINAL';
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) version_pss?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) version_pcl?: number;
+  @IsOptional() @IsString() @MaxLength(150) grupo?: string;
+  @IsOptional() @IsIn(['DISMINUYERON','SIN_CAMBIO','AUMENTARON']) direccion?: string;
+  @IsOptional() @IsString() @MaxLength(150) seleccion?: string;
+  @IsOptional() @IsIn(['TODOS','EVALUABLES','CONTINUAN','ACTIVOS']) etapa?: string;
+  @IsOptional() @IsIn(['ACTIVO','EN_RIESGO','ABANDONO','RETIRADO','NO_EVALUABLE','COMPLETADA_EN_VENTANA','COMPLETADA_TARDIA','PENDIENTE_EN_VENTANA','VENCIDA']) estado?: string;
+}
+export class InterpretarTableroDto {
+  @IsIn(['evolucion','practicas','continuidad','cumplimiento']) tab: 'evolucion'|'practicas'|'continuidad'|'cumplimiento';
+  @IsIn(['resumen','evolucion-prepost','evolucion-distribucion','intervenciones-ranking','intervenciones-meta','intervenciones-dispersion','continuidad-embudo','continuidad-estados','cumplimiento-momentos','cumplimiento-meta']) grafica: string;
+  @IsDateString() corte: string;
+  @IsOptional() @ValidateNested() @Type(() => TableroAiFiltrosDto) filtros?: TableroAiFiltrosDto;
+}

@@ -1,11 +1,20 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req } from '@nestjs/common';
 import { Roles } from '../auth/auth.guard';
-import { InterpretarEvaluacionDto, InterpretarReporteDto } from './ai.dto';
+import { InterpretarEvaluacionDto, InterpretarReporteDto, InterpretarTableroDto } from './ai.dto';
+import { DashboardAiService } from './dashboard-ai.service';
 import { AiService } from './ai.service';
 
 @Controller('ai')
 export class AiController {
-  constructor(private readonly aiService: AiService) {}
+  constructor(private readonly aiService: AiService, private readonly dashboardAi: DashboardAiService) {}
+
+  @Get('tablero/estado')
+  @Roles('ADMIN', 'DIRECCION', 'COORDINACION', 'EVALUACION')
+  estadoTablero() { return this.dashboardAi.estado(); }
+
+  @Post('interpretar-tablero')
+  @Roles('ADMIN', 'DIRECCION', 'COORDINACION', 'EVALUACION')
+  interpretarTablero(@Body() dto: InterpretarTableroDto) { return this.dashboardAi.interpretar(dto); }
 
   @Post('interpretar-evaluacion')
   @Roles('ESTUDIANTE', 'ADMIN', 'EVALUACION', 'COORDINACION', 'DIRECCION')

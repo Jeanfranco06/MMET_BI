@@ -18,6 +18,7 @@ interface ChartCardProps {
   extraHeader?: ReactNode;
   emptyFallback?: ReactNode;
   className?: string;
+  footer?: ReactNode;
 }
 
 export function ChartCard({
@@ -33,6 +34,7 @@ export function ChartCard({
   extraHeader,
   emptyFallback,
   className = '',
+  footer,
 }: ChartCardProps) {
   const chartRef = useRef<EChartBoxHandle | null>(null);
   const focusChartRef = useRef<EChartBoxHandle | null>(null);
@@ -145,6 +147,7 @@ export function ChartCard({
             )
           )}
         </div>
+        {footer}
       </div>
 
       {/* Native <dialog> Focus Mode Overlay (modern-web-guidance: dialog) */}

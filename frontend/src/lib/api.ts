@@ -512,6 +512,8 @@ export const api = {
       } | null;
       incidencias: any[];
     }>('/operacion/etl/ejecutar', fecha_corte ? { fecha_corte } : {}),
+  estadoIaTablero: () => apiGet<{proveedor: string; configurado: boolean; modelo: string}>('/ai/tablero/estado'),
+  interpretarTablero: (body: DashboardAiRequest) => apiPost<DashboardAiResult>('/ai/interpretar-tablero', {...body}),
   interpretarEvaluacion: (body: {
     id_oportunidad?: number;
     id_resultado?: number;
@@ -559,3 +561,12 @@ export const api = {
       fuente: 'llm_externo' | 'fallback_reglas';
     }>('/ai/interpretar-reporte', body),
 };
+
+export interface DashboardAiRequest {
+  tab: 'evolucion'|'practicas'|'continuidad'|'cumplimiento'; grafica: string; corte: string;
+  filtros: { semestre?: string; facultad?: string; intervencion?: string; programa?: number; instrumento?: 'PSS-10'|'PCL-5'; agrupar_por?: 'programa'|'facultad'|'grupo_etario'; vista?: 'practica'|'programa'; momento?: 'INICIAL'|'FINAL'; version_pss?: number; version_pcl?: number; grupo?: string; direccion?: string; seleccion?: string; etapa?: string; estado?: string };
+}
+export interface DashboardAiResult {
+  resumen: string; hallazgos: string[]; recomendaciones: string[]; limitaciones: string[];
+  proveedor: string; modelo: string; fuente: 'groq'; corte: string; generado_en: string; nota: string; en_cache: boolean;
+}

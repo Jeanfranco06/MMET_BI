@@ -20,11 +20,12 @@ import {
 import {
   api,
   type FiltrosResponse,
+  type DashboardAiRequest,
   type ImpactoIntervencionRow,
   type ImpactoIntervencionesResponse,
 } from '@/lib/api';
-import { AiReportButton } from './AiReportButton';
-import { ChartCard } from './ChartCard';
+import { DashboardChartCard as ChartCard, DashboardAiContext, DashboardTabSummary } from './DashboardChartCard';
+import styles from './TableroVisualView.module.css';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { InstrumentVersionFilter, useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
 import { KpiCard } from './KpiCard';
@@ -62,31 +63,31 @@ const VISUAL_TABS: Array<{
 }> = [
   {
     id: 'evolucion',
-    label: 'Evolución Estrés y Trauma',
+    label: 'Evolución',
     kpiBadge: 'KPI-01 · KPI-02',
     reportCode: 'RG-01',
     Icon: Activity,
   },
   {
-    id: 'practicas',
-    label: 'Efectividad por Intervención',
-    kpiBadge: 'KPI-05',
-    reportCode: 'RG-02',
-    Icon: Award,
-  },
-  {
     id: 'continuidad',
-    label: 'Continuidad Estudiantil',
+    label: 'Continuidad',
     kpiBadge: 'KPI-03',
     reportCode: 'RO-01',
     Icon: Users,
   },
   {
     id: 'cumplimiento',
-    label: 'Control de Evaluaciones',
+    label: 'Evaluaciones',
     kpiBadge: 'KPI-04',
     reportCode: 'RO-02',
     Icon: ClipboardCheck,
+  },
+  {
+    id: 'practicas',
+    label: 'Intervenciones',
+    kpiBadge: 'KPI-05',
+    reportCode: 'RG-02',
+    Icon: Award,
   },
 ];
 
@@ -113,6 +114,10 @@ export function TableroVisualView({
   onNavigateReport,
 }: TableroVisualViewProps) {
   const [activeTab, setActiveTab] = useState<VisualTabId>('evolucion');
+  const [aiStatus,setAiStatus]=useState<{configurado:boolean;modelo:string}|null>(null);
+  const [dataRevision,setDataRevision]=useState(0);
+  const checkAi=useCallback(async()=>{try {setAiStatus(await api.estadoIaTablero());}catch{setAiStatus(null);}},[]);
+  useEffect(()=>{void checkAi();},[checkAi]);
   const tabBaseId = useId();
   const tabRefs = useRef<Record<VisualTabId, HTMLButtonElement | null>>({
     evolucion: null,
@@ -172,23 +177,14 @@ export function TableroVisualView({
     setError(null);
     setEvCrossDim(null);
     setEvCrossDir(null);
-    api
-      .getEvolucion({
-        corte,
-        semestre: semestre || undefined,
-        facultad: facultadGlobal || undefined,
-        grupo_intervencion: practicaGlobal || undefined,
-        id_programa: programaGlobal || undefined,
-        instrumento: evInst || undefined,
-        agrupar_por: evAgrupar,
-        page: 1,
-        pageSize: 100,
-      })
-      .then((res) => {
-        if (mounted) setEvData(res);
-      })
+    fetchAllPages((page,pageSize)=>api.getEvolucion({
+      corte, semestre:semestre||undefined, facultad:facultadGlobal||undefined,
+      grupo_intervencion:practicaGlobal||undefined, id_programa:programaGlobal||undefined,
+      instrumento:evInst||undefined, agrupar_por:evAgrupar, page, pageSize,
+    }), response=>response.filas||[])
+      .then(({firstPage,rows})=>{if(mounted) setEvData({...firstPage,filas:rows});})
       .catch((e: any) => {
-        if (mounted) setError(e.message || 'Error al cargar Evolución.');
+        if (mounted) { setEvData(null); setError(e.message || 'Error al cargar Evolución.'); }
       })
       .finally(() => {
         if (mounted) setEvLoading(false);
@@ -215,7 +211,7 @@ export function TableroVisualView({
         if (mounted) setPrData(res);
       })
       .catch((e: any) => {
-        if (mounted) setError(e.message || 'Error al cargar Efectividad por Intervención.');
+        if (mounted) { setPrData(null); setError(e.message || 'Error al cargar Efectividad por Intervención.'); }
       })
       .finally(() => {
         if (mounted) setPrLoading(false);
@@ -246,7 +242,7 @@ export function TableroVisualView({
         if (mounted) setCoData(res);
       })
       .catch((e: any) => {
-        if (mounted) setError(e.message || 'Error al cargar Continuidad.');
+        if (mounted) { setCoData(null); setError(e.message || 'Error al cargar Continuidad.'); }
       })
       .finally(() => {
         if (mounted) setCoLoading(false);
@@ -273,7 +269,7 @@ export function TableroVisualView({
         if (mounted) setCuData({ ...firstPage, oportunidades: rows });
       })
       .catch((e: any) => {
-        if (mounted) setError(e.message || 'Error al cargar Control de Evaluaciones.');
+        if (mounted) { setCuData(null); setError(e.message || 'Error al cargar Control de Evaluaciones.'); }
       })
       .finally(() => {
         if (mounted) setCuLoading(false);
@@ -937,102 +933,39 @@ export function TableroVisualView({
           ? coData
           : cuData;
 
+  useEffect(()=>{setDataRevision(value=>value+1);},[evData,prData,coData,cuData]);
+  const activeLoading=activeTab==='evolucion'?evLoading:activeTab==='practicas'?prLoading:activeTab==='continuidad'?coLoading:cuLoading;
+  const aiRequest:DashboardAiRequest={tab:activeTab,grafica:'resumen',corte,filtros:{
+    semestre:semestre||undefined,facultad:facultadGlobal||undefined,
+    programa:activeTab!=='practicas'&&programaGlobal?Number(programaGlobal):undefined,
+    intervencion:activeTab==='evolucion'||activeTab==='continuidad'?practicaGlobal||undefined:undefined,
+    instrumento:activeTab==='evolucion'?evInst||undefined:activeTab==='practicas'?prInst:activeTab==='cumplimiento'?cuInst||undefined:undefined,
+    agrupar_por:activeTab==='evolucion'?evAgrupar:undefined,vista:activeTab==='practicas'?prVista:undefined,
+    momento:activeTab==='cumplimiento'?cuCrossMomento||undefined:undefined,
+    version_pss:activeTab==='evolucion'?Number(evPssVersions.value)||undefined:activeTab==='practicas'&&prInst==='PSS-10'?Number(prVersions.value)||undefined:undefined,
+    version_pcl:activeTab==='evolucion'?Number(evPclVersions.value)||undefined:activeTab==='practicas'&&prInst==='PCL-5'?Number(prVersions.value)||undefined:undefined,
+    grupo:activeTab==='evolucion'?evCrossDim||undefined:undefined,direccion:activeTab==='evolucion'?evCrossDir||undefined:undefined,
+    seleccion:activeTab==='practicas'?prCrossKey||undefined:undefined,
+    estado:activeTab==='continuidad'?coCrossEstado||undefined:activeTab==='cumplimiento'?cuCrossEstado||undefined:undefined,
+    etapa:activeTab==='continuidad'?coCrossStage||undefined:undefined,
+  }};
+  const versionsReady=activeTab==='evolucion'?(!evPssVersions.options.length||!!evPssVersions.value)&&(!evPclVersions.options.length||!!evPclVersions.value):activeTab==='practicas'?!!prVersions.value:true;
+
   return (
-    <div className="space-y-5">
-      {activeTab === 'evolucion' && <div className="grid gap-3 sm:grid-cols-2"><InstrumentVersionFilter label="PSS-10" filter={evPssVersions} /><InstrumentVersionFilter label="PCL-5" filter={evPclVersions} /></div>}
-      {activeTab === 'practicas' && <InstrumentVersionFilter label={prInst} filter={prVersions} />}
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-md bg-slate-900 text-teal-300 text-[11px] font-bold tracking-wider uppercase">
-              Tablero Visual BI
-            </span>
-            <PowerBiHintBadge />
-            <span className="text-xs text-slate-500 flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              Corte: <strong className="text-slate-700">{formatCorteEtiqueta(activeCorteData, corte)}</strong>
-            </span>
-          </div>
-          <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight mt-1">
-            Visualización Analítica Interactiva · MindMetrics BI
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Explora gráficos interactivos con filtrado cruzado, Modo Enfoque y descarga PNG. Cambia de pestaña para analizar cada proceso.
-          </p>
-          <div className="mt-2">
-            <CorteAviso meta={activeCorteData} corteSolicitado={corte} />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigateReport(activeTab)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-teal-300 hover:bg-teal-50/50 text-slate-700 hover:text-teal-800 text-xs font-semibold shadow-xs transition-colors"
-          >
-            <Table2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Ver tabla fuente en Reporte {currentTabMeta.reportCode}
-          </button>
-
-          {activeTab === 'evolucion' && (
-            <AiReportButton
-              reporte="RG-01"
-              corte={evData?.corte || corte}
-              filtros={{ semestre: semestre || 'TODOS', instrumento: evInst || 'AMBOS', agrupar_por: evAgrupar }}
-              kpis={{ pss10: evPssTotal || null, pcl5: evPclTotal || null }}
-              grupos={evFilas
-                .filter((r) => !r.suprimido && r.pares_validos >= 5)
-                .slice(0, 12)
-                .map((r) => ({ nombre: `${r.dim_clave} (${r.codigo_instrumento})`, n: r.pares_validos, instrumento: r.codigo_instrumento, valor: r.reduccion_promedio, semaforo: r.semaforo }))}
-              disabled={evLoading || !evData}
-            />
-          )}
-          {activeTab === 'practicas' && (
-            <AiReportButton
-              reporte="RG-02"
-              corte={prData?.corte || corte}
-              filtros={{ instrumento: prInst, semestre: semestre || 'TODOS', vista: prVista }}
-              kpis={{ kpi05_meta_intervenciones: prKpi05 || null, meta_operativa_pts: prMetaPts }}
-              grupos={prEvaluables.map((r) => ({ nombre: prRowKey(r), n: r.pares_validos, instrumento: prInst, valor: r.reduccion_promedio, semaforo: r.semaforo }))}
-              disabled={prLoading || !prData}
-            />
-          )}
-          {activeTab === 'continuidad' && (
-            <AiReportButton
-              reporte="RO-01"
-              corte={coData?.corte || corte}
-              filtros={{ semestre: semestre || 'TODOS', estado: coCrossEstado || 'TODOS' }}
-              kpis={coRt || null}
-              grupos={(coData?.por_programa || [])
-                .filter((p: any) => !p.suprimido && Number(p.evaluables || 0) >= 5)
-                .map((p: any) => ({ nombre: p.codigo_programa, n: Number(p.evaluables || 0), valor: p.tasa_continuidad, semaforo: p.semaforo }))}
-              disabled={coLoading || !coData}
-            />
-          )}
-          {activeTab === 'cumplimiento' && (
-            <AiReportButton
-              reporte="RO-02"
-              corte={cuData?.corte || corte}
-              filtros={{ semestre: semestre || 'TODOS', instrumento: cuInst || 'AMBOS', momento: cuCrossMomento || 'AMBOS' }}
-              kpis={cuEffectiveKpi || null}
-              grupos={
-                cuEffectiveKpi && Number(cuEffectiveKpi.elegibles || 0) >= 5
-                  ? [{ nombre: cuCrossMomento ? `Cumplimiento ${cuCrossMomento}` : 'Cumplimiento Global', n: Number(cuEffectiveKpi.elegibles || 0), valor: cuEffectiveKpi.tasa_cumplimiento, semaforo: cuEffectiveKpi.semaforo }]
-                  : []
-              }
-              disabled={cuLoading || !cuData}
-            />
-          )}
-        </div>
-      </div>
-
+    <DashboardAiContext.Provider value={{request:aiRequest,configured:!!aiStatus?.configurado,ready:!activeLoading&&!!activeCorteData&&!error&&versionsReady,revision:dataRevision,prepostInstrument:evInst||evDumbbellInst}}>
+    <div className={styles.root}>
+      <header className={styles.header}>
+        <div><p className={styles.eyebrow}>MINDMETRICS · ANALÍTICA DE BIENESTAR</p><h1>Tablero BI</h1><p>Indicadores, evidencia y recomendaciones para orientar la gestión del programa.</p></div>
+        <div className={styles.headerActions}><button type="button" onClick={()=>onNavigateReport(activeTab)}><Table2 size={16} aria-hidden="true"/>Ver reporte {currentTabMeta.reportCode}</button></div>
+      </header>
+      <div className={styles.context}><span><Calendar size={14} aria-hidden="true"/>Corte {formatCorteEtiqueta(activeCorteData,corte)}</span><span>Período {semestre||'Todos'}</span><span>{currentTabMeta.kpiBadge}</span></div>
+      <CorteAviso meta={activeCorteData} corteSolicitado={corte}/>
       {/* Accessible Single-Row Scrollable Tablist (modern-web-guidance: tabs) */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-2 pt-1.5">
+      <div className={styles.tabNavigation}>
         <div
           role="tablist"
           aria-label="Secciones del Tablero Visual BI"
-          className="flex items-center gap-1 overflow-x-auto scroll-smooth"
+          className={styles.tabList}
         >
           {VISUAL_TABS.map((tab, idx) => {
             const selected = activeTab === tab.id;
@@ -1047,6 +980,7 @@ export function TableroVisualView({
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                aria-controls={selected ? `${tabBaseId}-panel-${tab.id}` : undefined}
                 tabIndex={selected ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
@@ -1076,13 +1010,15 @@ export function TableroVisualView({
         </div>
       </div>
 
+      {activeTab==='evolucion'&&<section className={styles.versions} aria-label="Versiones de los instrumentos"><InstrumentVersionFilter label="PSS-10" filter={evPssVersions}/><InstrumentVersionFilter label="PCL-5" filter={evPclVersions}/></section>}
+      {activeTab==='practicas'&&<section className={styles.versions} aria-label="Versión del instrumento"><InstrumentVersionFilter label={prInst} filter={prVersions}/></section>}
       {error && (
         <div role="alert" className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
           {error}
         </div>
       )}
 
-      <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+      <p role="status" className={styles.scope}>
         {activeTab === 'practicas'
           ? 'Alcance: corte, semestre y facultad. Compara todos los grupos de intervención; el filtro global de intervención no se aplica para conservar el conjunto de comparación de KPI-05.'
           : activeTab === 'cumplimiento'
@@ -1093,8 +1029,8 @@ export function TableroVisualView({
       {/* PANEL 1: EVOLUCIÓN ESTRÉS Y TRAUMA (KPI-01 · KPI-02)                */}
       {/* =================================================================== */}
       {activeTab === 'evolucion' && (
-        <div role="tabpanel" aria-labelledby={`${tabBaseId}-tab-evolucion`} className="space-y-5">
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-5 py-3.5 flex flex-wrap items-center gap-4">
+        <div id={`${tabBaseId}-panel-evolucion`} role="tabpanel" aria-labelledby={`${tabBaseId}-tab-evolucion`} className="space-y-5">
+          <div className={styles.slicers}>
             <SlicerPills
               label="Instrumento"
               value={evInst}
@@ -1130,7 +1066,8 @@ export function TableroVisualView({
             }}
           />
 
-          {evLoading && !evData ? (
+<div className={styles.sectionHeading}><div><p>KPI-01 · KPI-02</p><h2>Evolución de estrés y síntomas postraumáticos</h2></div><span>Reducción del puntaje inicial al final</span></div>
+          {evLoading ? (
             <>
               <KpiGridSkeleton count={2} />
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -1153,7 +1090,7 @@ export function TableroVisualView({
                   }
                   unit={!evPssTotal?.suprimido && evPssTotal?.reduccion_promedio != null ? 'pts' : undefined}
                   subtitle={
-                    evPssTotal
+                    evPssTotal?.suprimido ? 'Muestra protegida (n < 5)' : evPssTotal
                       ? `n = ${evPssTotal.pares_validos} pares · ${evPssTotal.promedio_inicial?.toFixed(1) ?? '—'} → ${evPssTotal.promedio_final?.toFixed(1) ?? '—'}`
                       : 'Sin pares PSS-10'
                   }
@@ -1174,7 +1111,7 @@ export function TableroVisualView({
                   }
                   unit={!evPclTotal?.suprimido && evPclTotal?.reduccion_promedio != null ? 'pts' : undefined}
                   subtitle={
-                    evPclTotal
+                    evPclTotal?.suprimido ? 'Muestra protegida (n < 5)' : evPclTotal
                       ? `n = ${evPclTotal.pares_validos} pares · ${evPclTotal.promedio_inicial?.toFixed(1) ?? '—'} → ${evPclTotal.promedio_final?.toFixed(1) ?? '—'}`
                       : 'Sin pares PCL-5'
                   }
@@ -1186,8 +1123,8 @@ export function TableroVisualView({
               </section>
 
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <ChartCard
-                  className="lg:col-span-7"
+                <ChartCard aiChart="evolucion-prepost"
+                                    className="lg:col-span-7"
                   title={`Dumbbell Pre–Post (${evInst || evDumbbellInst})`}
                   subtitle="Promedio Inicial (gris) → Promedio Final (teal). Escala independiente por instrumento."
                   contextBadge={`${evDumbbellRows.length} grupos`}
@@ -1219,8 +1156,8 @@ export function TableroVisualView({
                     if (row) setEvCrossDim((prev) => (prev === row.dim_clave ? null : row.dim_clave));
                   }}
                 />
-                <ChartCard
-                  className="lg:col-span-5"
+                <ChartCard aiChart="evolucion-distribucion"
+                                    className="lg:col-span-5"
                   title="Dirección del Cambio (100 % Apilada)"
                   subtitle="Proporción de pares que disminuyeron, quedaron igual o aumentaron."
                   contextBadge={evCrossDim ? compactLabel(evCrossDim) : 'Global'}
@@ -1242,6 +1179,7 @@ export function TableroVisualView({
               </section>
             </>
           )}
+          <DashboardTabSummary/>
         </div>
       )}
 
@@ -1249,8 +1187,8 @@ export function TableroVisualView({
       {/* PANEL 2: EFECTIVIDAD POR PRÁCTICA (KPI-05)                          */}
       {/* =================================================================== */}
       {activeTab === 'practicas' && (
-        <div role="tabpanel" aria-labelledby={`${tabBaseId}-tab-practicas`} className="space-y-5">
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-5 py-3.5 flex flex-wrap items-center gap-4">
+        <div id={`${tabBaseId}-panel-practicas`} role="tabpanel" aria-labelledby={`${tabBaseId}-tab-practicas`} className="space-y-5">
+          <div className={styles.slicers}>
             <SlicerPills
               label="Instrumento"
               value={prInst}
@@ -1278,7 +1216,8 @@ export function TableroVisualView({
             onClearAll={() => setPrCrossKey(null)}
           />
 
-          {prLoading && !prData ? (
+<div className={styles.sectionHeading}><div><p>KPI-05</p><h2>Efectividad por intervención</h2></div><span>Meta: al menos 80 % de intervenciones</span></div>
+          {prLoading ? (
             <>
               <KpiGridSkeleton count={3} />
               <ChartSkeleton height={320} />
@@ -1315,8 +1254,8 @@ export function TableroVisualView({
                 />
               </section>
 
-              <ChartCard
-                title={`Ranking Horizontal (${prInst}) vs. Meta Operativa (≥ ${prMetaPts.toFixed(1)} pts)`}
+              <ChartCard aiChart="intervenciones-ranking"
+                                  title={`Ranking Horizontal (${prInst}) vs. Meta Operativa (≥ ${prMetaPts.toFixed(1)} pts)`}
                 subtitle="Barras horizontales ordenadas por reducción promedio con línea punteada de meta."
                 contextBadge={`${prEvaluables.length} evaluables`}
                 option={prChartHorizontal}
@@ -1333,8 +1272,8 @@ export function TableroVisualView({
               />
 
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <ChartCard
-                  className="lg:col-span-4"
+                <ChartCard aiChart="intervenciones-meta"
+                                    className="lg:col-span-4"
                   title="Velocímetro KPI-05"
                   subtitle="% de grupos de intervención que superan la meta operativa."
                   contextBadge={`${prKpi05?.grupos_cumplen_meta ?? 0}/${prKpi05?.grupos_evaluables ?? 0}`}
@@ -1343,8 +1282,8 @@ export function TableroVisualView({
                   ariaLabel="Velocímetro KPI-05"
                   exportFilename={`tablero_gauge_kpi05_${prInst}_${corte}.png`}
                 />
-                <ChartCard
-                  className="lg:col-span-8"
+                <ChartCard aiChart="intervenciones-dispersion"
+                                    className="lg:col-span-8"
                   title="Dispersión: Evidencia (n) vs. Reducción (pts)"
                   subtitle="Distingue técnicas con alta evidencia muestral de grupos pequeños."
                   contextBadge={`n ≥ 5 · Meta ≥ ${prMetaPts.toFixed(1)} pts`}
@@ -1363,6 +1302,7 @@ export function TableroVisualView({
               </section>
             </>
           )}
+          <DashboardTabSummary/>
         </div>
       )}
 
@@ -1370,7 +1310,7 @@ export function TableroVisualView({
       {/* PANEL 3: CONTINUIDAD ESTUDIANTIL (KPI-03)                           */}
       {/* =================================================================== */}
       {activeTab === 'continuidad' && (
-        <div role="tabpanel" aria-labelledby={`${tabBaseId}-tab-continuidad`} className="space-y-5">
+        <div id={`${tabBaseId}-panel-continuidad`} role="tabpanel" aria-labelledby={`${tabBaseId}-tab-continuidad`} className="space-y-5">
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-5 py-3.5">
             <SlicerPills
               label="Estado continuidad"
@@ -1398,7 +1338,8 @@ export function TableroVisualView({
             }}
           />
 
-          {coLoading && !coData ? (
+<div className={styles.sectionHeading}><div><p>KPI-03</p><h2>Continuidad estudiantil</h2></div><span>Meta de continuidad ≥ 80 %</span></div>
+          {coLoading ? (
             <>
               <KpiGridSkeleton count={4} />
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -1450,8 +1391,8 @@ export function TableroVisualView({
               </section>
 
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <ChartCard
-                  className="lg:col-span-7"
+                <ChartCard aiChart="continuidad-embudo"
+                                    className="lg:col-span-7"
                   title="Embudo de Retención Estudiantil"
                   subtitle="Flujo de inscritos → evaluables (≥ 3 ses.) → continúan → activos."
                   contextBadge={`${coRt?.total_registros ?? 0} registros`}
@@ -1472,8 +1413,8 @@ export function TableroVisualView({
                     else if (st) setCoCrossStage((prev) => (prev === st ? null : st));
                   }}
                 />
-                <ChartCard
-                  className="lg:col-span-5"
+                <ChartCard aiChart="continuidad-estados"
+                                    className="lg:col-span-5"
                   title="Distribución por Estado (Donut)"
                   subtitle="Clic en un segmento para resaltar estado."
                   contextBadge={`${coRt?.evaluables ?? 0} evaluables`}
@@ -1497,6 +1438,7 @@ export function TableroVisualView({
               </section>
             </>
           )}
+          <DashboardTabSummary/>
         </div>
       )}
 
@@ -1504,8 +1446,8 @@ export function TableroVisualView({
       {/* PANEL 4: CONTROL DE EVALUACIONES (KPI-04)                           */}
       {/* =================================================================== */}
       {activeTab === 'cumplimiento' && (
-        <div role="tabpanel" aria-labelledby={`${tabBaseId}-tab-cumplimiento`} className="space-y-5">
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm px-5 py-3.5 flex flex-wrap items-center gap-4">
+        <div id={`${tabBaseId}-panel-cumplimiento`} role="tabpanel" aria-labelledby={`${tabBaseId}-tab-cumplimiento`} className="space-y-5">
+          <div className={styles.slicers}>
             <SlicerPills
               label="Instrumento"
               value={cuInst}
@@ -1555,7 +1497,8 @@ export function TableroVisualView({
             }}
           />
 
-          {cuLoading && !cuData ? (
+<div className={styles.sectionHeading}><div><p>KPI-04</p><h2>Cumplimiento de evaluaciones</h2></div><span>Meta de cumplimiento ≥ 90 %</span></div>
+          {cuLoading ? (
             <>
               <KpiGridSkeleton count={4} />
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -1607,8 +1550,8 @@ export function TableroVisualView({
               </section>
 
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <ChartCard
-                  className="lg:col-span-7"
+                <ChartCard aiChart="cumplimiento-momentos"
+                                    className="lg:col-span-7"
                   title="Cumplimiento por Momento (INICIAL vs. FINAL)"
                   subtitle="Barras apiladas por estado para detectar atrasos por etapa."
                   contextBadge={`${cuOps.length} oportunidades`}
@@ -1635,8 +1578,8 @@ export function TableroVisualView({
                     }
                   }}
                 />
-                <ChartCard
-                  className="lg:col-span-5"
+                <ChartCard aiChart="cumplimiento-meta"
+                                    className="lg:col-span-5"
                   title="Velocímetro KPI-04 vs. Meta (90%)"
                   subtitle="Cumplimiento total (en ventana + tardías) de oportunidades elegibles al corte."
                   contextBadge={cuCrossMomento || 'Global'}
@@ -1648,8 +1591,10 @@ export function TableroVisualView({
               </section>
             </>
           )}
+          <DashboardTabSummary/>
         </div>
       )}
     </div>
+    </DashboardAiContext.Provider>
   );
 }
