@@ -319,6 +319,9 @@ export const api = {
         evaluaciones_disponibles: number;
       }>
     >('/auth/students-ready-for-account'),
+  getUsers: (params: {buscar?:string;rol?:string;activo?:string;page?:number;pageSize?:number}) => apiGet<UserAccountsResponse>('/auth/users',params),
+  createUser: (body: {username:string;password:string;role:string;studentId?:number}) => apiPost<{ok:boolean}>('/auth/users',body),
+  getEtlHistory: (id_ejecucion?:number) => apiGet<EtlHistoryResponse>('/operacion/etl/historial',{id_ejecucion}),
   createStudentUser: (body: { username: string; password: string; studentId: number }) =>
     apiPost<{ ok: boolean }>('/auth/users', { ...body, role: 'ESTUDIANTE' }),
   getMyEvaluations: () => apiGet<any[]>('/estudiante/evaluaciones'),
@@ -571,3 +574,11 @@ export interface DashboardAiResult {
   resumen: string; hallazgos: string[]; recomendaciones: string[]; limitaciones: string[];
   proveedor: string; modelo: string; fuente: 'groq'; corte: string; generado_en: string; nota: string; en_cache: boolean;
 }
+
+export interface UserAccount {
+  id_usuario:number;nombre_usuario:string;rol:string;activo:number;creado_en:string;id_estudiante:number|null;
+  codigo_estudiante:string|null;nombres:string|null;apellidos:string|null;correo_institucional:string|null;ultimo_acceso:string|null;
+}
+export interface UserAccountsResponse {usuarios:UserAccount[];resumen:{total:number;activas:number;inactivas:number;estudiantes:number};paginacion:{page:number;pageSize:number;totalRegistros:number;totalPaginas:number};}
+export interface EtlExecution {id_ejecucion_etl:number;fecha_corte:string;inicio_ejecucion:string;fin_ejecucion:string|null;estado:string;filas_continuidad:number;filas_cumplimiento:number;filas_resultados:number;incidencias_detectadas:number;mensaje:string|null;}
+export interface EtlHistoryResponse {ejecuciones:EtlExecution[];incidencias:{id_incidencia:number;regla_codigo:string;severidad:string;entidad_origen:string;id_registro_origen:number|null;detalle:string}[];id_ejecucion_seleccionada:number|null;}

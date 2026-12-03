@@ -9,7 +9,9 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
+import { useNotifications } from './NotificationProvider';
 import { api } from '@/lib/api';
+import { SectionLoading } from './SectionLoading';
 import { BrandLogo } from './BrandLogo';
 import { StudentEvaluationOverview } from './StudentEvaluationOverview';
 import type { EvaluationOpportunity } from '@/lib/evaluation-pairs';
@@ -63,14 +65,20 @@ function syncEvaluationUrl(id: number | null, mode: 'push' | 'replace' = 'push')
 }
 
 export function StudentEvaluations({ username, onLogout }: { username: string; onLogout: () => void }) {
+  const notify = useNotifications();
+  function setMessage(value: string | null) { setMessageState(value); if (value) notify({ type: 'success', text: value }); }
+  function setError(value: string | null) { setErrorState(value); if (value) notify({ type: 'error', text: value }); }
+  const [navigationTick, setNavigationTick] = useState(0);
+  const [openingId, setOpeningId] = useState<number | null>(null);
+  const openRequest = useRef(0);
   const [opportunities, setOpportunities] = useState<EvaluationOpportunity[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [form, setForm] = useState<FormModel | null>(null);
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [busy, setBusy] = useState(false);
   const [draftState, setDraftState] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [message, setMessageState] = useState<string | null>(null);
+  const [error, setErrorState] = useState<string | null>(null);
   const [aiFeedback, setAiFeedback] = useState<AiEvalResult | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
 
@@ -107,6 +115,7 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
         dirtyRef.current = false;
       } catch {
         setDraftState('idle');
+        setError('No se pudo guardar el borrador automáticamente. Guarda tus respuestas antes de salir.');
       }
     }, 1200);
 
@@ -116,6 +125,9 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
   }, [answers, form]);
 
   const open = useCallback(async (id: number, updateHistory = true) => {
+    const request = ++openRequest.current;
+    setNavigationTick(tick => tick + 1);
+    setOpeningId(id);
     setError(null);
     setMessage(null);
     setAiFeedback(null);
@@ -123,19 +135,26 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
     dirtyRef.current = false;
     try {
       const next = (await api.getMyEvaluation(id)) as FormModel;
+      if (request !== openRequest.current) return;
       setForm(next);
       setAnswers(Object.fromEntries(next.respuestas.map((a) => [a.numero_item, a.valor])));
       if (updateHistory && readEvaluationIdFromUrl() !== id) {
         syncEvaluationUrl(id, 'push');
       }
     } catch (e: any) {
+      if (request !== openRequest.current) return;
       setForm(null);
       setError(e.message);
       if (!updateHistory) syncEvaluationUrl(null, 'replace');
+    } finally {
+      if (request === openRequest.current) setOpeningId(null);
     }
   }, []);
 
   const closeForm = useCallback((updateHistory = true) => {
+    ++openRequest.current;
+    setOpeningId(null);
+    setNavigationTick(tick => tick + 1);
     setForm(null);
     dirtyRef.current = false;
     if (updateHistory && readEvaluationIdFromUrl() !== null) {
@@ -153,8 +172,7 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
       if (targetId) {
         open(targetId, false);
       } else {
-        setForm(null);
-        dirtyRef.current = false;
+        closeForm(false);
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -239,6 +257,7 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
       setMessage(
         `Evaluación ${instrumento} (${momento}) registrada con éxito. Puntaje calculado en el servidor: ${result.puntaje_total} pts.`,
       );
+      setNavigationTick(tick => tick + 1);
       setForm(null);
       dirtyRef.current = false;
       syncEvaluationUrl(null, 'replace');
@@ -285,6 +304,7 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
       </header>
 
       <main id="main-content" className={questionnaireStyles.portalMain}>
+        <SectionLoading resetKey={String(navigationTick)} loading={loadingList || openingId !== null} label={openingId !== null || form ? "Preparando tu cuestionario" : "Cargando tus evaluaciones"}>
         {error && (
           <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
             {error}
@@ -410,6 +430,7 @@ export function StudentEvaluations({ username, onLogout }: { username: string; o
         ) : (
           <StudentEvaluationOverview opportunities={opportunities} loading={loadingList} onOpen={open} />
         )}
+        </SectionLoading>
       </main>
     </div>
   );

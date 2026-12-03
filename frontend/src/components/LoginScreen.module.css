@@ -1,11 +1,11 @@
 .page {
-  --login-accent: #4f46e5;
-  --login-ink: #22243b;
+  --login-accent: #468ee5;
+  --login-ink: #222d3b;
   --login-muted: #686e83;
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
   min-height: 100dvh;
-  background: #fcfcff;
+  background: #fcfdff;
   color: var(--login-ink);
 }
 .campus {
@@ -29,7 +29,7 @@
 }
 .brand { padding: 2.75rem 3.25rem; }
 .wordmark { display: flex; align-items: center; gap: 0.7rem; font-family: var(--font-jakarta), sans-serif; font-size: clamp(2.125rem, 1rem + 2.7vw, 3.375rem); font-weight: 800; letter-spacing: -0.06em; line-height: 1.2; }
-.brandDot { color: #b9b9ff; }
+.brandDot { color: #b9d9ff; }
 .bi { align-self: flex-start; margin-top: 0.3rem; padding: 0.35rem 0.45rem; border: 1px solid rgb(255 255 255 / 65%); border-radius: 0.3rem; font-size: 0.6875rem; letter-spacing: 0.06em; line-height: 1; }
 .brandDescription { margin-top: 0.65rem; color: #fff; font-size: 0.75rem; letter-spacing: 0.015em; line-height: 1.6; }
 .campusContent { padding: 6rem 3.25rem 2.5rem; }
@@ -76,7 +76,7 @@
 .passwordToggle:hover { background: #e7e9fb; color: var(--login-accent); }
 .input:focus-visible, .passwordToggle:focus-visible, .submit:focus-visible { outline: 2px solid var(--login-accent); outline-offset: 3px; }
 .submit { display: flex; align-items: center; justify-content: space-between; min-height: 3.25rem; margin-top: 0.25rem; padding: 0.85rem 1.25rem; border: 1px solid transparent; border-radius: 0.9rem; background: var(--login-accent); color: #fff; font-size: 0.875rem; font-weight: 600; transition: background-color 160ms ease; }
-.submit:hover:not(:disabled) { background: #3f35c4; }
+.submit:hover:not(:disabled) { background: #3575c4; }
 .submitArrow { padding-left: 0; transition: transform 180ms ease; }
 .submit:hover:not(:disabled) .submitArrow { transform: translateX(4px); }
 .submit:disabled { opacity: 0.65; cursor: wait; }

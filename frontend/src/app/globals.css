@@ -3,10 +3,10 @@
 @tailwind utilities;
 
 :root {
-  --accent: #4f46e5;
-  --accent-bright: #6366f1;
+  --accent: #2563eb;
+  --accent-bright: #3b82f6;
   --accent-soft: #eef2ff;
-  --ai-accent: #6366f1;
+  --ai-accent: #63a3f1;
   --surface: #ffffff;
   --canvas: #f4f6fc;
   --sidebar-bg: #ffffff;
@@ -21,7 +21,7 @@
 body {
   background-color: var(--canvas);
   background-image:
-    radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.07) 0px, transparent 48%),
+    radial-gradient(at 0% 0%, rgba(99, 163, 241, 0.07) 0px, transparent 48%),
     radial-gradient(at 100% 0%, rgba(59, 130, 246, 0.06) 0px, transparent 45%);
   background-attachment: fixed;
   color: var(--ink);
@@ -375,3 +375,34 @@ dialog.mwg-nav-drawer:modal {
 .mwg-field :is(input, select, textarea):user-valid {
   border-color: var(--success);
 }
+
+/* SweetAlert2: one blue theme for both portals, inside the native top layer. */
+.mindmetrics-alert-host:modal {
+  position: fixed; inset: 0; inline-size: 100%; max-inline-size: none;
+  block-size: 100dvh; max-block-size: none; padding: 0; margin: 0;
+  border: 0; background: transparent; color: #213c5b; color-scheme: light;
+  overflow: auto; overscroll-behavior: contain;
+}
+.mindmetrics-alert-host::backdrop { background: #1c355b66; backdrop-filter: blur(4px); overflow: hidden; overscroll-behavior: contain; }
+.mindmetrics-alert-host .mindmetrics-swal-container { padding: 24px 16px; background: transparent; }
+.mindmetrics-alert-host .mindmetrics-swal {
+  inline-size: min(460px, calc(100dvw - 32px)); max-inline-size: 100%;
+  border: 1px solid #d8e5f5; border-radius: 26px; padding: 20px 24px 26px;
+  background: #fff; color: #334e70; font-family: var(--font-inter), sans-serif;
+  box-shadow: 0 20px 70px #17396724;
+}
+.mindmetrics-alert-host .mindmetrics-swal-title { padding: 16px 0 0; font-family: var(--font-jakarta), sans-serif; font-size: clamp(1.25rem, 1rem + .5vw, 1.5rem); font-weight: 800; color: #1e3a5f; }
+.mindmetrics-alert-host .mindmetrics-swal-text { margin: 14px 0 0; padding: 0 8px; color: #526780; font-size: .875rem; line-height: 1.8; overflow-wrap: anywhere; }
+.mindmetrics-alert-host .swal2-icon { margin-top: 18px; }
+.mindmetrics-alert-host .swal2-actions { margin: 24px 0 0; }
+.mindmetrics-alert-host .mindmetrics-swal-confirm {
+  min-block-size: 46px; padding: 12px 32px; border: 1px solid #2563eb;
+  border-radius: 13px; background: #2563eb; color: #fff; font-size: .8125rem;
+  font-weight: 700; cursor: pointer;
+}
+.mindmetrics-alert-host .mindmetrics-swal-confirm:hover { background: #1d4ed8; border-color: #1d4ed8; }
+.mindmetrics-alert-host .mindmetrics-swal-close { inline-size: 38px; block-size: 38px; margin: 12px; border-radius: 11px; background: #f0f6fd; color: #5c7595; font-size: 24px; }
+.mindmetrics-alert-host .mindmetrics-swal-close:hover { background: #e0edfc; color: #1d4ed8; }
+.mindmetrics-alert-host button:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .mindmetrics-alert-host *, .mindmetrics-alert-host *::before, .mindmetrics-alert-host *::after { animation: none !important; transition: none !important; } }
+@media (forced-colors: active) { .mindmetrics-alert-host .mindmetrics-swal { border: 2px solid CanvasText; } }

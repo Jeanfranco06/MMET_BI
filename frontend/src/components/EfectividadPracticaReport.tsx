@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
-import { Calendar, CheckCircle2, Filter, Info, RotateCcw, XCircle } from 'lucide-react';
+import { CheckCircle2, Info, RotateCcw, XCircle } from 'lucide-react';
 import {
   api,
   type FiltrosResponse,
@@ -13,10 +13,12 @@ import { practiceName } from '@/lib/program-practice';
 import { AiReportButton } from './AiReportButton';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { useCutCatalog } from './useCutCatalog';
-import { InstrumentVersionFilter, useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
+import { useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
 import { SemaforoBadge } from './SemaforoBadge';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
+import { ReportHeader } from './ReportHeader';
+import { ReportFilters } from './ReportFilters';
 import styles from './AnalyticalReport.module.css';
 import { InterventionOverview } from './ReportHighlights';
 
@@ -109,7 +111,7 @@ export function EfectividadPracticaReport({
     [data, vista],
   );
 
-  const versions = useInstrumentVersion(data?.por_intervencion || []);
+  const versions = useInstrumentVersion(data?.por_intervencion || [], instrumento);
   const filas = allFilas.filter(r => String(r.sk_instrumento) === versions.value);
   const kpi05 = data?.kpi05_por_version?.find(r => String(r.sk_instrumento) === versions.value);
   const metaPts = data?.meta_operativa_pts ?? (instrumento === 'PSS-10' ? 4 : 10);
@@ -214,9 +216,8 @@ export function EfectividadPracticaReport({
 
   return (
     <div className={styles.root}>
-      <header className={styles.header}>
-        <div><p className={styles.eyebrow}>RG-02 · REPORTE GERENCIAL</p><h1>Intervenciones del programa</h1><p>Compara la reducción observada por intervención y programa.</p></div>
-        <div className={styles.headerActions}><AiReportButton
+      <ReportHeader code="RG-02" kind="GERENCIAL" title="Intervenciones del programa" description="Compara la reducción observada por intervención y programa." semester={semestre} cutLabel={formatCorteEtiqueta(data,corte)} target={`${instrumento} · Meta de reducción ≥ ${metaPts} pts`}>
+        <AiReportButton
           reporte="RG-02"
           corte={data?.corte || corte}
           filtros={{
@@ -242,19 +243,12 @@ export function EfectividadPracticaReport({
               semaforo: r.semaforo,
             }))}
           disabled={loading || !data}
-        /></div>
-      </header>
-      <div className={styles.context}><span>Período {semestre || 'Todos'}</span><span><Calendar size={14} aria-hidden="true" />Corte: {formatCorteEtiqueta(data,corte)}</span><span>{instrumento} · Meta de reducción ≥ {metaPts} pts</span></div>
+        />
+      </ReportHeader>
       <CorteAviso meta={data} corteSolicitado={corte}/>
 
       {/* Compact Official Filter Panel */}
-      <section className={styles.filters} aria-label="Filtros del reporte">
-        <div className={styles.filterHeading}>
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
-            <Filter className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-            Filtros de análisis
-          </div>
-          <button
+      <ReportFilters action={<button
             type="button"
             onClick={() => {
               setInstrumento('PSS-10');
@@ -265,8 +259,8 @@ export function EfectividadPracticaReport({
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Restablecer
-          </button>
-        </div>
+          </button>}>
+
 
         <div className={styles.filterGrid}>
           <div>
@@ -324,7 +318,7 @@ export function EfectividadPracticaReport({
             </select>
           </div>
         </div>
-      </section>
+      </ReportFilters>
 
       {(error || catalogError) && (
         <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
@@ -332,7 +326,6 @@ export function EfectividadPracticaReport({
         </div>
       )}
 
-      <section className={styles.versions} aria-label="Versión del instrumento"><InstrumentVersionFilter label={instrumento} filter={versions} /></section>
       <InterventionOverview kpi={kpi05} rows={filas} loading={loading} instrument={instrumento} view={vista} meta={metaPts}/>
       <div className={styles.tableSection}>
       {loading ? (
@@ -341,8 +334,8 @@ export function EfectividadPracticaReport({
         <PowerDataTable
           title={
             vista === 'practica'
-              ? `Matriz Oficial RG-02 · Efectividad por Intervención (${instrumento})`
-              : `Matriz Oficial RG-02 · Efectividad por Programa / Cohorte (${instrumento})`
+              ? `Detalle de efectividad por intervención (${instrumento})`
+              : `Detalle de efectividad por programa (${instrumento})`
           }
           subtitle="Ordena por reducción o evidencia muestral, busca rápidamente o exporta a Excel (CSV UTF-8)."
           caption={`Tabla oficial RG-02 comparativa de efectividad por ${vista} en ${instrumento}`}

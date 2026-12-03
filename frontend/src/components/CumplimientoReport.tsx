@@ -1,14 +1,12 @@
 'use client';
 import { useCutCatalog } from './useCutCatalog';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type ColumnDef, type SortingState } from '@tanstack/react-table';
 import {
   AlertTriangle,
-  Calendar,
   CheckCircle2,
   Clock,
-  Filter,
   Info,
   RotateCcw,
   XCircle,
@@ -18,6 +16,10 @@ import { AiReportButton } from './AiReportButton';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
+import { ReportHeader } from './ReportHeader';
+import { ReportFilters } from './ReportFilters';
+import { OperationalReportOverview } from './OperationalReportOverview';
+import styles from './AnalyticalReport.module.css';
 import { fetchAllPages } from '@/lib/fetch-all-pages';
 
 interface CumplimientoReportProps {
@@ -92,6 +94,7 @@ function EstadoEvaluacionBadge({ estado }: { estado: string }) {
 }
 
 export function CumplimientoReport({ filtros, corteInicial, semestre }: CumplimientoReportProps) {
+  const uid=useId();
   const [corte, setCorte] = useState(corteInicial);
   const { data: cutCatalog, error: catalogError } = useCutCatalog(corte);
   const [idPrograma, setIdPrograma] = useState('');
@@ -135,7 +138,7 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
       });
       if (request === latestRequest.current) setData(res);
     } catch (e: any) {
-      if (request === latestRequest.current) setError(e.message || 'No se pudo cargar el reporte RO-02.');
+      if (request === latestRequest.current) { setData(null); setError(e.message || 'No se pudo cargar el reporte RO-02.'); }
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
@@ -177,7 +180,7 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
         header: 'Estudiante',
         cell: ({ row }) => (
           <div>
-            <div className="font-bold text-slate-900 tabular-nums">
+            <div className={styles.studentCode}>
               {row.original.codigo_estudiante}
             </div>
             <div className="text-[11px] text-slate-500">{row.original.facultad}</div>
@@ -188,9 +191,7 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
         accessorKey: 'codigo_programa',
         header: 'Programa',
         cell: ({ row }) => (
-          <span className="font-semibold text-slate-800">
-            {compactPrograma(row.original.codigo_programa)}
-          </span>
+          <div className={styles.cellIdentity}><strong>{compactPrograma(row.original.codigo_programa)}</strong><small>{row.original.codigo_programa}</small></div>
         ),
       },
       {
@@ -198,7 +199,7 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
         accessorFn: (r) => `${r.codigo_instrumento} ${r.momento}`,
         header: 'Instrumento / Momento',
         cell: ({ row }) => (
-          <div className="flex items-center gap-1.5">
+          <div className={styles.cellTags}>
             <span
               className={`px-2 py-0.5 rounded-md text-xs font-bold ${
                 row.original.codigo_instrumento === 'PSS-10'
@@ -216,14 +217,9 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
       },
       {
         accessorKey: 'fecha_prevista',
-        header: 'Prevista / Realizada',
+        header: 'Fechas de evaluación',
         cell: ({ row }) => (
-          <div className="text-xs tabular-nums">
-            <div className="text-slate-600">Prev: {formatFechaEs(row.original.fecha_prevista)}</div>
-            <div className="text-slate-900 font-semibold">
-              Real: {formatFechaEs(row.original.fecha_realizacion)}
-            </div>
-          </div>
+          <div className={styles.datePair}><span><small>Prevista</small><strong>{formatFechaEs(row.original.fecha_prevista)}</strong></span><span><small>Realizada</small><strong>{formatFechaEs(row.original.fecha_realizacion)}</strong></span></div>
         ),
       },
       {
@@ -266,36 +262,8 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
   );
 
   return (
-    <div className="space-y-5">
-      {/* Official Report Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold tracking-wider uppercase">
-              RO-02 · Reporte Operativo
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
-              Semestre: {semestre || 'Todos'}
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
-              KPI-04 · Meta ≥ 90.0%
-            </span>
-            <span className="text-xs text-slate-500 flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              Corte: <strong className="text-slate-700">{formatCorteEtiqueta(data, corte)}</strong>
-            </span>
-          </div>
-          <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight mt-1">
-            Control de Evaluaciones y Cumplimiento (en ventana y tardías)
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Reporte nominal oficial de oportunidades de evaluación PSS-10 y PCL-5 (INICIAL / FINAL), ventana de aplicación y validación de pares.
-          </p>
-          <div className="mt-2">
-            <CorteAviso meta={data} corteSolicitado={corte} />
-          </div>
-        </div>
-
+    <div className={styles.root}>
+      <ReportHeader code="RO-02" kind="OPERATIVO" title="Evaluaciones y cumplimiento" description="Revisa oportunidades, fechas y resultados de PSS-10 y PCL-5." semester={semestre} cutLabel={formatCorteEtiqueta(data,corte)} target={"KPI-04 · Meta de cumplimiento ≥ 90 %"}>
         <AiReportButton
           reporte="RO-02"
           corte={data?.corte || corte}
@@ -324,16 +292,11 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
           }
           disabled={loading || !data}
         />
-      </div>
+      </ReportHeader>
+      <CorteAviso meta={data} corteSolicitado={corte}/>
 
       {/* Compact Official Filter Panel */}
-      <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
-            <Filter className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" />
-            Filtros del Reporte RO-02
-          </div>
-          <button
+      <ReportFilters action={<button
             type="button"
             onClick={() => {
               setIdPrograma('');
@@ -342,136 +305,49 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
               setMomento('');
               setCategoriaEvento('');
               setEstado('');
+              setBuscar('');
+              setPage(1);
             }}
             className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Limpiar filtros
-          </button>
-        </div>
+          </button>}>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3">
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Fecha de corte
-            </label>
-            <input
-              type="date"
-              value={corte}
-              onChange={(e) => setCorte(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Instrumento
-            </label>
-            <select
-              value={instrumento}
-              onChange={(e) => setInstrumento(e.target.value as '' | 'PSS-10' | 'PCL-5')}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Ambos</option>
-              <option value="PSS-10">PSS-10</option>
-              <option value="PCL-5">PCL-5</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Momento
-            </label>
-            <select
-              value={momento}
-              onChange={(e) => setMomento(e.target.value as '' | 'INICIAL' | 'FINAL')}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todos</option>
-              <option value="INICIAL">INICIAL</option>
-              <option value="FINAL">FINAL</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Estado
-            </label>
-            <select
-              value={estado}
-              onChange={(e) => setEstado(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todos</option>
-              <option value="COMPLETADA_EN_VENTANA">En ventana</option>
-              <option value="COMPLETADA_TARDIA">Tardía</option>
-              <option value="PENDIENTE_EN_VENTANA">Pendiente</option>
-              <option value="VENCIDA">Vencida</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Programa
-            </label>
-            <select
-              value={idPrograma}
-              onChange={(e) => setIdPrograma(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todos</option>
-              {programasFiltrados.map((p) => (
-                <option key={p.id_programa} value={String(p.id_programa)}>
-                  {p.codigo_programa}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Facultad / Área
-            </label>
-            <select
-              value={facultad}
-              onChange={(e) => setFacultad(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todas</option>
-              {(cutCatalog?.facultades || []).map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Evento (PCL-5)
-            </label>
-            <select
-              value={categoriaEvento}
-              onChange={(e) => setCategoriaEvento(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todas</option>
-              {(cutCatalog?.categoriasEvento || []).map((c) => (
-                <option key={c.codigo_categoria} value={c.codigo_categoria}>
-                  {c.codigo_categoria} · {c.nombre_categoria}
-                </option>
-              ))}
-            </select>
-          </div>
+
+
+        <div className={styles.filterGrid}>
+          <div><label htmlFor={uid+'-cut'}>Fecha de corte</label><input id={uid+'-cut'} name="fecha_corte" type="date" value={corte} onChange={e=>setCorte(e.target.value)}/></div>
+          <div><label htmlFor={uid+'-instrument'}>Instrumento</label><select id={uid+'-instrument'} name="instrumento" value={instrumento} onChange={e=>setInstrumento(e.target.value as typeof instrumento)}><option value="">Ambos instrumentos</option><option value="PSS-10">PSS-10</option><option value="PCL-5">PCL-5</option></select></div>
+          <div><label htmlFor={uid+'-moment'}>Momento de evaluación</label><select id={uid+'-moment'} name="momento" value={momento} onChange={e=>setMomento(e.target.value as typeof momento)}><option value="">Inicial y final</option><option value="INICIAL">Inicial</option><option value="FINAL">Final</option></select></div>
+          <div><label htmlFor={uid+'-program'}>Código del programa</label><select id={uid+'-program'} name="programa" value={idPrograma} onChange={e=>setIdPrograma(e.target.value)}><option value="">Todos los programas</option>{programasFiltrados.map(value=><option key={value.id_programa} value={String(value.id_programa)}>{value.codigo_programa}</option>)}</select></div>
         </div>
-      </section>
+        {idPrograma&&<p className={styles.selectedProgram}><strong>Programa seleccionado</strong>{programasFiltrados.find(value=>String(value.id_programa)===idPrograma)?.nombre_programa}</p>}
+        <details className={styles.advanced}>
+          <summary>Filtros adicionales <span>{[facultad,categoriaEvento,estado].filter(Boolean).length?[facultad,categoriaEvento,estado].filter(Boolean).length+' activos':'Facultad, estado y categoría del evento'}</span></summary>
+          <div className={styles.advancedFilters}>
+            <div><label htmlFor={uid+'-faculty'}>Facultad / Área</label><select id={uid+'-faculty'} name="facultad" value={facultad} onChange={e=>setFacultad(e.target.value)}><option value="">Todas las facultades</option>{(cutCatalog?.facultades||[]).map(value=><option key={value} value={value}>{value}</option>)}</select></div>
+            <div><label htmlFor={uid+'-state'}>Estado de evaluación</label><select id={uid+'-state'} name="estado_evaluacion" value={estado} onChange={e=>setEstado(e.target.value)}><option value="">Todos los estados</option><option value="COMPLETADA_EN_VENTANA">Completada en ventana</option><option value="COMPLETADA_TARDIA">Completada tardía</option><option value="PENDIENTE_EN_VENTANA">Pendiente en ventana</option><option value="VENCIDA">Vencida</option></select></div>
+            <div><label htmlFor={uid+'-event'}>Evento índice (PCL-5)</label><select id={uid+'-event'} name="categoria_evento" value={categoriaEvento} onChange={e=>setCategoriaEvento(e.target.value)}><option value="">Todas las categorías</option>{(cutCatalog?.categoriasEvento||[]).map(value=><option key={value.codigo_categoria} value={value.codigo_categoria}>{value.nombre_categoria}</option>)}</select></div>
+          </div>
+        </details>
+      </ReportFilters>
 
       {(error || catalogError) && (
         <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
-          {error}
+          {error || catalogError}
         </div>
       )}
 
+      <OperationalReportOverview kind="evaluaciones" summary={rt} loading={loading}/>
+      <div className={styles.tableSection} aria-busy={loading}>
+      <p className={styles.tableStatus} role="status">{loading?'Actualizando registros…':(paginacion?.totalRegistros||0).toLocaleString('es-PE')+' registros encontrados'}</p>
       {/* Main Analytical Table */}
       {loading && !data ? (
         <TableSkeleton rows={8} />
       ) : (
         <PowerDataTable
-          title="Matriz Oficial RO-02 · Registro de Oportunidades de Evaluación"
+          title="Detalle de oportunidades de evaluación"
           subtitle="Ordena en el servidor. La búsqueda limita filas y CSV; KPI e interpretación conservan los filtros del reporte."
           caption="Tabla operativa RO-02 de control de evaluaciones PSS-10 y PCL-5"
           data={oportunidades}
@@ -502,7 +378,9 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
         />
       )}
 
-      <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-slate-100/80 border border-slate-200/80 text-xs text-slate-600">
+      </div>
+
+      <div className={styles.note}>
         <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
         <p>
           <strong>Trazabilidad psicométrica:</strong> Solo las parejas con evaluación INICIAL y FINAL completadas en ventana conforman un <strong>Par válido</strong> para RG-01 y RG-02. Para ver el gráfico apilado por momento y el velocímetro KPI-04, visita el <strong>Tablero Visual BI</strong>.

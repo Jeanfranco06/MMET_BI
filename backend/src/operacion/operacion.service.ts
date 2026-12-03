@@ -1245,6 +1245,16 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
   // INICIO DEL ETL: el controlador delega aquí y este método llama al coordinador EtlService.run().
   // Publica continuidad, cumplimiento y resultados; no ejecuta sus reglas analíticas en este método.
   // Si no llega fecha, usa el corte fijo 2026-11-23 (no la fecha actual).
+  async historialEtl(idEjecucion?: number) {
+    const ejecuciones=await this.db.queryDm<any>(`SELECT id_ejecucion_etl,fecha_corte,inicio_ejecucion,fin_ejecucion,estado,
+      filas_continuidad,filas_cumplimiento,filas_resultados,incidencias_detectadas,mensaje
+      FROM dm.etl_log_ejecuciones ORDER BY inicio_ejecucion DESC,id_ejecucion_etl DESC LIMIT 30`);
+    const selected=idEjecucion||ejecuciones[0]?.id_ejecucion_etl||null;
+    const incidencias=selected?await this.db.queryDm(`SELECT id_incidencia,regla_codigo,severidad,entidad_origen,id_registro_origen,detalle
+      FROM dm.etl_incidencias_calidad WHERE id_ejecucion_etl=@id ORDER BY id_incidencia LIMIT 100`,{id:selected}):[];
+    return {ejecuciones,incidencias,id_ejecucion_seleccionada:selected};
+  }
+
   async ejecutarEtl(fechaCorte?: string) {
     return this.etl.run(fechaCorte || '2026-11-23');
   }

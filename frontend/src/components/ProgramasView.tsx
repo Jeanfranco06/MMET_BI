@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Layers3, LockKeyhole, Plus, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { useNotifications } from './NotificationProvider';
 import { api, type ProgramaForm, type ProgramaOltp, type Tecnica } from '@/lib/api';
 import { ModalDialog } from './ModalDialog';
 import styles from './ProgramasView.module.css';
@@ -23,6 +24,9 @@ function blank(): ProgramaForm {
 
 export function ProgramasView({ userRole, onDataMutated }: { userRole: string; onDataMutated: () => void }) {
   const uid = useId();
+  const notify = useNotifications();
+  function setMessage(value: string) { setMessageState(value); if (value) notify({ type: 'success', text: value }); }
+  function setError(value: string) { setErrorState(value); if (value) notify({ type: 'error', text: value }); }
   const canEdit = ['ADMIN', 'COORDINACION'].includes(userRole);
   const [programs, setPrograms] = useState<ProgramaOltp[]>([]);
   const [techniques, setTechniques] = useState<Tecnica[]>([]);
@@ -31,8 +35,8 @@ export function ProgramasView({ userRole, onDataMutated }: { userRole: string; o
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [error, setErrorState] = useState('');
+  const [message, setMessageState] = useState('');
   const [query, setQuery] = useState('');
   const [period, setPeriod] = useState('');
   const [status, setStatus] = useState('TODOS');

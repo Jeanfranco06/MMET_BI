@@ -4,9 +4,9 @@ export const CHART_COLORS = {
   teal: '#10B981',
   tealDark: '#059669',
   tealLight: '#6EE7B7',
-  indigo: '#6366F1',
-  indigoDark: '#4F46E5',
-  violet: '#7C3AED',
+  indigo: '#63a3f1',
+  indigoDark: '#468ee5',
+  violet: '#3a8bed',
   sky: '#3B82F6',
   emerald: '#10B981',
   amber: '#F59E0B',
@@ -58,7 +58,7 @@ export const EXECUTIVE_SPLIT_LINE = {
   },
 };
 
-export function metaMarkLine(value: number, label: string, color = '#4F46E5', axis: 'y' | 'x' = 'y') {
+export function metaMarkLine(value: number, label: string, color = '#468ee5', axis: 'y' | 'x' = 'y') {
   return {
     silent: true,
     symbol: ['none', 'none'],
