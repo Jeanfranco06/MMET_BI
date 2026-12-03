@@ -400,12 +400,13 @@ export const api = {
     apiGet<EventoIndiceOltpRow[]>('/operacion/eventos-indice', params),
   crearEventoIndice: (body: {
     id_estudiante: number;
+    id_asignacion: number;
     id_categoria_evento: number;
     anio_ocurrencia_aprox?: number;
     descripcion_evento?: string;
     antecedente_clinico_externo?: boolean;
     requiere_derivacion?: boolean;
-  }) => apiPost<{ ok: boolean; mensaje: string; evento: EventoIndiceOltpRow }>('/operacion/eventos-indice', body),
+  }) => apiPost<{ ok: boolean; mensaje: string; evento: EventoIndiceOltpRow; oportunidades_generadas: number }>('/operacion/eventos-indice', body),
   getAsignacionesEstudiante: (idEstudiante: number) =>
     apiGet<
       Array<{
@@ -416,6 +417,7 @@ export const api = {
         codigo_programa: string;
         nombre_programa: string;
         estado_programa: string;
+        es_programa_actual: boolean;
         ventana_inicial_inicio: string | null;
         ventana_inicial_fin: string | null;
         ventana_final_inicio: string | null;

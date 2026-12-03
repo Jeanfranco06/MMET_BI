@@ -17,6 +17,8 @@ function createPcl5MockDb({ asig, ev, existingCount = 0 }) {
       return {
         client: {
           async query(sql, params = []) {
+            if (sql.includes('FROM dbo.asignaciones a')) return { rows: asig ? [{ ...asig }] : [] };
+            if (sql.includes('FROM dbo.eventos_indice')) return { rows: ev ? [{ ...ev }] : [] };
             if (sql.includes("codigo_instrumento = 'PCL-5'")) {
               return { rows: [{ id_instrumento: 2, id_version_instrumento: 4 }] };
             }

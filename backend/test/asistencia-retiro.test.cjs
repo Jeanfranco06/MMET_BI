@@ -19,6 +19,8 @@ function createMockDb(state) {
   const txClient = {
     async query(sql, params = []) {
       const normalized = sql.replace(/\s+/g, ' ').trim();
+      if (normalized.startsWith('WITH destino AS')) return { rows: [] };
+      if (normalized.startsWith('SELECT id_estudiante FROM dbo.asignaciones')) return { rows: [{ id_estudiante: state.asig.id_estudiante || 1 }] };
       if (normalized.startsWith('SELECT id_programa FROM dbo.programas')) return { rows: [{ id_programa: 1 }] };
       if (normalized.startsWith('SELECT estado_sesion FROM dbo.sesiones')) return { rows: [{ estado_sesion: state.sesion.estado_sesion }] };
 

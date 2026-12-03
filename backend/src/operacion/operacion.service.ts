@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EtlService } from '../database/etl.service';
-import { DatabaseService } from '../database/database.service';
+import { bindParameters, DatabaseService, DatabaseTransaction } from '../database/database.service';
+import { bloquearParticipacion, comprobarProgramaDisponible } from './programa-exclusivo';
 import {
   CrearAsignacionDto,
   CrearEstudianteDto,
@@ -220,11 +221,13 @@ export class OperacionService {
 
     const tx = await this.db.beginTransaction();
     try {
+      await bloquearParticipacion(tx, dto.id_estudiante);
       const locked = await tx.client.query('SELECT * FROM dbo.programas WHERE id_programa=$1 FOR UPDATE', [dto.id_programa]);
       if (!locked.rows.length) throw new NotFoundException('Programa no encontrado.');
       prog = locked.rows[0];
       tieneVentanasActivas = ['PLANIFICADO','ACTIVO'].includes(prog.estado_programa);
       if (!tieneVentanasActivas) throw new BadRequestException('El programa no admite inscripciones.');
+      await comprobarProgramaDisponible(tx, dto.id_estudiante, dto.id_programa, fechaInscripcion);
       const reqIns = tx.request();
       reqIns.input('idEst', dto.id_estudiante);
       reqIns.input('idProg', dto.id_programa);
@@ -280,6 +283,7 @@ WITH instrumento AS (
       };
     } catch (err: any) {
       await tx.rollback();
+      if (err instanceof ConflictException || err instanceof NotFoundException || err instanceof BadRequestException) throw err;
       if (err?.code === '23505') {
         throw new ConflictException(
           `El estudiante ${estRows[0].codigo_estudiante} ya se encuentra inscrito en ${prog.codigo_programa}.`,
@@ -343,65 +347,68 @@ WITH instrumento AS (
   }
 
   async crearEventoIndice(dto: CrearEventoIndiceDto) {
-    const [estRows, catRows, prevRows] = await Promise.all([
-      this.db.query<any>(
-        `SELECT id_estudiante, codigo_estudiante, nombres, apellidos FROM dbo.estudiantes WHERE id_estudiante = @id`,
-        { id: dto.id_estudiante },
-      ),
-      this.db.query<any>(
-        `SELECT id_categoria_evento, codigo_categoria, nombre_categoria FROM dbo.cat_categorias_evento_indice WHERE id_categoria_evento = @id AND activo = 1`,
-        { id: dto.id_categoria_evento },
-      ),
-      this.db.query<{ codigo_evento_local: string }>(
-        `SELECT codigo_evento_local FROM dbo.eventos_indice WHERE id_estudiante = @id`,
-        { id: dto.id_estudiante },
-      ),
-    ]);
-
-    if (!estRows.length) {
-      throw new NotFoundException(`No existe el estudiante con id ${dto.id_estudiante}.`);
+    if (!Number.isInteger(dto.id_asignacion) || dto.id_asignacion < 1) {
+      throw new BadRequestException('Primero inscriba al estudiante en un programa y seleccione su inscripción.');
     }
-    if (!catRows.length) {
-      throw new BadRequestException(`No existe la categoría de evento índice activa con id ${dto.id_categoria_evento}.`);
-    }
-
-    // Genera un código local único por estudiante: EVT-01, EVT-02, ...
-    let maxNum = 0;
-    for (const row of prevRows) {
-      const m = /^EVT-(\d+)$/i.exec(String(row.codigo_evento_local || '').trim());
-      if (m) {
-        maxNum = Math.max(maxNum, Number(m[1]));
-      }
-    }
-    const nextNum = Math.max(maxNum + 1, prevRows.length + 1);
-    const codigoEventoLocal = `EVT-${String(nextNum).padStart(2, '0')}`;
-
-    const descripcion = dto.descripcion_evento?.trim() || '';
-    const anio = dto.anio_ocurrencia_aprox ?? 0;
-    const antExt = dto.antecedente_clinico_externo ? 1 : 0;
-    const reqDer = dto.requiere_derivacion ? 1 : 0;
-
+    const tx = await this.db.beginTransaction();
     try {
-      const inserted = await this.db.query<any>(
-        `WITH nuevo AS (INSERT INTO dbo.eventos_indice(id_estudiante,id_categoria_evento,codigo_evento_local,anio_ocurrencia_aprox,descripcion_evento,antecedente_clinico_externo,requiere_derivacion,vigente) VALUES(@idEst,@idCat,@codigo,NULLIF(@anio,0),NULLIF(@desc,''),@antExt,@reqDer,1) RETURNING *) SELECT ev.*,e.codigo_estudiante,e.nombres,e.apellidos,c.codigo_categoria,c.nombre_categoria FROM nuevo ev JOIN dbo.estudiantes e USING(id_estudiante) JOIN dbo.cat_categorias_evento_indice c USING(id_categoria_evento)`,
-        {
-          idEst: dto.id_estudiante,
-          idCat: dto.id_categoria_evento,
-          codigo: codigoEventoLocal,
-          anio,
-          desc: descripcion,
-          antExt,
-          reqDer,
-        },
-      );
-
+      const enrollment = (await tx.client.query(`SELECT a.id_asignacion,a.id_estudiante,
+          dbo.estado_asignacion_en_fecha(a.id_asignacion,(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date) AS estado_hoy,
+          a.estado_asignacion,p.estado_programa
+        FROM dbo.asignaciones a JOIN dbo.programas p USING(id_programa)
+        WHERE a.id_asignacion=$1 AND a.id_estudiante=$2 FOR UPDATE OF a`,
+        [dto.id_asignacion,dto.id_estudiante])).rows[0];
+      if (!enrollment) throw new BadRequestException('La inscripción no existe o no pertenece al estudiante. Inscríbalo primero en un programa.');
+      if ((enrollment.estado_hoy || enrollment.estado_asignacion) === 'RETIRADO') {
+        throw new BadRequestException('La inscripción está retirada. No se puede registrar el evento para ese programa.');
+      }
+      if (!['PLANIFICADO','ACTIVO'].includes(enrollment.estado_programa)) {
+        throw new BadRequestException('Seleccione una inscripción en un programa ACTIVO o PLANIFICADO.');
+      }
+      // Serializa EVT-01, EVT-02, ... por estudiante sin bloquear las claves foráneas de otras inscripciones.
+      const student = (await tx.client.query(`SELECT id_estudiante,codigo_estudiante FROM dbo.estudiantes
+        WHERE id_estudiante=$1 FOR NO KEY UPDATE`, [dto.id_estudiante])).rows[0];
+      if (!student) throw new NotFoundException('El estudiante no existe.');
+      const category = (await tx.client.query(`SELECT id_categoria_evento,nombre_categoria
+        FROM dbo.cat_categorias_evento_indice WHERE id_categoria_evento=$1 AND activo=1`,
+        [dto.id_categoria_evento])).rows[0];
+      if (!category) throw new BadRequestException('La categoría del evento no existe o no está activa.');
+      const previous = (await tx.client.query('SELECT codigo_evento_local FROM dbo.eventos_indice WHERE id_estudiante=$1', [dto.id_estudiante])).rows;
+      let maxNum = 0;
+      for (const row of previous) {
+        const match = /^EVT-(\d+)$/i.exec(String(row.codigo_evento_local || '').trim());
+        if (match) maxNum = Math.max(maxNum, Number(match[1]));
+      }
+      const code = 'EVT-' + String(Math.max(maxNum + 1, previous.length + 1)).padStart(2,'0');
+      const request = tx.request();
+      request.input('idEst',dto.id_estudiante); request.input('idCat',dto.id_categoria_evento);
+      request.input('codigo',code); request.input('anio',dto.anio_ocurrencia_aprox ?? 0);
+      request.input('desc',dto.descripcion_evento?.trim() || '');
+      request.input('antExt',dto.antecedente_clinico_externo ? 1 : 0);
+      request.input('reqDer',dto.requiere_derivacion ? 1 : 0);
+      const inserted = await request.query(`WITH nuevo AS (
+        INSERT INTO dbo.eventos_indice(id_estudiante,id_categoria_evento,codigo_evento_local,anio_ocurrencia_aprox,
+          descripcion_evento,antecedente_clinico_externo,requiere_derivacion,vigente)
+        VALUES(@idEst,@idCat,@codigo,NULLIF(@anio,0),NULLIF(@desc,''),@antExt,@reqDer,1) RETURNING *)
+        SELECT ev.*,e.codigo_estudiante,e.nombres,e.apellidos,c.codigo_categoria,c.nombre_categoria
+        FROM nuevo ev JOIN dbo.estudiantes e USING(id_estudiante)
+        JOIN dbo.cat_categorias_evento_indice c USING(id_categoria_evento)`);
+      const event = inserted.recordset[0];
+      const generated = await this.crearPcl5EnTransaccion(tx, {
+        id_asignacion: dto.id_asignacion, id_evento_indice: Number(event.id_evento_indice),
+      });
+      await tx.commit();
       return {
         ok: true,
-        mensaje: `Evento índice ${codigoEventoLocal} (${catRows[0].nombre_categoria}) registrado para ${estRows[0].codigo_estudiante}.`,
-        evento: inserted[0],
+        mensaje: 'Evento índice ' + code + ' registrado. Se generaron automáticamente PCL-5 INICIAL y FINAL para el programa seleccionado.',
+        evento: event,
+        oportunidades_generadas: generated.oportunidades_generadas,
+        oportunidades: generated.oportunidades,
       };
     } catch (err: any) {
-      throw new BadRequestException(err?.message || 'Error al registrar el evento índice en PostgreSQL.');
+      await tx.rollback();
+      if (err instanceof BadRequestException || err instanceof ConflictException || err instanceof NotFoundException) throw err;
+      throw new BadRequestException('No se pudo registrar el evento y sus evaluaciones PCL-5. No se guardaron cambios.');
     }
   }
 
@@ -416,6 +423,9 @@ WITH instrumento AS (
         p.codigo_programa,
         p.nombre_programa,
         p.estado_programa,
+        ((CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date
+          BETWEEN GREATEST(a.fecha_inscripcion,LEAST(p.fecha_inicio,p.ventana_inicial_inicio))
+          AND GREATEST(p.fecha_cierre,p.ventana_final_fin)) AS es_programa_actual,
         to_char(p.ventana_inicial_inicio, 'YYYY-MM-DD') AS ventana_inicial_inicio,
         to_char(p.ventana_inicial_fin, 'YYYY-MM-DD') AS ventana_inicial_fin,
         to_char(p.ventana_final_inicio, 'YYYY-MM-DD') AS ventana_final_inicio,
@@ -437,8 +447,31 @@ WITH instrumento AS (
     ventana_final_inicio?: string;
     ventana_final_fin?: string;
   }) {
-    const [asigRows, evRows] = await Promise.all([
-      this.db.query<any>(
+    const tx = await this.db.beginTransaction();
+    try {
+      const result = await this.crearPcl5EnTransaccion(tx, dto);
+      await tx.commit();
+      return result;
+    } catch (err: any) {
+      await tx.rollback();
+      if (err instanceof BadRequestException || err instanceof ConflictException || err instanceof NotFoundException) throw err;
+      throw new BadRequestException('No se pudieron generar las oportunidades PCL-5.');
+    }
+  }
+
+  private async crearPcl5EnTransaccion(tx: DatabaseTransaction, dto: {
+    id_asignacion: number;
+    id_evento_indice: number;
+    ventana_inicial_inicio?: string;
+    ventana_inicial_fin?: string;
+    ventana_final_inicio?: string;
+    ventana_final_fin?: string;
+  }) {
+    const query = async (sql: string, params: Record<string, any>) => {
+      const bound = bindParameters(sql, params);
+      return (await tx.client.query(bound.text, bound.values)).rows;
+    };
+    const asigRows = await query(
         `
         SELECT
           a.id_asignacion,
@@ -455,19 +488,18 @@ WITH instrumento AS (
           to_char(p.ventana_final_fin, 'YYYY-MM-DD') AS ventana_final_fin
         FROM dbo.asignaciones a
         JOIN dbo.programas p ON p.id_programa = a.id_programa
-        WHERE a.id_asignacion = @idAsig
+        WHERE a.id_asignacion = @idAsig FOR UPDATE OF a
         `,
         { idAsig: dto.id_asignacion },
-      ),
-      this.db.query<any>(
+      );
+    const evRows = await query(
         `
         SELECT id_evento_indice, id_estudiante, codigo_evento_local, vigente
         FROM dbo.eventos_indice
         WHERE id_evento_indice = @idEv
         `,
         { idEv: dto.id_evento_indice },
-      ),
-    ]);
+      );
 
     if (!asigRows.length) throw new NotFoundException('La inscripción seleccionada no existe.');
     if (!evRows.length) throw new NotFoundException('El evento índice seleccionado no existe.');
@@ -502,8 +534,7 @@ WITH instrumento AS (
       );
     }
 
-    const tx = await this.db.beginTransaction();
-    try {
+
       const instr = (
         await tx.client.query(
           `SELECT i.id_instrumento, v.id_version_instrumento
@@ -546,6 +577,7 @@ WITH instrumento AS (
               AND o.momento = d.momento
               AND o.id_evento_indice = $5
           )
+          ON CONFLICT DO NOTHING
           RETURNING id_oportunidad, codigo_instrumento, momento,
                     to_char(fecha_ventana_inicio, 'YYYY-MM-DD') AS fecha_ventana_inicio,
                     to_char(fecha_ventana_fin, 'YYYY-MM-DD') AS fecha_ventana_fin
@@ -571,20 +603,12 @@ WITH instrumento AS (
         );
       }
 
-      await tx.commit();
       return {
         ok: true,
         mensaje: `Se asignaron ${inserted.length} oportunidad(es) PCL-5 para ${ev.codigo_evento_local} en ${asig.codigo_programa}.`,
         oportunidades_generadas: inserted.length,
         oportunidades: inserted,
       };
-    } catch (err: any) {
-      await tx.rollback();
-      if (err instanceof BadRequestException || err instanceof ConflictException || err instanceof NotFoundException) {
-        throw err;
-      }
-      throw new BadRequestException(err?.message || 'Error al generar oportunidades PCL-5.');
-    }
   }
 
   async getSesiones(idPrograma?: number) {
@@ -980,9 +1004,12 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
 
     const tx = await this.db.beginTransaction();
     try {
+      const identity = (await tx.client.query('SELECT id_estudiante FROM dbo.asignaciones WHERE id_asignacion=$1', [idAsignacion])).rows[0];
+      if (!identity) throw new NotFoundException('La inscripción no existe.');
+      await bloquearParticipacion(tx, Number(identity.id_estudiante));
       const row = (
         await tx.client.query(
-          `SELECT a.id_asignacion,
+          `SELECT a.id_asignacion, a.id_estudiante, a.id_programa,
                   a.estado_asignacion,
                   p.estado_programa,
                   to_char(p.fecha_inicio,'YYYY-MM-DD') AS programa_fecha_inicio,
@@ -1046,6 +1073,8 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
         );
       }
 
+      await comprobarProgramaDisponible(tx, Number(row.id_estudiante), Number(row.id_programa), fecha);
+
       // Si existía una reincorporación programada futura, se anula dejando trazabilidad.
       await tx.client.query(
         `UPDATE dbo.historial_estados_asignacion
@@ -1092,7 +1121,7 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
       };
     } catch (err: any) {
       await tx.rollback();
-      if (err instanceof NotFoundException || err instanceof BadRequestException) throw err;
+      if (err instanceof NotFoundException || err instanceof BadRequestException || err instanceof ConflictException) throw err;
       throw new BadRequestException(err?.message || 'No se pudo reincorporar la inscripción.');
     }
   }

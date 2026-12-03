@@ -77,6 +77,10 @@ export class CrearAsignacionDto {
 export class CrearEventoIndiceDto {
   @IsInt()
   @Min(1)
+  id_asignacion: number;
+
+  @IsInt()
+  @Min(1)
   id_estudiante: number;
 
   @IsInt()

@@ -39,6 +39,7 @@ import { KpiCard } from './KpiCard';
 import { ModalDialog } from './ModalDialog';
 import { SessionStateActions } from './SessionStateActions';
 import { TableSkeleton } from './UiStates';
+import { eventProgramEnrollments } from '@/lib/event-program';
 
 export type OpTab = 'estudiantes' | 'asistencias' | 'sesiones' | 'correcciones' | 'etl';
 
@@ -171,6 +172,14 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const [evReqDer, setEvReqDer] = useState(false);
   const [evBusy, setEvBusy] = useState(false);
   const [evStudentHistory, setEvStudentHistory] = useState<EventoIndiceOltpRow[]>([]);
+  const [evAsigId, setEvAsigId] = useState('');
+  const [evPrograms, setEvPrograms] = useState<{
+    studentId: string; rows: Awaited<ReturnType<typeof api.getAsignacionesEstudiante>>;
+    loading: boolean; error: string;
+  }>({ studentId: '', rows: [], loading: false, error: '' });
+  const [evProgramsReload, setEvProgramsReload] = useState(0);
+  const evProgramReady = evPrograms.studentId === evEstId && !evPrograms.loading && !evPrograms.error;
+  const evSelectedProgram = evProgramReady ? evPrograms.rows.find(row => String(row.id_asignacion) === evAsigId) : undefined;
 
   // 0d. Asignación explícita PCL-5 (A04)
   const [pclEvento, setPclEvento] = useState<EventoIndiceOltpRow | null>(null);
@@ -344,15 +353,34 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   }, [activeTab, estPage, estFacultad]);
 
   useEffect(() => {
+    let current = true;
+    setEvStudentHistory([]);
+    if (!evModalOpen || !evEstId) return;
+    api.getEventosIndice({ id_estudiante: Number(evEstId) })
+      .then(rows => { if (current) setEvStudentHistory(rows); })
+      .catch(() => { if (current) setEvStudentHistory([]); });
+    return () => { current = false; };
+  }, [evModalOpen, evEstId]);
+
+  useEffect(() => {
+    let current = true;
+    setEvAsigId('');
     if (!evModalOpen || !evEstId) {
-      setEvStudentHistory([]);
+      setEvPrograms({ studentId: '', rows: [], loading: false, error: '' });
       return;
     }
-    api
-      .getEventosIndice({ id_estudiante: Number(evEstId) })
-      .then(setEvStudentHistory)
-      .catch(() => setEvStudentHistory([]));
-  }, [evModalOpen, evEstId]);
+    const studentId = evEstId;
+    setEvPrograms({ studentId, rows: [], loading: true, error: '' });
+    api.getAsignacionesEstudiante(Number(studentId)).then(rows => {
+      if (!current) return;
+      const enabled = eventProgramEnrollments(rows);
+      setEvPrograms({ studentId, rows: enabled, loading: false, error: '' });
+      if (enabled.length === 1) setEvAsigId(String(enabled[0].id_asignacion));
+    }).catch(err => {
+      if (current) setEvPrograms({ studentId, rows: [], loading: false, error: err.message || 'No se pudieron consultar las inscripciones.' });
+    });
+    return () => { current = false; };
+  }, [evModalOpen, evEstId, evProgramsReload]);
 
   const openEventoModal = async (est?: EstudianteOltpRow) => {
     if (!estudiantes.length && canManageEventos) {
@@ -427,10 +455,15 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
 
   const handleCrearEventoIndice = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!evSelectedProgram) {
+      showToast('error', 'El estudiante debe tener un único programa vigente habilitado para registrar el evento.');
+      return;
+    }
     setEvBusy(true);
     try {
       const res = await api.crearEventoIndice({
         id_estudiante: Number(evEstId),
+        id_asignacion: Number(evAsigId),
         id_categoria_evento: Number(evCatId),
         anio_ocurrencia_aprox: evAnio ? Number(evAnio) : undefined,
         descripcion_evento: evDesc.trim() || undefined,
@@ -2030,7 +2063,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               code="EVENTOS ÍNDICE"
               title="Registros clínicos confidenciales"
               value={eventosIndice.length.toLocaleString('es-PE')}
-              subtitle="Asignación explícita PCL-5"
+              subtitle="PCL-5 automático al registrar evento"
               metaLabel="Abrir pestaña"
               accent="rose"
               Icon={ShieldAlert}
@@ -2719,22 +2752,26 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       {/* Modal: Registrar Evento Índice (OLTP · RQ-BI-04) */}
       <ModalDialog
         open={evModalOpen}
-        onClose={() => setEvModalOpen(false)}
+        onClose={() => !evBusy && setEvModalOpen(false)}
         title="Registrar Evento Índice"
         subtitle="Seguimiento confidencial de apoyo psicológico (no constituye diagnóstico clínico)."
       >
         <form onSubmit={handleCrearEventoIndice} className="space-y-3.5 text-sm">
+          <fieldset disabled={evBusy} className="space-y-3.5">
+          <legend className="sr-only">Datos del evento índice y programa</legend>
           <div className="rounded-xl bg-amber-50/80 border border-amber-200/80 p-3 text-[11px] text-amber-950 leading-relaxed">
             <strong>Confidencialidad:</strong> la descripción y los indicadores de seguimiento son de uso interno del
             equipo de bienestar y no aparecen en los reportes estadísticos ni paneles gerenciales.
           </div>
 
-          <label className="block">
-            <span className="block text-xs font-semibold text-slate-700 mb-1">Estudiante</span>
+          <div>
+            <label htmlFor="event-student" className="block text-xs font-semibold text-slate-700 mb-1">Estudiante</label>
             <select
+              id="event-student"
+              name="id_estudiante"
               required
               value={evEstId}
-              onChange={(e) => setEvEstId(e.target.value)}
+              onChange={(e) => { setEvAsigId(''); setEvEstId(e.target.value); }}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white"
             >
               <option value="">Selecciona un estudiante…</option>
@@ -2744,7 +2781,22 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
                 </option>
               ))}
             </select>
-          </label>
+          </div>
+
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-2">
+            <div id="event-program-help" className="text-xs leading-relaxed text-indigo-900" role="status">
+              {evPrograms.error ? <><p>{evPrograms.error}</p><button type="button" className="min-h-11 underline font-semibold" onClick={() => setEvProgramsReload(value => value + 1)}>Reintentar consulta</button></>
+                : !evEstId ? <p>Selecciona un estudiante para consultar sus inscripciones.</p>
+                : evPrograms.loading ? <p>Consultando los programas del estudiante.</p>
+                : evProgramReady && evPrograms.rows.length === 0 ? <p>El estudiante no tiene un programa vigente habilitado. Debes inscribirlo primero; los programas futuros se habilitan desde su fecha de inicio.</p>
+                : evSelectedProgram ? <><p className="font-semibold text-indigo-950">Programa asociado automáticamente</p>
+                  <p className="mt-1 break-words">{evSelectedProgram.codigo_programa} · {evSelectedProgram.nombre_programa}</p>
+                  <p className="mt-2">Al registrar el evento se crearán automáticamente <strong>PCL-5 Inicial y Final</strong> para este programa.</p>
+                  <p className="mt-1 text-[11px]">Inicial: {evSelectedProgram.ventana_inicial_inicio} al {evSelectedProgram.ventana_inicial_fin}. Final: {evSelectedProgram.ventana_final_inicio} al {evSelectedProgram.ventana_final_fin}.</p></>
+                  : evProgramReady && evPrograms.rows.length > 1 ? <p>Se encontraron varios programas vigentes. Regulariza las inscripciones antes de registrar el evento.</p>
+                  : <p>Consultando el programa vigente del estudiante.</p>}
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <label className="block sm:col-span-2">
@@ -2811,9 +2863,12 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             </label>
           </div>
 
+          </fieldset>
+
           <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
             <button
               type="button"
+              disabled={evBusy}
               onClick={() => setEvModalOpen(false)}
               className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
@@ -2821,10 +2876,10 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             </button>
             <button
               type="submit"
-              disabled={evBusy || !evEstId}
+              disabled={evBusy || !evEstId || evPrograms.loading || evPrograms.studentId !== evEstId}
               className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
             >
-              {evBusy ? 'Registrando…' : 'Registrar evento índice'}
+              {evBusy ? 'Registrando…' : 'Registrar evento y generar PCL-5'}
             </button>
           </div>
 
