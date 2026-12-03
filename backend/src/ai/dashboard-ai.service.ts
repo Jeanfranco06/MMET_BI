@@ -57,7 +57,7 @@ export class DashboardAiService {
         if(!totals.length) throw new BadRequestException('El grupo seleccionado no existe en este corte.');
       }
       if(dto.grafica==='evolucion-prepost') groups=groups.filter(r=>r.codigo_instrumento===f.instrumento).filter(r=>eligible(r)).sort((a,b)=>Number(b.reduccion_promedio)-Number(a.reduccion_promedio)).slice(0,12);
-      datos={totales:totals.filter(r=>eligible(r)).map(r=>pick(r,metricKeys)),grupos:dto.grafica==='evolucion-distribucion'?[]:groups.filter(r=>eligible(r)).map(r=>pick(r,metricKeys))};
+      datos={alcance_totales:f.grupo?'Grupo seleccionado':'Toda la población filtrada; puede incluir grupos que no aparecen en la gráfica',alcance_grupos:dto.grafica==='evolucion-prepost'?'Hasta 12 grupos visibles con mayor reducción':'Grupos de la pestaña',totales:totals.filter(r=>eligible(r)).map(r=>pick(r,metricKeys)),grupos:dto.grafica==='evolucion-distribucion'?[]:groups.filter(r=>eligible(r)).map(r=>pick(r,metricKeys))};
       if(!datos.totales.length&&!datos.grupos.length) throw new BadRequestException('No hay grupos con al menos 5 pares válidos para interpretar.');
     } else if(dto.tab==='practicas') {
       result=await this.analytics.getImpactoIntervenciones({...common,instrumento:f.instrumento||'PSS-10'});
@@ -79,9 +79,11 @@ export class DashboardAiService {
       if(!eligible(result.resumen_total,'elegibles')) throw new BadRequestException('Se requieren al menos 5 evaluaciones elegibles para interpretar.');
       const moments=['INICIAL','FINAL'].map(momento=>{
         const rows=result.oportunidades.filter((r:any)=>r.momento===momento);
-        if(rows.filter((r:any)=>r.es_elegible).length<5) return null;
-        return {momento,...Object.fromEntries(['COMPLETADA_EN_VENTANA','COMPLETADA_TARDIA','PENDIENTE_EN_VENTANA','VENCIDA'].map(estado=>[estado,rows.filter((r:any)=>r.estado_evaluacion===estado).length]))};
-      }).filter(Boolean);
+        const n=rows.filter((r:any)=>r.es_elegible).length;
+        if(n===0) return {momento,estado_datos:'SIN_DATOS'};
+        if(n<5) return {momento,estado_datos:'SUPRIMIDO',motivo:'Menos de 5 oportunidades elegibles; no interpretar ni estimar conteos.'};
+        return {momento,estado_datos:'DISPONIBLE',...Object.fromEntries(['COMPLETADA_EN_VENTANA','COMPLETADA_TARDIA','PENDIENTE_EN_VENTANA','VENCIDA'].map(estado=>[estado,rows.filter((r:any)=>r.estado_evaluacion===estado).length]))};
+      });
       datos={indicadores:pick(result.resumen_total,complianceKeys),momentos:dto.grafica==='cumplimiento-meta'?[]:moments,meta_pct:90};
     }
     corte=result.corte||null;

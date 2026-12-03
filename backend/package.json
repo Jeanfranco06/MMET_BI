@@ -12,8 +12,8 @@
     "db:init": "node scripts/db.cjs init",
     "db:seed": "node scripts/db.cjs seed",
     "db:forms": "node scripts/db.cjs forms",
-    "db:migrate-programs": "node scripts/migrate-programs.cjs",
-    "db:migrate-sessions": "node scripts/migrate-sessions.cjs",
+    "db:migrate-programs": "node scripts/oltp.cjs migrate",
+    "db:migrate-sessions": "node scripts/oltp.cjs migrate",
     "db:etl": "npm run build && node scripts/db.cjs etl",
     "db:verify": "node scripts/db.cjs verify",
     "db:oltp:init": "node scripts/oltp.cjs init",
@@ -21,8 +21,12 @@
     "db:oltp:verify": "node scripts/oltp.cjs verify",
     "test:postgres": "npm run build && node --test test/postgres.integration.cjs",
     "db:create": "node scripts/create-databases.cjs",
-    "db:migrate-audit": "node scripts/migrate-audit.cjs",
-    "test:temporal": "node scripts/test-temporal.cjs"
+    "db:migrate-audit": "node scripts/oltp.cjs migrate",
+    "test:temporal": "node scripts/test-temporal.cjs",
+    "db:install": "node scripts/db-install.cjs init",
+    "db:demo": "node scripts/db-install.cjs init --demo",
+    "db:test:plan": "npm run build && node scripts/verify-plan.cjs",
+    "db:transition:local": "npm run build && node scripts/transition-local.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",

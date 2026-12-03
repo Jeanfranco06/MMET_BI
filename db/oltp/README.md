@@ -1,22 +1,13 @@
-# Scripts OLTP (`mmet_bi_oltp`)
+# OLTP canónico
 
-Organización por ciclo de vida de la base transaccional (todas las migraciones históricas ya implementadas están consolidadas en `01_schema/`):
+Orden: `01_schema` → `02_migrations` → `03_seed` opcional → `04_security` → `05_verify`.
 
-- `01_schema/` — Esquema OLTP consolidado:
-  - `01_tablas.sql` — Esquema `dbo`, todas las tablas con sus restricciones (PK, `UNIQUE`, `CHECK`, `FOREIGN KEY`) e índices.
-  - `02_vistas.sql` — Vista `dbo.programas_resumen`.
-  - `03_funciones.sql` — Funciones PL/pgSQL y SQL de validación, temporalidad y auditoría.
-  - `04_triggers.sql` — Triggers de integridad y auditoría.
-- `02_migrations/` — Reservado exclusivamente para **nuevas** migraciones incrementales futuras (`0001_...sql`).
-- `03_seed/` — Catálogos, versiones de cuestionarios y poblamiento operativo:
-  - `01_catalogos_y_formularios.sql` — Catálogos base y versiones oficiales publicadas (`PCL-5` VA-2023-08-29 y `PSS-10` PSS10-ES-2026).
-  - `02_cuestionarios_textos_20261130.sql` / `03_cuestionarios_pendientes_legado.sql` — Migración histórica de textos (opcional).
-  - `04_poblamiento_operativo.sql` — Poblamiento operativo completo (15 programas 2026-II, 150 sesiones, 1,000 estudiantes UNT, ~1,340 asignaciones, ~10,000+ asistencias, eventos índice, oportunidades, resultados versionados con respuestas ítem por ítem y mediciones complementarias). Idempotente si `dbo.estudiantes` ya tiene datos.
-- `04_security/` — Permisos de roles mínimos (OCI / `mmet_oltp_app`).
-- `05_verify/` — Validaciones de integridad referencial y reglas del OLTP.
+`01_schema` conserva las relaciones compuestas, contenido versionado, retiros/reincorporaciones y auditorías. La función de participación y sus triggers también impiden programas superpuestos mediante SQL directo.
 
-## Comandos desde `backend/`
+La demostración crea 1.000 estudiantes, una inscripción por estudiante y 15 programas con técnicas reales; los resultados corregidos tienen sus propias respuestas. Las fechas de sus historiales son simuladas y se identifican como tales al publicar cortes. No se reemplaza una población existente.
 
-- `npm run db:oltp:init` — Crea la BD OLTP completa desde cero (`01_schema/` + `02_migrations/` + `03_seed/`).
-- `npm run db:oltp:migrate` — Aplica únicamente migraciones nuevas pendientes en `02_migrations/`.
-- `npm run db:oltp:verify` — Ejecuta todas las verificaciones en `05_verify/`.
+Las versiones publicadas son inmutables: cambiar textos exige otra versión; las evaluaciones históricas siguen vinculadas a su contenido. Los scripts 02/03 de seed preservan las reglas de compatibilidad de parejas al actualizar formularios pendientes.
+
+Desde backend: `npm run db:oltp:init` instala sin demostración; `npm run db:oltp:init -- --demo` incluye datos sintéticos; `npm run db:oltp:migrate` aplica únicamente cambios incrementales; `npm run db:oltp:verify` comprueba datos.
+
+Guía integral: [db/README.md](../README.md).

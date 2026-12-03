@@ -69,8 +69,8 @@ test('contenido 20261130: migración, portal, correcciones y pares del DM', {
       VALUES($1,'PSS-10',1,20,'2026-11-10',1,$2)`,[legacy.final,actor]);
     await raw.query('UPDATE dbo.oportunidades_evaluacion SET id_version_instrumento=NULL WHERE id_oportunidad=$1',[legacy.final]);
     await send(pclStarted);
-    const sql = fs.readFileSync(path.resolve(__dirname,'../../sql_postgres/09_cuestionarios_textos_20261130.sql'),'utf8');
-    const legacySql = fs.readFileSync(path.resolve(__dirname,'../../sql_postgres/10_cuestionarios_pendientes_legado.sql'),'utf8');
+    const sql = fs.readFileSync(path.resolve(__dirname,'../../db/oltp/03_seed/02_cuestionarios_textos_20261130.sql'),'utf8');
+    const legacySql = fs.readFileSync(path.resolve(__dirname,'../../db/oltp/03_seed/03_cuestionarios_pendientes_legado.sql'),'utf8');
     const snapshot = async () => (await raw.query(`SELECT
       (SELECT jsonb_agg(to_jsonb(r) ORDER BY id_resultado) FROM dbo.resultados_evaluacion r) resultados,
       (SELECT jsonb_agg(to_jsonb(r) ORDER BY id_resultado,id_item) FROM dbo.respuestas_evaluacion r) respuestas,

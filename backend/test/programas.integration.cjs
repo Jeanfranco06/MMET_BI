@@ -38,16 +38,17 @@ test('Programas: composición, sesiones, concurrencia, evaluaciones y ETL',{skip
   await assert.rejects(()=>db.query("INSERT INTO dbo.asistencias(id_programa,id_asignacion,id_sesion,estado_asistencia) VALUES(@p,@a,@s,'ASISTIO')",{p:mixed.id_programa,a:assignment.id_asignacion,s:session.id_sesion}));
  });
  await t.test('la inscripción concurrente gana el bloqueo y la composición no puede cambiar después',async()=>{
+  const concurrentStudent=(await ops.crearEstudiante({codigo_estudiante:'RACE-'+suffix,nombres:'Prueba',apellidos:'Concurrencia',correo_institucional:'race-'+suffix+'@example.invalid',edad_anios:20,sexo_codificado:'F',facultad:'Prueba',carrera:'Prueba',ciclo_academico:1})).estudiante;
   const p=await programs.save(input([ids[0]])),first=await db.beginTransaction(),second=await db.beginTransaction();
-  try{await first.client.query("INSERT INTO dbo.asignaciones(id_programa,id_estudiante,fecha_inscripcion) VALUES($1,$2,'2026-08-01')",[p.id_programa,student.id_estudiante]);
+  try{await first.client.query("INSERT INTO dbo.asignaciones(id_programa,id_estudiante,fecha_inscripcion) VALUES($1,$2,'2026-08-01')",[p.id_programa,concurrentStudent.id_estudiante]);
    const waiting=second.client.query('INSERT INTO dbo.programa_practicas VALUES($1,$2)',[p.id_programa,ids[1]]);const rejection=assert.rejects(()=>waiting,/bloqueada/);
    await first.commit();await rejection;
   }finally{await first.rollback();await second.rollback();}
  });
  await t.test('un par mixto aporta exactamente una fila al DM; cuestionarios y corrección mantienen puntajes',async()=>{
   const actor=(await db.query('SELECT id_usuario FROM dbo.usuarios_sistema LIMIT 1'))[0].id_usuario;
-  const list=await forms.list(student.id_estudiante);for(const op of list){const f=await forms.get(student.id_estudiante,op.id_oportunidad);const answers=f.items.map(i=>({numero_item:i.numero_item,valor:2}));await forms.saveDraft(student.id_estudiante,op.id_oportunidad,answers.slice(0,3));const r=await forms.submit(student.id_estudiante,actor,op.id_oportunidad,{respuestas:answers,fecha_realizacion:op.momento==='INICIAL'?'2026-08-10':'2026-11-10'});assert.equal(r.puntaje_total,20);}
-  await etl.run('2026-11-23');const rows=await db.queryDm('SELECT count(*) n,sum(ParesValidos) pares FROM dm.HechoResultadosEvaluacion WHERE id_asignacion=@id AND sk_tiempo_corte=20261123',{id:assignment.id_asignacion});assert.equal(rows[0].n,1);assert.equal(rows[0].pares,1);
+  const list=await forms.list(student.id_estudiante);for(const op of list){const f=await forms.get(student.id_estudiante,op.id_oportunidad);const answers=f.items.map(i=>({numero_item:i.numero_item,valor:2}));await forms.saveDraft(student.id_estudiante,op.id_oportunidad,answers.slice(0,3));const r=await forms.submit(student.id_estudiante,actor,op.id_oportunidad,{respuestas:answers,fecha_realizacion:op.momento==='INICIAL'?'2026-08-10':'2026-11-10'});assert.equal(r.puntaje_total,20);await forms.correct(actor,op.id_oportunidad,{respuestas:answers,fecha_realizacion:op.momento==='INICIAL'?'2026-08-10':'2026-11-10',motivo_correccion:'Fecha histórica autorizada para el escenario de prueba'});}
+  await etl.run(new Date().toLocaleDateString('en-CA',{timeZone:'America/Lima'}));const rows=await db.queryDm("SELECT count(*) n,sum(ParesValidos) pares FROM dm.HechoResultadosEvaluacion WHERE id_asignacion=@id AND sk_tiempo_corte=to_char((CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date,'YYYYMMDD')::INT",{id:assignment.id_asignacion});assert.equal(rows[0].n,1);assert.equal(rows[0].pares,1);
   const impacts=await analytics.getImpactoIntervenciones({corte:'2026-11-23',instrumento:'PSS-10'});assert.equal(impacts.por_intervencion.length,5);
   for(const program of (await analytics.getFiltros('2026-11-23')).programas)assert(program.codigo_intervencion);
   assert.equal((await db.queryDm("SELECT count(*) n FROM information_schema.columns WHERE table_schema='dm' AND column_name IN ('tipo_practica','es_mixto')"))[0].n,0);

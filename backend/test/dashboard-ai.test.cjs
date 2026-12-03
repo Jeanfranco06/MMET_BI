@@ -77,3 +77,17 @@ test('el módulo de IA arranca con AnalyticsService inyectado y no recurre a KPI
   assert(app.get(DashboardAiService).analytics instanceof AnalyticsService);assert(app.get(AiService).analytics instanceof AnalyticsService);
  }finally{if(app)await app.close();DatabaseService.prototype.onModuleInit=originalInit;}
 });
+
+test('Pre–Post distingue población total y grupos visibles',async()=>{
+ const groups=Array.from({length:20},(_,i)=>row({dim_clave:'G'+i}));
+ const service=new DashboardAiService(cfg(),{getEvolucion:async()=>({...ev(groups),totales_por_instrumento:[row({pares_validos:200})]})});
+ const payload=await service.snapshot(dto({grafica:'evolucion-prepost',filtros:{version_pss:1,instrumento:'PSS-10'}}));
+ assert.equal(payload.datos.grupos.length,12);assert.equal(payload.datos.totales[0].pares_validos,200);
+ assert.match(payload.datos.alcance_totales,/Toda la población/);assert.match(payload.datos.alcance_grupos,/12 grupos visibles/);
+});
+test('momentos pequeños se identifican como suprimidos y no como ausencia de datos',async()=>{
+ const service=new DashboardAiService(cfg(),{getCumplimiento:async()=>({corte:'2026-11-23',resumen_total:{elegibles:6,suprimido:false},paginacion:{totalPaginas:1,totalRegistros:6},oportunidades:Array.from({length:6},(_,i)=>({es_elegible:true,momento:i<3?'INICIAL':'FINAL',estado_evaluacion:'COMPLETADA_EN_VENTANA'}))})});
+ const payload=await service.snapshot({tab:'cumplimiento',grafica:'cumplimiento-momentos',corte:'2026-11-23',filtros:{}});
+ assert.equal(payload.datos.momentos.length,2);assert(payload.datos.momentos.every(r=>r.estado_datos==='SUPRIMIDO'));
+ assert(!JSON.stringify(payload.datos.momentos).includes('COMPLETADA_EN_VENTANA'));
+});

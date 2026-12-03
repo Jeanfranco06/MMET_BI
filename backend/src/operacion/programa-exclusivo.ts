@@ -30,7 +30,7 @@ export async function comprobarProgramaDisponible(
         WHERE h.id_asignacion=c.id_asignacion AND h.estado_registro='VIGENTE'
     ) punto
     WHERE c.inicio<=c.fin AND punto.fecha BETWEEN c.inicio AND c.fin
-      AND dbo.estado_asignacion_en_fecha(c.id_asignacion,punto.fecha) IN ('INSCRITO','ACTIVO')
+      AND dbo.estado_asignacion_en_fecha(c.id_asignacion,punto.fecha) IN ('INSCRITO','ACTIVO','COMPLETADO')
     ORDER BY punto.fecha, c.id_asignacion LIMIT 1
   `, [idEstudiante, idPrograma, fecha])).rows[0];
   if (conflict) {

@@ -1,0 +1,471 @@
+{
+  "info": {
+    "name": "MMET_BI - verificación local del plan db",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base",
+      "value": "http://127.0.0.1:4000/api"
+    },
+    {
+      "key": "cut",
+      "value": "2026-11-23"
+    },
+    {
+      "key": "user_admin",
+      "value": ""
+    },
+    {
+      "key": "password_admin",
+      "value": ""
+    },
+    {
+      "key": "user_coordinacion",
+      "value": ""
+    },
+    {
+      "key": "password_coordinacion",
+      "value": ""
+    },
+    {
+      "key": "user_estudiante",
+      "value": ""
+    },
+    {
+      "key": "password_estudiante",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Reporte sin autenticar",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/analytics/continuidad"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\",()=>pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Acceso ADMIN",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"{{user_admin}}\", \"password\": \"{{password_admin}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));",
+              "pm.test(\"Rol correcto\",()=>pm.expect(pm.response.json().user.rol).to.eql(\"ADMIN\"));",
+              "pm.collectionVariables.set(\"csrf\",pm.cookies.get(\"mmet_csrf\") || pm.response.cookies.get(\"mmet_csrf\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Catálogo sin técnicas mixtas",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/analytics/filtros?corte={{cut}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();pm.test(\"Programas y cuatro técnicas\",()=>{pm.expect(b.programas.length).to.be.above(0);pm.expect(b.practicas.length).to.eql(4);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Resumen de indicadores",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/analytics/resumen?corte={{cut}}&semestre=2026-II"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "pm.test(\"Cinco indicadores\",()=>{const b=pm.response.json();[\"kpi01_pss10\",\"kpi02_pcl5\",\"kpi03_continuidad\",\"kpi04_cumplimiento\"].forEach(k=>pm.expect(b).to.have.property(k));});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "RO-01 pagina completa",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/analytics/continuidad?corte={{cut}}&page=1&pageSize=100"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();pm.test(\"Paginación y población completa\",()=>{pm.expect(b.estudiantes.length).to.eql(100);pm.expect(b.paginacion.totalRegistros).to.be.above(100);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "RO-02 momento FINAL",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/analytics/cumplimiento?corte={{cut}}&momento=FINAL&pageSize=100"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();pm.test(\"Momento y umbrales\",()=>{pm.expect(b.oportunidades.length).to.be.above(0);pm.expect(b.oportunidades.every(r=>r.momento===\"FINAL\")).to.eql(true);pm.expect(b.resumen_total.umbrales_semaforo.regular_desde).to.eql(70);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "RG-01 versiones separadas",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/analytics/evolucion?corte={{cut}}&pageSize=100"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "pm.test(\"Pares disponibles\",()=>pm.expect(pm.response.json().filas.length).to.be.above(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "RG-02 intervención",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/analytics/impacto-intervenciones?corte={{cut}}&instrumento=PSS-10"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "pm.test(\"Cinco intervenciones\",()=>pm.expect(pm.response.json().por_intervencion.length).to.be.at.least(5));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ETL rechaza falta de CSRF",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base}}/operacion/etl/ejecutar",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"fecha_corte\": \"{{cut}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "ETL ejecuta interfaz canónica",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{base}}/operacion/etl/ejecutar",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"fecha_corte\": \"{{cut}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));",
+              "pm.test(\"Carga confirmada\",()=>pm.expect(pm.response.json().ok).to.eql(true));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Acceso COORDINACION",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"{{user_coordinacion}}\", \"password\": \"{{password_coordinacion}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));",
+              "pm.test(\"Rol correcto\",()=>pm.expect(pm.response.json().user.rol).to.eql(\"COORDINACION\"));",
+              "pm.collectionVariables.set(\"csrf\",pm.cookies.get(\"mmet_csrf\") || pm.response.cookies.get(\"mmet_csrf\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Coordinación consulta sesiones",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/operacion/sesiones"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Coordinación no crea cuentas",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/auth/students-ready-for-account"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Acceso ESTUDIANTE",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"username\": \"{{user_estudiante}}\", \"password\": \"{{password_estudiante}}\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));",
+              "pm.test(\"Rol correcto\",()=>pm.expect(pm.response.json().user.rol).to.eql(\"ESTUDIANTE\"));",
+              "pm.collectionVariables.set(\"csrf\",pm.cookies.get(\"mmet_csrf\") || pm.response.cookies.get(\"mmet_csrf\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Portal muestra oportunidades",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/estudiante/evaluaciones"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\",()=>pm.response.to.have.status(200));",
+              "pm.test(\"Dos momentos y versión conocida\",()=>{const b=pm.response.json();pm.expect(b.length).to.be.at.least(2);pm.expect(b.every(r=>r.numero_version)).to.eql(true);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Estudiante sin acceso a reportes",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/analytics/continuidad"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\",()=>pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cerrar sesión",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "x-csrf-token",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{base}}/auth/logout",
+        "body": {
+          "mode": "raw",
+          "raw": "{}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\",()=>pm.response.to.have.status(201));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

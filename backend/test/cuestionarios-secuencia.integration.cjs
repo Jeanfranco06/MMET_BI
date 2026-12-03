@@ -9,6 +9,7 @@ const { CuestionariosService } = require('../dist/cuestionarios/cuestionarios.se
 test('PostgreSQL: secuencia real por inscripción/instrumento/evento; todo se revierte', {
   skip: process.env.RUN_SEQUENCE_INTEGRATION !== '1',
 }, async () => {
+  assert.match(process.env.OLTP_PG_DATABASE||'', /_test_/, 'Requiere base de prueba explícita');
   const raw = pool('OLTP');
   const client = await raw.connect();
   const code = `SEQ-${randomUUID()}`;

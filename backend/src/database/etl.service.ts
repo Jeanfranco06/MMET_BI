@@ -33,7 +33,7 @@ export class EtlService {
         try {
             // TRANSFORMACIÓN Y CARGA: envía el snapshot completo como JSON, sin archivo intermedio.
             // $1 = fecha de corte; $2 = registros del origen. La FUNCIÓN PL/pgSQL está definida
-            // en sql_postgres/13_etl_composicion.sql y se ejecuta en PostgreSQL DM, no dentro de NestJS.
+            // en db/dm/02_etl/03_cargar_hechos.sql y se ejecuta en PostgreSQL DM, no dentro de NestJS.
             // Si el DM está en OCI, aquí los registros viajan desde este proceso hacia la nube.
             const load = await target.client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb) AS id', [cut, JSON.stringify(snapshot)]);
             const id = load.rows[0].id;

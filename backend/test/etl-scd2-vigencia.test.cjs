@@ -307,7 +307,7 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     assert.equal(log3.rows[0].estado, 'EXITOSO', log3.rows[0].mensaje);
 
     const estVersions = await client.query(
-      `SELECT edad_anios, grupo_etario, facultad, ciclo_academico,
+      `SELECT grupo_etario, facultad, ciclo_academico,
               to_char(fecha_vigencia_desde, 'YYYY-MM-DD') AS desde,
               to_char(fecha_vigencia_hasta, 'YYYY-MM-DD') AS hasta,
               es_actual
@@ -317,7 +317,6 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     );
     assert.equal(estVersions.rows.length, 2);
     assert.deepEqual(estVersions.rows[0], {
-      edad_anios: 19,
       grupo_etario: '18-20',
       facultad: 'Ingeniería',
       ciclo_academico: 3,
@@ -326,7 +325,6 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
       es_actual: 0,
     });
     assert.deepEqual(estVersions.rows[1], {
-      edad_anios: 21,
       grupo_etario: '21-24',
       facultad: 'Psicología',
       ciclo_academico: 5,
@@ -364,7 +362,7 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
       grupo_etario: '21-24',
       estado_programa: 'FINALIZADO',
       asistencias: 1,
-      sesionesexigibles: 1,
+      sesionesexigibles: 2, // Incluye la falta anterior a primera asistencia (regla desde inscripción).
       practicas_version: 'P-02',
     });
 
@@ -421,6 +419,7 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     await client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb)', ['2026-10-15',JSON.stringify(lateSnapshot)]);
     assert.equal((await client.query('SELECT id_resultado_vigente FROM dm.HechoCumplimientoEvaluaciones WHERE id_oportunidad=990001 AND sk_tiempo_corte=20261015')).rows[0].id_resultado_vigente,null);
     await dropEtlTempTables(client);
+    lateSnapshot._captured_at='2026-11-16T10:00:00-05:00';
     lateSnapshot.estudiantes[0].facultad='Cambio posterior al cierre';
     await client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb)', ['2026-11-15',JSON.stringify(lateSnapshot)]);
     assert.equal((await client.query('SELECT facultad FROM dm.DimEstudiante WHERE id_estudiante=990001 AND es_actual=1')).rows[0].facultad,'Psicología');

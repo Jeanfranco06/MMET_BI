@@ -2,7 +2,7 @@
 -- ARCHIVO: 04_poblamiento_operativo.sql
 -- PROPÓSITO: Poblamiento operativo y clínico realista para mmet_bi_oltp
 --            (15 programas 2026-II, 150 sesiones, 1,000 estudiantes UNT,
---             ~1,340 asignaciones, ~10,000+ asistencias, ~450 eventos índice,
+--             1,000 asignaciones, ~10,000+ asistencias, ~450 eventos índice,
 --             oportunidades PSS-10/PCL-5, resultados versionados y respuestas
 --             ítem por ítem consistentes con la puntuación psicométrica real).
 -- REQUISITO: Ejecutar después de 01_schema/* y 03_seed/01_catalogos_y_formularios.sql.
@@ -81,6 +81,8 @@ DECLARE
   v_val SMALLINT;
   v_punt SMALLINT;
   v_sum SMALLINT;
+  v_res_corregido BIGINT;
+  v_faltante INT;
   v_target INT;
   v_en_ventana SMALLINT;
   v_fecha_real DATE;
@@ -233,7 +235,7 @@ BEGIN
   END LOOP;
 
   -- ==========================================================================
-  -- 4. ASIGNACIONES (~1,340 inscripciones) + HISTORIAL DE RETIROS
+  -- 4. ASIGNACIONES (1,000 inscripciones) + HISTORIAL DE RETIROS
   -- ==========================================================================
   FOR e IN 1..1000 LOOP
     v_prog_id := ((e - 1) % 15) + 1;
@@ -264,19 +266,7 @@ BEGIN
         (v_asig_id, 'INSCRITO', 'RETIRADO', v_fecha_retiro, 'CRUCE_HORARIO');
     END IF;
 
-    -- Segunda inscripción en otra cohorte para ~34% de estudiantes
-    IF e <= 340 THEN
-      v_prog_id := ((e + 4) % 15) + 1;
-      SELECT fecha_inicio, fecha_cierre, estado_programa
-        INTO v_fecha_ini, v_fecha_cie, v_estado_prog
-        FROM dbo.programas WHERE id_programa = v_prog_id;
-
-      INSERT INTO dbo.asignaciones (
-        id_estudiante, id_programa, fecha_inscripcion, estado_asignacion
-      ) VALUES (
-        e, v_prog_id, v_fecha_ini - 2, 'INSCRITO'
-      );
-    END IF;
+    -- Una inscripción por estudiante; las siguientes participaciones deben ser consecutivas.
   END LOOP;
 
   -- ==========================================================================
@@ -358,7 +348,14 @@ BEGIN
     JOIN dbo.asignaciones a ON a.id_asignacion = o.id_asignacion
     WHERE a.estado_asignacion <> 'RETIRADO'
       AND (o.momento = 'INICIAL' OR p.fecha_cierre <= DATE '2026-12-01')
+    ORDER BY CASE WHEN o.momento='INICIAL' THEN 0 ELSE 1 END, o.id_oportunidad
   LOOP
+    IF op.momento='FINAL' AND NOT EXISTS(
+      SELECT 1 FROM dbo.oportunidades_evaluacion ini JOIN dbo.resultados_evaluacion ri USING(id_oportunidad)
+      WHERE ini.id_asignacion=op.id_asignacion AND ini.codigo_instrumento=op.codigo_instrumento
+        AND ini.id_evento_indice IS NOT DISTINCT FROM (SELECT id_evento_indice FROM dbo.oportunidades_evaluacion WHERE id_oportunidad=op.id_oportunidad)
+        AND ini.momento='INICIAL' AND ri.es_vigente=1 AND ri.estado_validez='VALIDO'
+    ) THEN CONTINUE; END IF;
     -- Dejar ~8% sin responder en cohortes activas o casos aislados para realismo
     IF op.id_oportunidad % 17 = 0 THEN
       CONTINUE;
@@ -371,7 +368,7 @@ BEGIN
       ELSE op.fecha_ventana_fin + 3
     END;
 
-    -- Nivel objetivo promedio por ítem (0..4) con mejora clínica en FINAL según adherencia
+    -- Nivel objetivo promedio por ítem (0..4) con variación sintética en FINAL según escenario
     IF op.momento = 'INICIAL' THEN
       v_target := 2 + (op.id_estudiante % 2); -- moderado-alto al inicio
     ELSE
@@ -381,10 +378,10 @@ BEGIN
     -- Insertar cabecera provisional con puntaje 0 y luego actualizar con suma exacta
     INSERT INTO dbo.resultados_evaluacion (
       id_oportunidad, codigo_instrumento, numero_version, puntaje_total,
-      fecha_realizacion, en_ventana, estado_validez, es_vigente
+      fecha_realizacion, en_ventana, estado_validez, es_vigente, vigente_desde
     ) VALUES (
       op.id_oportunidad, op.codigo_instrumento, 1, 0,
-      v_fecha_real, v_en_ventana, 'VALIDO', 1
+      v_fecha_real, v_en_ventana, 'VALIDO', 1, (v_fecha_real::TEXT || ' 18:00:00-05')::TIMESTAMPTZ
     ) RETURNING id_resultado INTO v_res_id;
 
     v_sum := 0;
@@ -412,18 +409,29 @@ BEGIN
       UPDATE dbo.resultados_evaluacion
       SET estado_validez = 'REEMPLAZADO',
           es_vigente = 0,
-          vigente_hasta = CURRENT_TIMESTAMP
+          vigente_hasta = (v_fecha_real::TEXT || ' 19:00:00-05')::TIMESTAMPTZ
       WHERE id_resultado = v_res_id;
 
       INSERT INTO dbo.resultados_evaluacion (
         id_oportunidad, codigo_instrumento, numero_version, puntaje_total,
         fecha_realizacion, en_ventana, estado_validez, es_vigente,
-        id_resultado_reemplazado, motivo_correccion
+        id_resultado_reemplazado, motivo_correccion, vigente_desde
       ) VALUES (
         op.id_oportunidad, op.codigo_instrumento, 2, GREATEST(0, v_sum - 2),
         v_fecha_real, v_en_ventana, 'VALIDO', 1,
-        v_res_id, 'Corrección verificada por equipo de evaluación'
-      );
+        v_res_id, 'Corrección verificada por equipo de evaluación', (v_fecha_real::TEXT || ' 19:00:00-05')::TIMESTAMPTZ
+      ) RETURNING id_resultado INTO v_res_corregido;
+
+      -- Cada versión corregida conserva un formulario completo y su propia suma.
+      v_faltante := 2;
+      FOR v_item IN SELECT re.*, it.puntuacion_inversa FROM dbo.respuestas_evaluacion re
+        JOIN dbo.instrumento_items it USING(id_item) WHERE re.id_resultado=v_res_id ORDER BY it.numero_item LOOP
+        v_punt := GREATEST(0, v_item.valor_puntuado - v_faltante);
+        v_faltante := v_faltante - (v_item.valor_puntuado - v_punt);
+        v_val := CASE WHEN v_item.puntuacion_inversa=1 THEN 4-v_punt ELSE v_punt END;
+        INSERT INTO dbo.respuestas_evaluacion(id_resultado,id_version_instrumento,id_item,valor_respuesta,valor_puntuado)
+        VALUES(v_res_corregido,v_item.id_version_instrumento,v_item.id_item,v_val,v_punt);
+      END LOOP;
     END IF;
   END LOOP;
 
@@ -468,6 +476,13 @@ BEGIN
     AND p.estado_programa = 'FINALIZADO'
     AND a.estado_asignacion = 'INSCRITO';
 
+  -- Historial sintético fechado en los hechos simulados, no en el día de instalación.
+  UPDATE dbo.historial_estados_sesion h SET fecha_cambio = s.fecha_hora_inicio + MAKE_INTERVAL(mins=>s.duracion_programada_min)
+    FROM dbo.sesiones s WHERE s.id_sesion=h.id_sesion;
+  UPDATE dbo.historial_asistencias h SET fecha_cambio = s.fecha_hora_inicio + MAKE_INTERVAL(mins=>s.duracion_programada_min+1),
+    fecha_registro_original = s.fecha_hora_inicio + MAKE_INTERVAL(mins=>s.duracion_programada_min+1)
+    FROM dbo.sesiones s WHERE s.id_sesion=h.id_sesion;
+  UPDATE dbo.historial_estados_asignacion SET fecha_registro = (fecha_efectiva::TEXT || ' 08:00:00-05')::TIMESTAMPTZ;
 END $$;
 
 -- ============================================================================
@@ -475,7 +490,7 @@ END $$;
 -- ============================================================================
 INSERT INTO dbo.usuarios_sistema (id_estudiante, nombre_usuario, hash_credencial, sal_credencial, rol, activo)
 VALUES
-  (NULL, 'admin-local',       decode('77d97ca5b8b83cae70fc60e8738243ed71b5eb4d397d2271f212f7c7c47728fe575548bf9889490939a8024a5151a414e8d8338241957cc37c84aebfe529bf9e', 'hex'), decode('e276be83f4036f58ef3983d158d66eff90aeabe19069e1005c3af326c7277012', 'hex'), 'ADMIN', 1),
+  (NULL, 'admin-local',       decode('671630a1f713e8479ae92f194c0c3c80fec7ea5f33274dfdac8653b243773e9b281d70fe3988899690398afc46d946998eb8f73ad9b959334b949e39a8e37e8e', 'hex'), decode('e276be83f4036f58ef3983d158d66eff90aeabe19069e1005c3af326c7277012', 'hex'), 'ADMIN', 1),
   (NULL, 'coordinacion-test', decode('33840ae1f5aef5f8af257699b4ff64cd13fbafef308114742a111c46aebc90e93bda973e5b312db2b4d50fdd30d7e5fc2acb7c25016c14e1e1a66e4fe1a167e2', 'hex'), decode('9c94b6d2648a2c7e2f1de6b475ac7db090af701ce94dcd8ce206c37a1e6a8e65', 'hex'), 'COORDINACION', 1),
   (NULL, 'evaluacion-test',   decode('888f432836956ba1569fbf8d1db365179d66cb94e49f577379053ea2511088e507c72e6291ad30b3c35f859de4919022fd515b17beb9c033ae0a3689c20e5708', 'hex'), decode('33097e0ad1ae36728698267567e669337d7ab5bb159d25964fb0c4c82a57ee94', 'hex'), 'EVALUACION', 1),
   (NULL, 'direccion-test',    decode('08aaad41b364bce77905c9fdb9c8cf92dd62d0ea2ef7b9d92d06380b884f54daa5a4775e565b5db6e28547695415d5faeeb79b90b7e257fa1980f03e3d7ed344', 'hex'), decode('4c93bc429aacc94cac555daa6520cfc4c5a66070ac3a422bab05fdc4df0aa39e', 'hex'), 'DIRECCION', 1),
