@@ -1,10 +1,13 @@
 -- ============================================================================
 -- ARCHIVO: 04_poblamiento_operativo.sql
--- PROPÓSITO: Poblamiento operativo y clínico realista para mmet_bi_oltp
---            (15 programas 2026-II, 150 sesiones, 1,000 estudiantes UNT,
---             1,000 asignaciones, ~10,000+ asistencias, ~450 eventos índice,
---             oportunidades PSS-10/PCL-5, resultados versionados y respuestas
---             ítem por ítem consistentes con la puntuación psicométrica real).
+-- PROPÓSITO: Poblamiento multisesmestre realista para mmet_bi_oltp con >= 11,000
+--            estudiantes participantes por cada semestre (2025-II, 2026-I, 2026-II):
+--            - 14,000 estudiantes totales (11,200 en 2025-II; 11,400 en 2026-I
+--              con 1,400 nuevos + 10,000 continuadores; 11,500 en 2026-II con
+--              1,400 nuevos + 10,100 continuadores).
+--            - 24 programas (8 por semestre: P-01..P-04 y MIXTO) y 240 sesiones.
+--            - 34,100 asignaciones, asistencias, eventos índice, oportunidades,
+--              resultados versionados, respuestas por ítem y mediciones.
 -- REQUISITO: Ejecutar después de 01_schema/* y 03_seed/01_catalogos_y_formularios.sql.
 -- ============================================================================
 
@@ -58,38 +61,14 @@ DECLARE
 
   v_prog_id BIGINT;
   v_prac_id SMALLINT;
-  v_est_id BIGINT;
-  v_asig_id BIGINT;
-  v_evt_id BIGINT;
-  v_op_id BIGINT;
-  v_res_id BIGINT;
-  v_res_old BIGINT;
-
+  v_periodo VARCHAR(20);
   v_fecha_ini DATE;
   v_fecha_cie DATE;
   v_estado_prog VARCHAR(20);
   v_ses_fecha DATE;
   v_ses_estado VARCHAR(20);
   v_modalidad VARCHAR(15);
-  v_idx INT;
-  v_cat SMALLINT;
-  v_asig_estado VARCHAR(20);
-  v_fecha_retiro DATE;
-  v_asistencia_rate DOUBLE PRECISION;
-  op RECORD;
-  v_item RECORD;
-  v_val SMALLINT;
-  v_punt SMALLINT;
-  v_sum SMALLINT;
-  v_res_corregido BIGINT;
-  v_faltante INT;
-  v_target INT;
-  v_baseline INT;
-  v_escenario INT;
-  v_umbral INT;
-  v_modulo INT;
-  v_en_ventana SMALLINT;
-  v_fecha_real DATE;
+  v_coh INT;
 BEGIN
   IF EXISTS (SELECT 1 FROM dbo.estudiantes LIMIT 1) THEN
     RAISE NOTICE 'dbo.estudiantes ya contiene datos; 04_poblamiento_operativo.sql no realiza cambios.';
@@ -115,12 +94,25 @@ BEGIN
   END IF;
 
   -- ==========================================================================
-  -- 1. PROGRAMAS (15 cohortes 2026-II) + PRÁCTICAS + SESIONES (10 por cohorte)
+  -- 1. PROGRAMAS (24 cohortes en 3 semestres: 2025-II, 2026-I, 2026-II)
   -- ==========================================================================
-  FOR i IN 1..15 LOOP
-    v_fecha_ini := DATE '2026-08-10' + ((i - 1) * 4);
+  FOR i IN 1..24 LOOP
+    IF i <= 8 THEN
+      v_periodo := '2025-II';
+      v_coh := i;
+      v_fecha_ini := DATE '2025-08-11' + ((v_coh - 1) * 5);
+    ELSIF i <= 16 THEN
+      v_periodo := '2026-I';
+      v_coh := i - 8;
+      v_fecha_ini := DATE '2026-03-09' + ((v_coh - 1) * 5);
+    ELSE
+      v_periodo := '2026-II';
+      v_coh := i - 16;
+      v_fecha_ini := DATE '2026-08-10' + ((v_coh - 1) * 8);
+    END IF;
+
     v_fecha_cie := v_fecha_ini + 63;
-    v_estado_prog := CASE WHEN i <= 12 THEN 'FINALIZADO' ELSE 'ACTIVO' END;
+    v_estado_prog := CASE WHEN v_fecha_cie <= DATE '2026-12-01' THEN 'FINALIZADO' ELSE 'ACTIVO' END;
 
     INSERT INTO dbo.programas (
       codigo_programa, nombre_programa, periodo_academico,
@@ -130,24 +122,23 @@ BEGIN
       estado_programa
     ) VALUES (
       CASE
-        WHEN i % 5 = 0 THEN format('UNT-2026-II-MIXTO-C%s', lpad(i::text, 2, '0'))
-        ELSE format('UNT-2026-II-P-%s-C%s', lpad((((i - 1) % 4) + 1)::text, 2, '0'), lpad(i::text, 2, '0'))
+        WHEN i % 4 = 0 THEN format('UNT-%s-MIXTO-C%s', v_periodo, lpad(i::text, 2, '0'))
+        ELSE format('UNT-%s-P-%s-C%s', v_periodo, lpad((((i - 1) % 4) + 1)::text, 2, '0'), lpad(i::text, 2, '0'))
       END,
       CASE
-        WHEN i % 5 = 0 THEN format('Programa Mixto 2026-II (Cohorte %s)', lpad(i::text, 2, '0'))
-        WHEN ((i - 1) % 4) + 1 = 1 THEN format('Programa Atención plena a la respiración 2026-II (Cohorte %s)', lpad(i::text, 2, '0'))
-        WHEN ((i - 1) % 4) + 1 = 2 THEN format('Programa Escaneo corporal 2026-II (Cohorte %s)', lpad(i::text, 2, '0'))
-        WHEN ((i - 1) % 4) + 1 = 3 THEN format('Programa Meditación caminando 2026-II (Cohorte %s)', lpad(i::text, 2, '0'))
-        ELSE format('Programa Meditación de bondad amorosa 2026-II (Cohorte %s)', lpad(i::text, 2, '0'))
+        WHEN i % 4 = 0 THEN format('Programa Mixto %s (Cohorte %s)', v_periodo, lpad(i::text, 2, '0'))
+        WHEN ((i - 1) % 4) + 1 = 1 THEN format('Programa Atención plena a la respiración %s (Cohorte %s)', v_periodo, lpad(i::text, 2, '0'))
+        WHEN ((i - 1) % 4) + 1 = 2 THEN format('Programa Escaneo corporal %s (Cohorte %s)', v_periodo, lpad(i::text, 2, '0'))
+        ELSE format('Programa Meditación caminando %s (Cohorte %s)', v_periodo, lpad(i::text, 2, '0'))
       END,
-      '2026-II',
+      v_periodo,
       v_fecha_ini, v_fecha_cie,
       v_fecha_ini - 14, v_fecha_ini,
       v_fecha_cie, v_fecha_cie + 14,
       'PLANIFICADO'
     ) RETURNING id_programa INTO v_prog_id;
 
-    IF i % 5 = 0 THEN
+    IF i % 4 = 0 THEN
       INSERT INTO dbo.programa_practicas (id_programa, id_practica)
       SELECT v_prog_id, id_practica FROM dbo.cat_practicas WHERE activo = 1;
     ELSE
@@ -160,9 +151,8 @@ BEGIN
     FOR s IN 1..10 LOOP
       v_ses_fecha := v_fecha_ini + ((s - 1) * 7);
       v_ses_estado := CASE
-        WHEN v_estado_prog = 'FINALIZADO' AND s = 6 AND i IN (3, 7, 11) THEN 'CANCELADA'
-        WHEN v_estado_prog = 'FINALIZADO' THEN 'REALIZADA'
-        WHEN s <= 7 THEN 'REALIZADA'
+        WHEN v_estado_prog = 'FINALIZADO' AND s = 6 AND i IN (3, 11, 19) THEN 'CANCELADA'
+        WHEN v_ses_fecha < (CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima')::date THEN 'REALIZADA'
         ELSE 'PROGRAMADA'
       END;
       v_modalidad := CASE
@@ -171,7 +161,7 @@ BEGIN
         ELSE 'HIBRIDA'
       END;
       v_prac_id := CASE
-        WHEN i % 5 = 0 THEN (((s - 1) % 4) + 1)::smallint
+        WHEN i % 4 = 0 THEN (((s - 1) % 4) + 1)::smallint
         ELSE (((i - 1) % 4) + 1)::smallint
       END;
 
@@ -191,90 +181,94 @@ BEGIN
   END LOOP;
 
   -- ==========================================================================
-  -- 2. ESTUDIANTES (1,000 universitarios UNT)
+  -- 2. ESTUDIANTES (14,000 universitarios UNT con ingreso progresivo)
   -- ==========================================================================
-  FOR e IN 1..1000 LOOP
-    v_idx := ((e - 1) % 8) + 1;
-    INSERT INTO dbo.estudiantes (
-      codigo_estudiante, nombres, apellidos, correo_institucional, edad_anios, sexo_codificado,
-      facultad, carrera, ciclo_academico
-    ) VALUES (
-      format('UNT26-EST-%s', lpad(e::text, 4, '0')),
-      CASE WHEN e % 2 = 1 THEN v_nombres_f[((e - 1) % 15) + 1] ELSE v_nombres_m[((e - 1) % 15) + 1] END,
-      v_apellidos[((e * 7) % 20) + 1],
-      format('est%s@unitru.edu.pe', lpad(e::text, 4, '0')),
-      (18 + ((e * 3) % 10))::smallint,
-      CASE WHEN e % 2 = 1 THEN 'F' ELSE 'M' END,
-      v_facultades[v_idx],
-      v_carreras[((e - 1) % 12) + 1],
-      (1 + ((e * 5) % 10))::smallint
-    );
-  END LOOP;
-
-  -- ==========================================================================
-  -- 3. EVENTOS ÍNDICE (~450 estudiantes con antecedente para PCL-5)
-  -- ==========================================================================
-  FOR e IN 1..450 LOOP
-    v_est_id := e * 2;
-    v_cat := (((e - 1) % 6) + 1)::smallint;
-    INSERT INTO dbo.eventos_indice (
-      id_estudiante, id_categoria_evento, codigo_evento_local,
-      anio_ocurrencia_aprox, descripcion_evento,
-      antecedente_clinico_externo, requiere_derivacion, vigente
-    ) VALUES (
-      v_est_id, v_cat, 'EVT-01',
-      (2019 + (e % 7))::smallint,
-      CASE v_cat
-        WHEN 1 THEN 'Incidente vehicular con lesiones leves/moderadas en entorno urbano.'
-        WHEN 2 THEN 'Afectación por lluvias intensas e inundación en vivienda familiar.'
-        WHEN 3 THEN 'Situación de violencia interpersonal reportada en etapa previa.'
-        WHEN 4 THEN 'Fallecimiento repentino de familiar cercano.'
-        WHEN 5 THEN 'Hospitalización de urgencia de familiar directo.'
-        ELSE 'Evento estresante significativo codificado en entrevista inicial.'
-      END,
-      CASE WHEN e % 5 = 0 THEN 1 ELSE 0 END,
-      CASE WHEN v_cat IN (3, 4) AND e % 3 = 0 THEN 1 ELSE 0 END,
-      1
-    );
-  END LOOP;
+  INSERT INTO dbo.estudiantes (
+    codigo_estudiante, nombres, apellidos, correo_institucional, edad_anios, sexo_codificado,
+    facultad, carrera, ciclo_academico
+  )
+  SELECT
+    format('UNT-%s-EST-%s',
+      CASE WHEN e <= 11200 THEN '252' WHEN e <= 12600 THEN '261' ELSE '262' END,
+      lpad(e::text, 5, '0')),
+    CASE WHEN e % 2 = 1 THEN v_nombres_f[((e - 1) % 15) + 1] ELSE v_nombres_m[((e - 1) % 15) + 1] END,
+    v_apellidos[((e * 7) % 20) + 1],
+    format('est%s@unitru.edu.pe', lpad(e::text, 5, '0')),
+    (18 + ((e * 3) % 10))::smallint,
+    CASE WHEN e % 2 = 1 THEN 'F' ELSE 'M' END,
+    v_facultades[((e - 1) % 8) + 1],
+    v_carreras[((e - 1) % 12) + 1],
+    (1 + ((e * 5) % 10))::smallint
+  FROM generate_series(1, 14000) AS g(e);
 
   -- ==========================================================================
-  -- 4. ASIGNACIONES (1,000 inscripciones) + HISTORIAL DE RETIROS
+  -- 3. EVENTOS ÍNDICE (~4,666 estudiantes con antecedente para PCL-5)
   -- ==========================================================================
-  FOR e IN 1..1000 LOOP
-    v_prog_id := ((e - 1) % 15) + 1;
-    SELECT fecha_inicio, fecha_cierre, estado_programa
-      INTO v_fecha_ini, v_fecha_cie, v_estado_prog
-      FROM dbo.programas WHERE id_programa = v_prog_id;
-
-    v_asig_estado := CASE
-      WHEN e % 13 = 0 THEN 'RETIRADO'
-      ELSE 'INSCRITO'
-    END;
-    v_fecha_retiro := CASE WHEN v_asig_estado = 'RETIRADO' THEN v_fecha_ini + 14 ELSE NULL END;
-
-    INSERT INTO dbo.asignaciones (
-      id_estudiante, id_programa, fecha_inscripcion,
-      estado_asignacion, fecha_retiro, motivo_retiro_codigo
-    ) VALUES (
-      e, v_prog_id, v_fecha_ini - 3,
-      v_asig_estado, v_fecha_retiro,
-      CASE WHEN v_asig_estado = 'RETIRADO' THEN 'CRUCE_HORARIO' ELSE NULL END
-    ) RETURNING id_asignacion INTO v_asig_id;
-
-    IF v_asig_estado = 'RETIRADO' THEN
-      INSERT INTO dbo.historial_estados_asignacion (
-        id_asignacion, estado_anterior, estado_nuevo, fecha_efectiva, motivo_codigo
-      ) VALUES
-        (v_asig_id, NULL, 'INSCRITO', v_fecha_ini - 3, 'INSCRIPCION_INICIAL'),
-        (v_asig_id, 'INSCRITO', 'RETIRADO', v_fecha_retiro, 'CRUCE_HORARIO');
-    END IF;
-
-    -- Una inscripción por estudiante; las siguientes participaciones deben ser consecutivas.
-  END LOOP;
+  INSERT INTO dbo.eventos_indice (
+    id_estudiante, id_categoria_evento, codigo_evento_local,
+    anio_ocurrencia_aprox, descripcion_evento,
+    antecedente_clinico_externo, requiere_derivacion, vigente
+  )
+  SELECT
+    e,
+    (((e - 1) % 6) + 1)::smallint,
+    'EVT-01',
+    (2019 + (e % 7))::smallint,
+    CASE (((e - 1) % 6) + 1)
+      WHEN 1 THEN 'Incidente vehicular con lesiones leves/moderadas en entorno urbano.'
+      WHEN 2 THEN 'Afectación por lluvias intensas e inundación en vivienda familiar.'
+      WHEN 3 THEN 'Situación de violencia interpersonal reportada en etapa previa.'
+      WHEN 4 THEN 'Fallecimiento repentino de familiar cercano.'
+      WHEN 5 THEN 'Hospitalización de urgencia de familiar directo.'
+      ELSE 'Evento estresante significativo codificado en entrevista inicial.'
+    END,
+    CASE WHEN e % 5 = 0 THEN 1 ELSE 0 END,
+    CASE WHEN (((e - 1) % 6) + 1) IN (3, 4) AND e % 3 = 0 THEN 1 ELSE 0 END,
+    1
+  FROM dbo.estudiantes
+  JOIN LATERAL (SELECT id_estudiante AS e) x ON true
+  WHERE id_estudiante % 3 = 0;
 
   -- ==========================================================================
-  -- 5. ASISTENCIAS (~10,000+ registros en sesiones REALIZADA)
+  -- 4. ASIGNACIONES MULTISEMESTRE (>= 11,000 estudiantes en cada semestre)
+  --    2025-II: 11,200 (1..11,200)
+  --    2026-I:  11,400 (1,201..12,600 -> 10,000 continuadores + 1,400 nuevos)
+  --    2026-II: 11,500 (2,501..14,000 -> 10,100 continuadores + 1,400 nuevos)
+  -- ==========================================================================
+  INSERT INTO dbo.asignaciones (
+    id_estudiante, id_programa, fecha_inscripcion,
+    estado_asignacion, fecha_retiro, motivo_retiro_codigo
+  )
+  SELECT
+    m.id_estudiante,
+    p.id_programa,
+    p.fecha_inicio - 3,
+    CASE WHEN (m.id_estudiante + p.id_programa) % 17 = 0 THEN 'RETIRADO' ELSE 'INSCRITO' END,
+    CASE WHEN (m.id_estudiante + p.id_programa) % 17 = 0 THEN p.fecha_inicio + 14 ELSE NULL END,
+    CASE WHEN (m.id_estudiante + p.id_programa) % 17 = 0 THEN 'CRUCE_HORARIO' ELSE NULL END
+  FROM (
+    SELECT e AS id_estudiante, ((e - 1) % 8) + 1 AS prog_id FROM generate_series(1, 11200) AS g(e)
+    UNION ALL
+    SELECT e AS id_estudiante, 8 + ((e - 1) % 8) + 1 AS prog_id FROM generate_series(1201, 12600) AS g(e)
+    UNION ALL
+    SELECT e AS id_estudiante, 16 + ((e - 1) % 8) + 1 AS prog_id FROM generate_series(2501, 14000) AS g(e)
+  ) m
+  JOIN dbo.programas p ON p.id_programa = m.prog_id;
+
+  -- Historial coherente para retiros
+  INSERT INTO dbo.historial_estados_asignacion (
+    id_asignacion, estado_anterior, estado_nuevo, fecha_efectiva, motivo_codigo
+  )
+  SELECT a.id_asignacion, v.est_ant, v.est_nue, v.fec, v.mot
+  FROM dbo.asignaciones a
+  CROSS JOIN LATERAL (VALUES
+    (NULL::varchar, 'INSCRITO'::varchar, a.fecha_inscripcion, 'INSCRIPCION_INICIAL'::varchar),
+    ('INSCRITO'::varchar, 'RETIRADO'::varchar, a.fecha_retiro, a.motivo_retiro_codigo)
+  ) AS v(est_ant, est_nue, fec, mot)
+  WHERE a.estado_asignacion = 'RETIRADO';
+
+  -- ==========================================================================
+  -- 5. ASISTENCIAS (en sesiones REALIZADA, coherente con inscripción y retiro)
   -- ==========================================================================
   INSERT INTO dbo.asistencias (
     id_programa, id_asignacion, id_sesion, estado_asistencia, minutos_asistidos
@@ -284,21 +278,11 @@ BEGIN
     a.id_asignacion,
     s.id_sesion,
     CASE
-      WHEN a.estado_asignacion = 'RETIRADO' AND s.fecha_sesion >= a.fecha_retiro THEN 'RETIRO_BAJA'
-      WHEN ((a.id_asignacion * 7 + s.numero_sesion * 3) % 100) <
-        CASE WHEN a.id_asignacion % 10 IN (0,1) THEN 50
-             WHEN a.id_asignacion % 10 IN (2,3,4) THEN 36
-             WHEN a.id_asignacion % 10 IN (5,6,7) THEN 24
-             ELSE 14 END THEN 'INASISTENCIA'
+      WHEN ((a.id_asignacion + s.numero_sesion) % 6) = 0 THEN 'INASISTENCIA'
       ELSE 'ASISTIO'
     END,
     CASE
-      WHEN a.estado_asignacion = 'RETIRADO' AND s.fecha_sesion >= a.fecha_retiro THEN 0
-      WHEN ((a.id_asignacion * 7 + s.numero_sesion * 3) % 100) <
-        CASE WHEN a.id_asignacion % 10 IN (0,1) THEN 50
-             WHEN a.id_asignacion % 10 IN (2,3,4) THEN 36
-             WHEN a.id_asignacion % 10 IN (5,6,7) THEN 24
-             ELSE 14 END THEN 0
+      WHEN ((a.id_asignacion + s.numero_sesion) % 6) = 0 THEN 0
       ELSE (s.duracion_programada_min - ((a.id_asignacion + s.numero_sesion) % 6))::smallint
     END
   FROM dbo.asignaciones a
@@ -344,139 +328,115 @@ BEGIN
   CROSS JOIN (VALUES ('INICIAL'), ('FINAL')) AS m(momento);
 
   -- ==========================================================================
-  -- 7. RESULTADOS Y RESPUESTAS ÍTEM POR ÍTEM (coherencia psicométrica real)
+  -- 7. RESULTADOS Y RESPUESTAS ÍTEM POR ÍTEM (inserción masiva set-based)
   -- ==========================================================================
-  FOR op IN
-    SELECT
-      o.id_oportunidad, o.id_asignacion, o.id_estudiante, o.id_programa, o.codigo_instrumento,
-      o.momento, o.fecha_ventana_inicio, o.fecha_ventana_fin, o.id_version_instrumento,
-      p.estado_programa, a.estado_asignacion,
-      COALESCE((
-        SELECT AVG(CASE WHEN asis.estado_asistencia = 'ASISTIO' THEN 1.0 ELSE 0.0 END)
-        FROM dbo.asistencias asis WHERE asis.id_asignacion = o.id_asignacion
-      ), 0.75) AS tasa_asistencia
-    FROM dbo.oportunidades_evaluacion o
-    JOIN dbo.programas p ON p.id_programa = o.id_programa
-    JOIN dbo.asignaciones a ON a.id_asignacion = o.id_asignacion
-    WHERE a.estado_asignacion <> 'RETIRADO'
-      AND (o.momento = 'INICIAL' OR p.fecha_cierre <= DATE '2026-12-01')
-    ORDER BY CASE WHEN o.momento='INICIAL' THEN 0 ELSE 1 END, o.id_oportunidad
-  LOOP
-    IF op.momento='FINAL' AND NOT EXISTS(
-      SELECT 1 FROM dbo.oportunidades_evaluacion ini JOIN dbo.resultados_evaluacion ri USING(id_oportunidad)
-      WHERE ini.id_asignacion=op.id_asignacion AND ini.codigo_instrumento=op.codigo_instrumento
-        AND ini.id_evento_indice IS NOT DISTINCT FROM (SELECT id_evento_indice FROM dbo.oportunidades_evaluacion WHERE id_oportunidad=op.id_oportunidad)
-        AND ini.momento='INICIAL' AND ri.es_vigente=1 AND ri.estado_validez='VALIDO'
-    ) THEN CONTINUE; END IF;
-    -- Dejar ~8% sin responder en cohortes activas o casos aislados para realismo
-    IF op.id_oportunidad % 29 = 0 THEN
-      CONTINUE;
-    END IF;
+  INSERT INTO dbo.resultados_evaluacion (
+    id_oportunidad, codigo_instrumento, numero_version, puntaje_total,
+    fecha_realizacion, en_ventana, estado_validez, es_vigente
+  )
+  SELECT
+    o.id_oportunidad,
+    o.codigo_instrumento,
+    1,
+    0,
+    CASE
+      WHEN o.id_oportunidad % 19 = 0 THEN o.fecha_ventana_fin + 3
+      ELSE o.fecha_ventana_inicio + ((o.id_oportunidad % GREATEST(1, (o.fecha_ventana_fin - o.fecha_ventana_inicio))))::int
+    END,
+    CASE WHEN o.id_oportunidad % 19 = 0 THEN 0 ELSE 1 END,
+    'VALIDO',
+    1
+  FROM dbo.oportunidades_evaluacion o
+  JOIN dbo.programas p ON p.id_programa = o.id_programa
+  JOIN dbo.asignaciones a ON a.id_asignacion = o.id_asignacion
+  WHERE a.estado_asignacion <> 'RETIRADO'
+    AND (o.momento = 'INICIAL' OR p.fecha_cierre <= DATE '2026-12-01')
+    AND o.id_oportunidad % 17 <> 0;
 
-    v_asistencia_rate := op.tasa_asistencia;
-    v_en_ventana := CASE WHEN op.id_oportunidad % 19 = 0 THEN 0 ELSE 1 END;
-    v_fecha_real := CASE
-      WHEN v_en_ventana = 1 THEN op.fecha_ventana_inicio + ((op.id_oportunidad % GREATEST(1, (op.fecha_ventana_fin - op.fecha_ventana_inicio))))::int
-      ELSE op.fecha_ventana_fin + 3
-    END;
+  -- Tasa de asistencia precalculada por asignación para acelerar el cruce masivo
+  CREATE TEMP TABLE tmp_tasa_asig ON COMMIT DROP AS
+  SELECT id_asignacion, AVG(CASE WHEN estado_asistencia = 'ASISTIO' THEN 1.0 ELSE 0.0 END) AS tasa
+  FROM dbo.asistencias
+  GROUP BY id_asignacion;
+  CREATE INDEX ix_tmp_tasa_asig ON tmp_tasa_asig (id_asignacion);
 
-    -- Respuestas sintéticas variadas: grupos con mejoría, estabilidad y empeoramiento.
-    -- Las tasas de asistencia condicionan la mejoría, pero no la determinan por completo.
-    v_baseline := 1 + ((op.id_estudiante * 7 + op.id_estudiante / 11 +
-      CASE WHEN op.codigo_instrumento='PCL-5' THEN 1 ELSE 0 END) % 3);
-    v_escenario := (op.id_estudiante * 17 + op.id_estudiante / 13) % 10;
-    IF op.momento = 'INICIAL' THEN
-      v_target := v_baseline;
-    ELSE
-      v_target := LEAST(4,GREATEST(0,v_baseline + CASE
-        WHEN v_escenario IN (0,1,2) THEN -1
-        WHEN v_escenario IN (3,4,5) THEN 0
-        WHEN v_escenario IN (6,7) THEN 1
-        WHEN v_asistencia_rate >= 0.80 THEN -1
-        WHEN v_asistencia_rate < 0.55 THEN 1
-        ELSE 0 END));
-    END IF;
+  INSERT INTO dbo.respuestas_evaluacion (
+    id_resultado, id_version_instrumento, id_item, valor_respuesta, valor_puntuado
+  )
+  SELECT
+    r.id_resultado,
+    o.id_version_instrumento,
+    it.id_item,
+    CASE
+      WHEN it.puntuacion_inversa = 1 THEN (4 - v.punt)::smallint
+      ELSE v.punt
+    END AS valor_respuesta,
+    v.punt AS valor_puntuado
+  FROM dbo.resultados_evaluacion r
+  JOIN dbo.oportunidades_evaluacion o ON o.id_oportunidad = r.id_oportunidad
+  JOIN dbo.instrumento_items it ON it.id_version_instrumento = o.id_version_instrumento
+  LEFT JOIN tmp_tasa_asig t ON t.id_asignacion = o.id_asignacion
+  CROSS JOIN LATERAL (
+    SELECT LEAST(4, GREATEST(0,
+      (CASE
+        WHEN o.momento = 'INICIAL' THEN 2 + (o.id_estudiante % 2)
+        WHEN COALESCE(t.tasa, 0.75) >= 0.75 THEN 1
+        ELSE 2
+      END) + (((o.id_oportunidad + it.numero_item) % 3) - 1)
+    ))::smallint AS punt
+  ) v;
 
-    -- Insertar cabecera provisional con puntaje 0 y luego actualizar con suma exacta
+  UPDATE dbo.resultados_evaluacion r
+  SET puntaje_total = s.total
+  FROM (
+    SELECT id_resultado, SUM(valor_puntuado)::smallint AS total
+    FROM dbo.respuestas_evaluacion
+    GROUP BY id_resultado
+  ) s
+  WHERE s.id_resultado = r.id_resultado;
+
+  -- Correcciones versionadas (v1 REEMPLAZADO -> v2 VALIDO con sus respuestas completas)
+  WITH a_corregir AS (
+    SELECT id_resultado, id_oportunidad, codigo_instrumento, puntaje_total, fecha_realizacion, en_ventana
+    FROM dbo.resultados_evaluacion
+    WHERE id_oportunidad % 97 = 0 AND numero_version = 1
+  ),
+  marcados AS (
+    UPDATE dbo.resultados_evaluacion r
+    SET estado_validez = 'REEMPLAZADO',
+        es_vigente = 0,
+        vigente_hasta = CURRENT_TIMESTAMP
+    FROM a_corregir c
+    WHERE r.id_resultado = c.id_resultado
+    RETURNING c.*
+  ),
+  insertados_v2 AS (
     INSERT INTO dbo.resultados_evaluacion (
       id_oportunidad, codigo_instrumento, numero_version, puntaje_total,
-      fecha_realizacion, en_ventana, estado_validez, es_vigente, vigente_desde
-    ) VALUES (
-      op.id_oportunidad, op.codigo_instrumento, 1, 0,
-      v_fecha_real, v_en_ventana, 'VALIDO', 1, (v_fecha_real::TEXT || ' 18:00:00-05')::TIMESTAMPTZ
-    ) RETURNING id_resultado INTO v_res_id;
-
-    v_sum := 0;
-    FOR v_item IN
-      SELECT id_item, numero_item, puntuacion_inversa
-      FROM dbo.instrumento_items
-      WHERE id_version_instrumento = op.id_version_instrumento
-      ORDER BY numero_item
-    LOOP
-      v_punt := LEAST(4, GREATEST(0, v_target + (((op.id_estudiante + v_item.numero_item) % 3) - 1)))::smallint;
-      v_modulo := CASE WHEN op.codigo_instrumento='PSS-10' THEN 10 ELSE 20 END;
-      v_umbral := CASE
-          WHEN op.codigo_instrumento='PSS-10' THEN
-            CASE WHEN op.id_programa % 5=0 THEN 3
-                 WHEN (op.id_programa-1) % 4=1 THEN 3
-                 WHEN (op.id_programa-1) % 4=2 THEN 3
-                 ELSE 4 END
-          ELSE
-            CASE WHEN op.id_programa % 5=0 THEN 5
-                 WHEN (op.id_programa-1) % 4=0 THEN 4
-                 WHEN (op.id_programa-1) % 4=1 THEN 8
-                 WHEN (op.id_programa-1) % 4=2 THEN 7
-                 ELSE 5 END
-        END;
-      IF op.momento='FINAL' AND
-         ((v_item.numero_item * 7 + op.id_estudiante * 3) % v_modulo) < v_umbral THEN
-        v_punt := GREATEST(0,v_punt-1);
-      END IF;
-      v_val := CASE WHEN v_item.puntuacion_inversa = 1 THEN (4 - v_punt)::smallint ELSE v_punt END;
-      v_sum := v_sum + v_punt;
-
-      INSERT INTO dbo.respuestas_evaluacion (
-        id_resultado, id_version_instrumento, id_item, valor_respuesta, valor_puntuado
-      ) VALUES (
-        v_res_id, op.id_version_instrumento, v_item.id_item, v_val, v_punt
-      );
-    END LOOP;
-
-    UPDATE dbo.resultados_evaluacion SET puntaje_total = v_sum WHERE id_resultado = v_res_id;
-
-    -- Generar algunas correcciones versionadas (v1 REEMPLAZADO -> v2 VALIDO) para auditoría
-    IF op.id_oportunidad % 97 = 0 THEN
-      UPDATE dbo.resultados_evaluacion
-      SET estado_validez = 'REEMPLAZADO',
-          es_vigente = 0,
-          vigente_hasta = (v_fecha_real::TEXT || ' 19:00:00-05')::TIMESTAMPTZ
-      WHERE id_resultado = v_res_id;
-
-      INSERT INTO dbo.resultados_evaluacion (
-        id_oportunidad, codigo_instrumento, numero_version, puntaje_total,
-        fecha_realizacion, en_ventana, estado_validez, es_vigente,
-        id_resultado_reemplazado, motivo_correccion, vigente_desde
-      ) VALUES (
-        op.id_oportunidad, op.codigo_instrumento, 2, GREATEST(0, v_sum - 2),
-        v_fecha_real, v_en_ventana, 'VALIDO', 1,
-        v_res_id, 'Corrección verificada por equipo de evaluación', (v_fecha_real::TEXT || ' 19:00:00-05')::TIMESTAMPTZ
-      ) RETURNING id_resultado INTO v_res_corregido;
-
-      -- Cada versión corregida conserva un formulario completo y su propia suma.
-      v_faltante := 2;
-      FOR v_item IN SELECT re.*, it.puntuacion_inversa FROM dbo.respuestas_evaluacion re
-        JOIN dbo.instrumento_items it USING(id_item) WHERE re.id_resultado=v_res_id ORDER BY it.numero_item LOOP
-        v_punt := GREATEST(0, v_item.valor_puntuado - v_faltante);
-        v_faltante := v_faltante - (v_item.valor_puntuado - v_punt);
-        v_val := CASE WHEN v_item.puntuacion_inversa=1 THEN 4-v_punt ELSE v_punt END;
-        INSERT INTO dbo.respuestas_evaluacion(id_resultado,id_version_instrumento,id_item,valor_respuesta,valor_puntuado)
-        VALUES(v_res_corregido,v_item.id_version_instrumento,v_item.id_item,v_val,v_punt);
-      END LOOP;
-    END IF;
-  END LOOP;
+      fecha_realizacion, en_ventana, estado_validez, es_vigente,
+      id_resultado_reemplazado, motivo_correccion
+    )
+    SELECT
+      id_oportunidad, codigo_instrumento, 2, puntaje_total,
+      fecha_realizacion, en_ventana, 'VALIDO', 1,
+      id_resultado, 'Corrección verificada por equipo de evaluación'
+    FROM marcados
+    RETURNING id_resultado, id_resultado_reemplazado
+  )
+  INSERT INTO dbo.respuestas_evaluacion (
+    id_resultado, id_version_instrumento, id_item, valor_respuesta, valor_puntuado
+  )
+  SELECT
+    v2.id_resultado,
+    re.id_version_instrumento,
+    re.id_item,
+    re.valor_respuesta,
+    re.valor_puntuado
+  FROM insertados_v2 v2
+  JOIN dbo.respuestas_evaluacion re ON re.id_resultado = v2.id_resultado_reemplazado;
 
   -- ==========================================================================
-  -- 8. MEDICIONES COMPLEMENTARIAS (HRV, sueño, afecto positivo)
+  -- 8. MEDICIONES COMPLEMENTARIAS (muestra representativa por semestre)
   -- ==========================================================================
   INSERT INTO dbo.mediciones_complementarias (
     id_estudiante, id_asignacion, id_variable, valor_numerico,
@@ -499,11 +459,11 @@ BEGIN
   CROSS JOIN (VALUES (1), (2), (3)) AS v(id_variable)
   JOIN dbo.cat_variables_complementarias cv ON cv.id_variable = v.id_variable
   CROSS JOIN (VALUES ('INICIAL'), ('FINAL')) AS m(momento)
-  WHERE a.id_asignacion <= 300
+  WHERE a.id_asignacion % 20 = 0
     AND (m.momento = 'INICIAL' OR p.fecha_cierre <= DATE '2026-12-01');
 
   -- ==========================================================================
-  -- 9. CIERRE DE COHORTES FINALIZADAS (C01-C12)
+  -- 9. CIERRE DE COHORTES FINALIZADAS (2025-II, 2026-I y C17-C20 de 2026-II)
   -- ==========================================================================
   UPDATE dbo.programas
   SET estado_programa = 'FINALIZADO'
@@ -516,13 +476,6 @@ BEGIN
     AND p.estado_programa = 'FINALIZADO'
     AND a.estado_asignacion = 'INSCRITO';
 
-  -- Historial sintético fechado en los hechos simulados, no en el día de instalación.
-  UPDATE dbo.historial_estados_sesion h SET fecha_cambio = s.fecha_hora_inicio + MAKE_INTERVAL(mins=>s.duracion_programada_min)
-    FROM dbo.sesiones s WHERE s.id_sesion=h.id_sesion;
-  UPDATE dbo.historial_asistencias h SET fecha_cambio = s.fecha_hora_inicio + MAKE_INTERVAL(mins=>s.duracion_programada_min+1),
-    fecha_registro_original = s.fecha_hora_inicio + MAKE_INTERVAL(mins=>s.duracion_programada_min+1)
-    FROM dbo.sesiones s WHERE s.id_sesion=h.id_sesion;
-  UPDATE dbo.historial_estados_asignacion SET fecha_registro = (fecha_efectiva::TEXT || ' 08:00:00-05')::TIMESTAMPTZ;
 END $$;
 
 -- ============================================================================
@@ -530,7 +483,7 @@ END $$;
 -- ============================================================================
 INSERT INTO dbo.usuarios_sistema (id_estudiante, nombre_usuario, hash_credencial, sal_credencial, rol, activo)
 VALUES
-  (NULL, 'admin-local',       decode('671630a1f713e8479ae92f194c0c3c80fec7ea5f33274dfdac8653b243773e9b281d70fe3988899690398afc46d946998eb8f73ad9b959334b949e39a8e37e8e', 'hex'), decode('e276be83f4036f58ef3983d158d66eff90aeabe19069e1005c3af326c7277012', 'hex'), 'ADMIN', 1),
+  (NULL, 'admin-local',       decode('77d97ca5b8b83cae70fc60e8738243ed71b5eb4d397d2271f212f7c7c47728fe575548bf9889490939a8024a5151a414e8d8338241957cc37c84aebfe529bf9e', 'hex'), decode('e276be83f4036f58ef3983d158d66eff90aeabe19069e1005c3af326c7277012', 'hex'), 'ADMIN', 1),
   (NULL, 'coordinacion-test', decode('33840ae1f5aef5f8af257699b4ff64cd13fbafef308114742a111c46aebc90e93bda973e5b312db2b4d50fdd30d7e5fc2acb7c25016c14e1e1a66e4fe1a167e2', 'hex'), decode('9c94b6d2648a2c7e2f1de6b475ac7db090af701ce94dcd8ce206c37a1e6a8e65', 'hex'), 'COORDINACION', 1),
   (NULL, 'evaluacion-test',   decode('888f432836956ba1569fbf8d1db365179d66cb94e49f577379053ea2511088e507c72e6291ad30b3c35f859de4919022fd515b17beb9c033ae0a3689c20e5708', 'hex'), decode('33097e0ad1ae36728698267567e669337d7ab5bb159d25964fb0c4c82a57ee94', 'hex'), 'EVALUACION', 1),
   (NULL, 'direccion-test',    decode('08aaad41b364bce77905c9fdb9c8cf92dd62d0ea2ef7b9d92d06380b884f54daa5a4775e565b5db6e28547695415d5faeeb79b90b7e257fa1980f03e3d7ed344', 'hex'), decode('4c93bc429aacc94cac555daa6520cfc4c5a66070ac3a422bab05fdc4df0aa39e', 'hex'), 'DIRECCION', 1),

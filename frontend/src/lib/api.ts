@@ -85,6 +85,7 @@ export interface FiltrosResponse {
     nombre_categoria: string;
   }>;
   semestres: string[];
+  cortesDisponibles?: string[];
   rangoFechas: { fecha_min: string; fecha_max: string };
 }
 
