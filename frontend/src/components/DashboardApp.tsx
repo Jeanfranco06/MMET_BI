@@ -201,8 +201,15 @@ export function DashboardApp() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // Global context filters
-  const [semestre] = useState<string>('2026-II');
-  const [corte] = useState<string>('2026-11-23');
+  const [semestre, setSemestre] = useState<string>('');
+  const [corte, setCorte] = useState<string>(() => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  });
+  const [corteManual, setCorteManual] = useState<boolean>(false);
   const [facultadGlobal] = useState<string>('');
   const [practicaGlobal] = useState<string>('');
   const [programaGlobal] = useState<string>('');
@@ -307,11 +314,16 @@ export function DashboardApp() {
     setError(null);
     try {
       const f = await api.getFiltros(corte);
-      if (request === headerRequest.current) setFiltros(f);
+      if (request === headerRequest.current) {
+        setFiltros(f);
+        if (!corteManual && f.cortesDisponibles?.length && f.cortesDisponibles[0] !== corte) {
+          setCorte(f.cortesDisponibles[0]);
+        }
+      }
     } catch (e: any) {
       if (request === headerRequest.current) setError(`No se pudo conectar al backend NestJS: ${e.message}`);
     }
-  }, [corte]);
+  }, [corte, corteManual]);
 
   useEffect(() => {
     if (authState === 'signed-in' && currentUser?.rol !== 'ESTUDIANTE') {
@@ -495,11 +507,35 @@ export function DashboardApp() {
 
             {/* Right: Date context, refresh and account menu */}
             <div className="flex items-center gap-2.5 shrink-0">
-              <div className="admin-date-context hidden md:inline-flex items-center gap-2 rounded-full bg-white border border-indigo-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
-                <Calendar className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" />
-                <span>{semestre || 'Todos'}</span>
-                <span className="text-slate-300">→</span>
-                <span className="tabular-nums text-slate-600">{corte}</span>
+              <div className="admin-date-context hidden md:inline-flex items-center gap-2 rounded-full bg-white border border-indigo-100 px-3 py-1 text-xs font-semibold text-slate-700 shadow-sm">
+                <Calendar className="w-3.5 h-3.5 text-indigo-600 shrink-0" aria-hidden="true" />
+                <label className="sr-only" htmlFor="global-semestre-select">Semestre académico</label>
+                <select
+                  id="global-semestre-select"
+                  value={semestre}
+                  onChange={(e) => setSemestre(e.target.value)}
+                  className="bg-transparent text-slate-700 font-semibold focus:outline-none cursor-pointer pr-1"
+                >
+                  <option value="">Todos los semestres</option>
+                  {(filtros?.semestres || []).map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+                <span className="text-slate-300" aria-hidden="true">→</span>
+                <label className="sr-only" htmlFor="global-corte-select">Fecha de corte</label>
+                <select
+                  id="global-corte-select"
+                  value={corte}
+                  onChange={(e) => {
+                    setCorteManual(true);
+                    setCorte(e.target.value);
+                  }}
+                  className="bg-transparent tabular-nums text-slate-600 font-semibold focus:outline-none cursor-pointer pr-1"
+                >
+                  {(filtros?.cortesDisponibles?.length ? filtros.cortesDisponibles : [corte]).map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
               </div>
 
               <button
