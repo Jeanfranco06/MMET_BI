@@ -29,7 +29,7 @@ interface CumplimientoReportProps {
 interface OportunidadRow {
   id_oportunidad: number;
   codigo_estudiante: string;
-  facultad_o_area: string;
+  facultad: string;
   codigo_programa: string;
   codigo_intervencion: string;
   codigo_instrumento: 'PSS-10' | 'PCL-5';
@@ -180,7 +180,7 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
             <div className="font-bold text-slate-900 tabular-nums">
               {row.original.codigo_estudiante}
             </div>
-            <div className="text-[11px] text-slate-500">{row.original.facultad_o_area}</div>
+            <div className="text-[11px] text-slate-500">{row.original.facultad}</div>
           </div>
         ),
       },
@@ -489,7 +489,7 @@ export function CumplimientoReport({ filtros, corteInicial, semestre }: Cumplimi
           csvFilename={`RO02_cumplimiento_${corte}.csv`}
           csvColumns={[
             { header: 'Código Estudiante', accessor: (r) => r.codigo_estudiante },
-            { header: 'Facultad / Área', accessor: (r) => r.facultad_o_area },
+            { header: 'Facultad / Área', accessor: (r) => r.facultad },
             { header: 'Programa', accessor: (r) => r.codigo_programa },
             { header: 'Instrumento', accessor: (r) => r.codigo_instrumento },
             { header: 'Momento', accessor: (r) => r.momento },

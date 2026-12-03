@@ -47,7 +47,7 @@ export class CrearEstudianteDto {
   @IsString()
   @MinLength(2)
   @MaxLength(80)
-  facultad_o_area: string;
+  facultad: string;
 
   @IsString()
   @MinLength(2)
@@ -307,8 +307,9 @@ export class OperacionController {
     @Query('id_estudiante') idEstudiante?: string,
     @Query('codigo_estudiante') codigoEstudiante?: string,
   ) {
+    const parsedId = idEstudiante ? Number(idEstudiante) : undefined;
     return this.operacionService.getEventosIndice({
-      idEstudiante: idEstudiante ? Number(idEstudiante) : undefined,
+      idEstudiante: parsedId !== undefined && Number.isFinite(parsedId) ? parsedId : undefined,
       codigoEstudiante: codigoEstudiante?.trim() || undefined,
     });
   }

@@ -212,7 +212,7 @@ export interface EstudianteOltpRow {
   correo_institucional: string;
   edad_anios: number;
   sexo_codificado: 'F' | 'M' | 'NO_ESPECIFICADO';
-  facultad_o_area: string;
+  facultad: string;
   carrera: string;
   ciclo_academico: number;
   programas_inscritos: number;
@@ -261,7 +261,7 @@ export interface ParticipanteSesionRow {
   codigo_estudiante: string;
   nombres: string;
   apellidos: string;
-  facultad_o_area: string;
+  facultad: string;
   carrera: string;
   estado_asignacion: string;
   estado_en_sesion?: string;
@@ -305,7 +305,7 @@ export const api = {
   estadoPrograma:(id:number,estado:string)=>apiPost<ProgramaOltp>(`/operacion/programas/${id}/estado`,{estado}),
   login: (body: { username: string; password: string }) => apiPost<{ user: any }>('/auth/login', body),
   logout: () => apiPost<{ ok: boolean }>('/auth/logout', {}),
-  me: () => apiGet<{ id_usuario: number; id_estudiante: number | null; nombre_usuario: string; rol: string }>('/auth/me'),
+  me: () => apiGet<{ authenticated?: boolean; id_usuario: number | null; id_estudiante: number | null; nombre_usuario: string | null; rol: string | null }>('/auth/me'),
   getStudentsReadyForAccount: () =>
     apiGet<
       Array<{
@@ -386,7 +386,7 @@ export const api = {
     correo_institucional: string;
     edad_anios: number;
     sexo_codificado: 'F' | 'M' | 'NO_ESPECIFICADO';
-    facultad_o_area: string;
+    facultad: string;
     carrera: string;
     ciclo_academico: number;
   }) => apiPost<{ ok: boolean; mensaje: string; estudiante: EstudianteOltpRow }>('/operacion/estudiantes', body),

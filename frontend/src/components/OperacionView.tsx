@@ -465,7 +465,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
         correo_institucional: neCorreo.trim(),
         edad_anios: Number(neEdad),
         sexo_codificado: neSexo,
-        facultad_o_area: neFacultad.trim(),
+        facultad: neFacultad.trim(),
         carrera: neCarrera.trim(),
         ciclo_academico: Number(neCiclo),
       });
@@ -895,7 +895,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       header: 'Facultad / Carrera',
       render: (r) => (
         <div className="min-w-0">
-          <div className="text-xs font-medium text-slate-800">{r.facultad_o_area}</div>
+          <div className="text-xs font-medium text-slate-800">{r.facultad}</div>
           <div className="text-[11px] text-slate-500">{r.carrera}</div>
         </div>
       ),
@@ -3247,47 +3247,66 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               </select>
             </label>
 
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className="block text-[11px] font-semibold text-slate-600 mb-1">Ventana INICIAL (desde)</span>
-                <input
-                  type="date"
-                  required
-                  value={pclViIni}
-                  onChange={(e) => setPclViIni(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
-                />
-              </label>
-              <label className="block">
-                <span className="block text-[11px] font-semibold text-slate-600 mb-1">Ventana INICIAL (hasta)</span>
-                <input
-                  type="date"
-                  required
-                  value={pclViFin}
-                  onChange={(e) => setPclViFin(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
-                />
-              </label>
-              <label className="block">
-                <span className="block text-[11px] font-semibold text-slate-600 mb-1">Ventana FINAL (desde)</span>
-                <input
-                  type="date"
-                  required
-                  value={pclVfIni}
-                  onChange={(e) => setPclVfIni(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
-                />
-              </label>
-              <label className="block">
-                <span className="block text-[11px] font-semibold text-slate-600 mb-1">Ventana FINAL (hasta)</span>
-                <input
-                  type="date"
-                  required
-                  value={pclVfFin}
-                  onChange={(e) => setPclVfFin(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-1.5 text-xs"
-                />
-              </label>
+            <div className="space-y-3">
+              <fieldset className="rounded-xl border border-indigo-200/80 bg-indigo-50/30 p-3.5">
+                <legend className="px-1.5 text-xs font-bold text-indigo-900">
+                  Momento INICIAL — Ventana de aplicación
+                </legend>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <label className="block">
+                    <span className="block text-[11px] font-semibold text-slate-600 mb-1">Desde</span>
+                    <input
+                      type="date"
+                      name="ventana_inicial_inicio"
+                      required
+                      value={pclViIni}
+                      onChange={(e) => setPclViIni(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block text-[11px] font-semibold text-slate-600 mb-1">Hasta</span>
+                    <input
+                      type="date"
+                      name="ventana_inicial_fin"
+                      required
+                      value={pclViFin}
+                      onChange={(e) => setPclViFin(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                    />
+                  </label>
+                </div>
+              </fieldset>
+
+              <fieldset className="rounded-xl border border-violet-200/80 bg-violet-50/30 p-3.5">
+                <legend className="px-1.5 text-xs font-bold text-violet-900">
+                  Momento FINAL — Ventana de aplicación
+                </legend>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <label className="block">
+                    <span className="block text-[11px] font-semibold text-slate-600 mb-1">Desde</span>
+                    <input
+                      type="date"
+                      name="ventana_final_inicio"
+                      required
+                      value={pclVfIni}
+                      onChange={(e) => setPclVfIni(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="block text-[11px] font-semibold text-slate-600 mb-1">Hasta</span>
+                    <input
+                      type="date"
+                      name="ventana_final_fin"
+                      required
+                      value={pclVfFin}
+                      onChange={(e) => setPclVfFin(e.target.value)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                    />
+                  </label>
+                </div>
+              </fieldset>
             </div>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">

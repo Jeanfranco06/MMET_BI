@@ -27,7 +27,7 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM dm.DimTiempo WHERE sk_tiempo=v_sk_tiempo_corte) THEN RAISE EXCEPTION 'Fecha fuera del calendario del Data Mart'; END IF;
   -- Convierte cada colección JSON en filas tipadas. Estas tablas residen en PostgreSQL DM,
   -- son temporales de esta sesión y ON COMMIT DROP las elimina al confirmar la transacción externa.
-  CREATE TEMP TABLE src_estudiantes (id_estudiante BIGINT, codigo_estudiante VARCHAR(50), edad_anios SMALLINT, sexo_codificado VARCHAR(20), facultad_o_area VARCHAR(80), carrera VARCHAR(120), ciclo_academico SMALLINT) ON COMMIT DROP;
+  CREATE TEMP TABLE src_estudiantes (id_estudiante BIGINT, codigo_estudiante VARCHAR(50), edad_anios SMALLINT, sexo_codificado VARCHAR(20), facultad VARCHAR(80), carrera VARCHAR(120), ciclo_academico SMALLINT) ON COMMIT DROP;
   INSERT INTO pg_temp.src_estudiantes SELECT * FROM jsonb_populate_recordset(NULL::pg_temp.src_estudiantes, p_snapshot->'estudiantes');
   CREATE TEMP TABLE src_programas (id_programa BIGINT, codigo_programa VARCHAR(40), nombre_programa VARCHAR(150), periodo_academico VARCHAR(20), fecha_inicio DATE, fecha_cierre DATE, estado_programa VARCHAR(20), codigo_intervencion VARCHAR(20), nombre_intervencion VARCHAR(100)) ON COMMIT DROP;
   INSERT INTO pg_temp.src_programas SELECT * FROM jsonb_populate_recordset(NULL::pg_temp.src_programas, p_snapshot->'programas');
@@ -87,7 +87,7 @@ BEGIN
                     ELSE '25+'
                 END AS grupo_etario,
                 e.sexo_codificado,
-                e.facultad_o_area,
+                e.facultad,
                 e.carrera,
                 e.ciclo_academico
               FROM pg_temp.src_estudiantes e
@@ -99,12 +99,12 @@ BEGIN
                 edad_anios = src.edad_anios,
                 grupo_etario = src.grupo_etario,
                 sexo_codificado = src.sexo_codificado,
-                facultad_o_area = src.facultad_o_area,
+                facultad = src.facultad,
                 carrera = src.carrera,
                 ciclo_academico = src.ciclo_academico
         WHEN NOT MATCHED THEN
-            INSERT (id_estudiante, codigo_estudiante, edad_anios, grupo_etario, sexo_codificado, facultad_o_area, carrera, ciclo_academico)
-            VALUES (src.id_estudiante, src.codigo_estudiante, src.edad_anios, src.grupo_etario, src.sexo_codificado, src.facultad_o_area, src.carrera, src.ciclo_academico);
+            INSERT (id_estudiante, codigo_estudiante, edad_anios, grupo_etario, sexo_codificado, facultad, carrera, ciclo_academico)
+            VALUES (src.id_estudiante, src.codigo_estudiante, src.edad_anios, src.grupo_etario, src.sexo_codificado, src.facultad, src.carrera, src.ciclo_academico);
 
         -- 2.2 DimPrograma
         MERGE INTO dm.DimPrograma AS tgt

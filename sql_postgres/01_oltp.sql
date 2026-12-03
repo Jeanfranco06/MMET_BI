@@ -49,7 +49,7 @@ CREATE TABLE dbo.estudiantes (
     correo_institucional VARCHAR(150)  NOT NULL,
     edad_anios           SMALLINT       NOT NULL,
     sexo_codificado      VARCHAR(20)   NOT NULL,
-    facultad_o_area      VARCHAR(80)   NOT NULL,
+    facultad      VARCHAR(80)   NOT NULL,
     carrera              VARCHAR(120)  NOT NULL,
     ciclo_academico      SMALLINT       NOT NULL,
     creado_en            TIMESTAMPTZ NOT NULL CONSTRAINT df_est_creado DEFAULT (CURRENT_TIMESTAMP),

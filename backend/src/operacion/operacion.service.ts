@@ -27,7 +27,7 @@ export class OperacionService {
     };
 
     const whereClause = `
-      WHERE (@facultad IS NULL OR e.facultad_o_area = @facultad)
+      WHERE (@facultad IS NULL OR e.facultad = @facultad)
         AND (
           @buscar IS NULL
           OR e.codigo_estudiante LIKE @buscar
@@ -53,7 +53,7 @@ export class OperacionService {
           e.correo_institucional,
           e.edad_anios,
           e.sexo_codificado,
-          e.facultad_o_area,
+          e.facultad,
           e.carrera,
           e.ciclo_academico,
           COUNT(a.id_asignacion) AS programas_inscritos,
@@ -70,7 +70,7 @@ export class OperacionService {
           e.correo_institucional,
           e.edad_anios,
           e.sexo_codificado,
-          e.facultad_o_area,
+          e.facultad,
           e.carrera,
           e.ciclo_academico
         ORDER BY e.id_estudiante DESC
@@ -104,7 +104,7 @@ export class OperacionService {
     const correo = dto.correo_institucional.trim().toLowerCase();
     const nombres = dto.nombres.trim();
     const apellidos = dto.apellidos.trim();
-    const facultad = dto.facultad_o_area.trim();
+    const facultad = dto.facultad.trim();
     const carrera = dto.carrera.trim();
 
     if (dto.edad_anios < 18 || dto.edad_anios > 99) {
@@ -130,7 +130,7 @@ export class OperacionService {
 
     try {
       const inserted = await this.db.query<any>(
-        `INSERT INTO dbo.estudiantes(codigo_estudiante,nombres,apellidos,correo_institucional,edad_anios,sexo_codificado,facultad_o_area,carrera,ciclo_academico) VALUES(@codigo,@nombres,@apellidos,@correo,@edad,@sexo,@facultad,@carrera,@ciclo) RETURNING *`,
+        `INSERT INTO dbo.estudiantes(codigo_estudiante,nombres,apellidos,correo_institucional,edad_anios,sexo_codificado,facultad,carrera,ciclo_academico) VALUES(@codigo,@nombres,@apellidos,@correo,@edad,@sexo,@facultad,@carrera,@ciclo) RETURNING *`,
         {
           codigo,
           nombres,
@@ -501,16 +501,6 @@ WITH instrumento AS (
         `La ventana INICIAL (${viIni}..${viFin}) debe finalizar antes de que inicie la ventana FINAL (${vfIni}..${vfFin}).`,
       );
     }
-    if (asig.programa_fecha_inicio && viIni < asig.programa_fecha_inicio) {
-      throw new BadRequestException(
-        `La ventana INICIAL (${viIni}) es anterior al inicio del programa (${asig.programa_fecha_inicio}).`,
-      );
-    }
-    if (asig.programa_fecha_cierre && vfFin > asig.programa_fecha_cierre) {
-      throw new BadRequestException(
-        `La ventana FINAL (${vfFin}) excede el cierre del programa (${asig.programa_fecha_cierre}).`,
-      );
-    }
 
     const tx = await this.db.beginTransaction();
     try {
@@ -666,7 +656,7 @@ WITH instrumento AS (
         e.codigo_estudiante,
         e.nombres,
         e.apellidos,
-        e.facultad_o_area,
+        e.facultad,
         e.carrera,
         asig.estado_asignacion,
         dbo.estado_asignacion_en_fecha(asig.id_asignacion, CAST(@fechaSesion AS DATE)) AS estado_en_sesion,
@@ -722,7 +712,7 @@ WITH instrumento AS (
         codigo_estudiante: r.codigo_estudiante,
         nombres: r.nombres,
         apellidos: r.apellidos,
-        facultad_o_area: r.facultad_o_area,
+        facultad: r.facultad,
         carrera: r.carrera,
         estado_asignacion: r.estado_hoy || r.estado_asignacion,
         estado_en_sesion: r.estado_en_sesion || r.estado_asignacion,

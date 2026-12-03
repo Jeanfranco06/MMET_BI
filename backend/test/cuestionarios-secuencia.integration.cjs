@@ -35,7 +35,7 @@ test('PostgreSQL: secuencia real por inscripción/instrumento/evento; todo se re
     const service = new CuestionariosService(db);
     const actor = (await client.query('SELECT id_usuario FROM dbo.usuarios_sistema LIMIT 1')).rows[0].id_usuario;
     const student = (await client.query(`INSERT INTO dbo.estudiantes(codigo_estudiante,nombres,apellidos,correo_institucional,
-      edad_anios,sexo_codificado,facultad_o_area,carrera,ciclo_academico)
+      edad_anios,sexo_codificado,facultad,carrera,ciclo_academico)
       VALUES($1,'Prueba','Secuencia',$2,20,'NO_ESPECIFICA','Prueba','Prueba',1) RETURNING id_estudiante`,
       [code, `${code}@example.test`])).rows[0].id_estudiante;
     const programs = [];

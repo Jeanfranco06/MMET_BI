@@ -46,10 +46,22 @@ export class AuthController {
     return { ok: true };
   }
 
+  @Public()
   @Get('me')
-  me(@Req() request: any) {
-    if (!request.user) throw new UnauthorizedException();
-    const { id_usuario, id_estudiante, nombre_usuario, rol } = request.user;
-    return { id_usuario, id_estudiante, nombre_usuario, rol };
+  async me(@Req() request: any) {
+    const cookie = String(request.headers?.cookie || '')
+      .split(';')
+      .map((part: string) => part.trim())
+      .find((part: string) => part.startsWith('mmet_session='));
+    const token = cookie ? decodeURIComponent(cookie.slice('mmet_session='.length)) : undefined;
+    if (!token) {
+      return { authenticated: false, id_usuario: null, id_estudiante: null, nombre_usuario: null, rol: null };
+    }
+    try {
+      const { id_usuario, id_estudiante, nombre_usuario, rol } = await this.auth.authenticate(token);
+      return { authenticated: true, id_usuario, id_estudiante, nombre_usuario, rol };
+    } catch {
+      return { authenticated: false, id_usuario: null, id_estudiante: null, nombre_usuario: null, rol: null };
+    }
   }
 }
