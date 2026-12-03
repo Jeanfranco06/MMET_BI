@@ -35,40 +35,74 @@ BEGIN
   -- ==========================================================================
   MERGE INTO dm.hechocontinuidad AS dim
   USING (
-    WITH base_cont AS (
+    WITH sesiones_eval AS (
       SELECT
+        a.id_asignacion,
         de.sk_estudiante,
         dp.sk_programa,
-        a.id_asignacion,
-        v_sk_corte AS sk_tiempo_corte,
-        CASE
-          WHEN a.estado_asignacion = 'RETIRADO' AND a.fecha_retiro <= v_fecha_corte THEN 'RETIRADO'
-          WHEN COUNT(s.id_sesion) FILTER (WHERE s.estado_sesion = 'REALIZADA' AND s.fecha_sesion >= a.fecha_inscripcion AND s.fecha_sesion <= v_fecha_corte) = 0
-            THEN 'NO_EVALUABLE'
-          WHEN (
-            COUNT(asis.id_asistencia) FILTER (WHERE asis.estado_asistencia = 'ASISTIO' AND s.estado_sesion = 'REALIZADA' AND s.fecha_sesion <= v_fecha_corte)::numeric
-            / NULLIF(COUNT(s.id_sesion) FILTER (WHERE s.estado_sesion = 'REALIZADA' AND s.fecha_sesion >= a.fecha_inscripcion AND s.fecha_sesion <= v_fecha_corte), 0)
-          ) >= 0.70 THEN 'ACTIVO'
-          ELSE 'ABANDONO'
-        END AS codigo_estado_calc,
-        CASE
-          WHEN a.estado_asignacion = 'RETIRADO' AND a.fecha_retiro <= v_fecha_corte THEN 0::smallint
-          WHEN COUNT(s.id_sesion) FILTER (WHERE s.estado_sesion = 'REALIZADA' AND s.fecha_sesion >= a.fecha_inscripcion AND s.fecha_sesion <= v_fecha_corte) = 0 THEN 0::smallint
-          ELSE 1::smallint
-        END AS esevaluable_calc,
-        COUNT(s.id_sesion) FILTER (WHERE s.estado_sesion = 'REALIZADA' AND s.fecha_sesion >= a.fecha_inscripcion AND s.fecha_sesion <= v_fecha_corte)::int AS sesionesexigibles,
-        COUNT(asis.id_asistencia) FILTER (WHERE asis.estado_asistencia = 'ASISTIO' AND s.estado_sesion = 'REALIZADA' AND s.fecha_sesion <= v_fecha_corte)::int AS asistencias,
-        COUNT(asis.id_asistencia) FILTER (WHERE asis.estado_asistencia = 'INASISTENCIA' AND s.estado_sesion = 'REALIZADA' AND s.fecha_sesion <= v_fecha_corte)::int AS inasistencias,
-        COALESCE(SUM(asis.minutos_asistidos) FILTER (WHERE asis.estado_asistencia = 'ASISTIO' AND s.estado_sesion = 'REALIZADA' AND s.fecha_sesion <= v_fecha_corte), 0)::int AS minutosasistidos,
-        MIN(s.fecha_sesion) FILTER (WHERE asis.estado_asistencia = 'ASISTIO' AND s.fecha_sesion <= v_fecha_corte) AS fecha_primera_asistencia,
-        MAX(s.fecha_sesion) FILTER (WHERE asis.estado_asistencia = 'ASISTIO' AND s.fecha_sesion <= v_fecha_corte) AS fecha_ultima_asistencia
+        a.estado_asignacion,
+        a.fecha_retiro,
+        s.id_sesion,
+        s.fecha_sesion,
+        asis.estado_asistencia,
+        asis.minutos_asistidos,
+        ROW_NUMBER() OVER (PARTITION BY a.id_asignacion ORDER BY s.fecha_sesion DESC, s.id_sesion DESC) AS rn_reciente
       FROM stg_oltp.asignaciones a
       INNER JOIN dm.dimestudiante de ON de.id_estudiante = a.id_estudiante AND de.es_actual = 1
       INNER JOIN dm.dimprograma dp ON dp.id_programa = a.id_programa AND dp.es_actual = 1
-      LEFT JOIN stg_oltp.sesiones s ON s.id_programa = a.id_programa
-      LEFT JOIN stg_oltp.asistencias asis ON asis.id_asignacion = a.id_asignacion AND asis.id_sesion = s.id_sesion
+      LEFT JOIN stg_oltp.sesiones s
+        ON s.id_programa = a.id_programa
+       AND s.estado_sesion = 'REALIZADA'
+       AND s.fecha_sesion >= a.fecha_inscripcion
+       AND s.fecha_sesion <= v_fecha_corte
+      LEFT JOIN stg_oltp.asistencias asis
+        ON asis.id_asignacion = a.id_asignacion
+       AND asis.id_sesion = s.id_sesion
       WHERE a.fecha_inscripcion <= v_fecha_corte
-      GROUP BY de.sk_estudiante, dp.sk_programa, a.id_asignacion, a.estado_asignacion, a.fecha_retiro
+    ),
+    resumen_asig AS (
+      SELECT
+        id_asignacion,
+        sk_estudiante,
+        sk_programa,
+        estado_asignacion,
+        fecha_retiro,
+        COUNT(id_sesion)::int AS sesionesexigibles,
+        COUNT(*) FILTER (WHERE estado_asistencia = 'ASISTIO')::int AS asistencias,
+        COUNT(*) FILTER (WHERE estado_asistencia = 'INASISTENCIA')::int AS inasistencias,
+        COALESCE(SUM(minutos_asistidos) FILTER (WHERE estado_asistencia = 'ASISTIO'), 0)::int AS minutosasistidos,
+        MIN(fecha_sesion) FILTER (WHERE estado_asistencia = 'ASISTIO') AS fecha_primera_asistencia,
+        MAX(fecha_sesion) FILTER (WHERE estado_asistencia = 'ASISTIO') AS fecha_ultima_asistencia,
+        MAX(CASE WHEN rn_reciente = 1 AND estado_asistencia = 'ASISTIO' THEN 1 ELSE 0 END) AS asistio_ultima,
+        MAX(CASE WHEN rn_reciente <= 3 AND estado_asistencia = 'ASISTIO' THEN 1 ELSE 0 END) AS asistio_ultimas_3
+      FROM sesiones_eval
+      GROUP BY id_asignacion, sk_estudiante, sk_programa, estado_asignacion, fecha_retiro
+    ),
+    base_cont AS (
+      SELECT
+        v_sk_corte AS sk_tiempo_corte,
+        ra.sk_estudiante,
+        ra.sk_programa,
+        ra.id_asignacion,
+        CASE
+          WHEN ra.estado_asignacion = 'RETIRADO' AND ra.fecha_retiro <= v_fecha_corte THEN 'RETIRADO'
+          WHEN ra.sesionesexigibles < 3 THEN 'NO_EVALUABLE'
+          WHEN ra.asistio_ultima = 1 THEN 'ACTIVO'
+          WHEN ra.asistio_ultimas_3 = 1 THEN 'EN_RIESGO'
+          ELSE 'ABANDONO'
+        END AS codigo_estado_calc,
+        CASE
+          WHEN ra.estado_asignacion = 'RETIRADO' AND ra.fecha_retiro <= v_fecha_corte THEN 0::smallint
+          WHEN ra.sesionesexigibles < 3 THEN 0::smallint
+          ELSE 1::smallint
+        END AS esevaluable_calc,
+        ra.sesionesexigibles,
+        ra.asistencias,
+        ra.inasistencias,
+        ra.minutosasistidos,
+        ra.fecha_primera_asistencia,
+        ra.fecha_ultima_asistencia
+      FROM resumen_asig ra
     )
     SELECT
       bc.sk_tiempo_corte,
@@ -77,7 +111,7 @@ BEGIN
       dec_est.sk_estado_continuidad,
       bc.id_asignacion,
       bc.esevaluable_calc AS esevaluable,
-      CASE WHEN bc.codigo_estado_calc IN ('ACTIVO', 'EN_RIESGO') THEN 1::smallint ELSE 0::smallint END AS continua,
+      CASE WHEN bc.codigo_estado_calc IN ('ACTIVO', 'EN_RIESGO') AND bc.esevaluable_calc = 1 THEN 1::smallint ELSE 0::smallint END AS continua,
       bc.sesionesexigibles,
       bc.asistencias,
       bc.inasistencias,

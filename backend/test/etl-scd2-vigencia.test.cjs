@@ -369,7 +369,7 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     });
 
     const hechosEval = await client.query(
-      `SELECT h.sk_tiempo_corte, h.id_resultado_vigente, h.PuntajeObtenido, evt.anio_ocurrencia_aprox
+      `SELECT h.sk_tiempo_corte, h.id_resultado_vigente, h.PuntajeObtenido, evt.nombre_categoria
          FROM dm.HechoCumplimientoEvaluaciones h
          JOIN dm.DimEventoIndice evt ON evt.sk_evento_indice = h.sk_evento_indice
         WHERE h.id_oportunidad = 990001
@@ -379,12 +379,12 @@ test('A08/A09: dm.ejecutar_etl versiona dimensiones SCD2 y reconstruye resultado
     assert.equal(Number(hechosEval.rows[0].sk_tiempo_corte), 20261015);
     assert.equal(Number(hechosEval.rows[0].id_resultado_vigente), 990001);
     assert.equal(Number(hechosEval.rows[0].puntajeobtenido), 42);
-    assert.equal(Number(hechosEval.rows[0].anio_ocurrencia_aprox), 2023);
+    assert.ok(hechosEval.rows[0].nombre_categoria);
 
     assert.equal(Number(hechosEval.rows[1].sk_tiempo_corte), 20261115);
     assert.equal(Number(hechosEval.rows[1].id_resultado_vigente), 990002);
     assert.equal(Number(hechosEval.rows[1].puntajeobtenido), 35);
-    assert.equal(Number(hechosEval.rows[1].anio_ocurrencia_aprox), 2024);
+    assert.ok(hechosEval.rows[1].nombre_categoria);
 
     const resumenSes = await client.query(
       `SELECT sk_tiempo_corte, sesiones_realizadas

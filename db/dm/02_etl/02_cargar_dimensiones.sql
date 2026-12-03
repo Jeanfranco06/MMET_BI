@@ -1,14 +1,15 @@
 -- ============================================================================
 -- ARCHIVO: db/dm/02_etl/02_cargar_dimensiones.sql
--- PROPÓSITO: Poblamiento incremental de dimensiones y puente mediante MERGE
---            (sin borrar ni recrear tablas; conserva surrogate keys sk_*).
+-- PROPÓSITO: Poblamiento incremental de las 9 dimensiones y tabla puente
+--            mediante MERGE en el orden exacto del informe (sin borrar ni
+--            recrear tablas; conserva surrogate keys sk_*).
 -- BASE DE DATOS: mmet_bi_dm
 -- DEPENDENCIAS: db/dm/02_etl/01_vistas_extraccion.sql
 -- ============================================================================
 
 BEGIN;
 
--- 0. Fila centinela de DimTiempo (-1: No aplica / Pendiente) y DimEventoIndice (No aplica)
+-- 0. Filas centinela (-1: No aplica / Pendiente)
 INSERT INTO dm.dimtiempo (
   sk_tiempo, fecha, mes, nombre_mes, semestre_academico, anio, es_no_aplica
 ) VALUES (
@@ -17,9 +18,9 @@ INSERT INTO dm.dimtiempo (
 
 INSERT INTO dm.dimeventoindice (
   id_evento_indice, codigo_evento_local, codigo_categoria, nombre_categoria,
-  anio_ocurrencia_aprox, es_no_aplica, fecha_vigencia_desde, fecha_vigencia_hasta, es_actual
+  es_no_aplica, fecha_vigencia_desde, fecha_vigencia_hasta, es_actual
 )
-SELECT NULL, 'NO_APLICA', 'NO_APLICA', 'No aplica (PSS-10 / Sin evento)', NULL, 1, DATE '1900-01-01', NULL, 1
+SELECT NULL, 'NO_APLICA', 'NO_APLICA', 'No aplica (PSS-10 / Sin evento)', 1, DATE '1900-01-01', NULL, 1
 WHERE NOT EXISTS (SELECT 1 FROM dm.dimeventoindice WHERE es_no_aplica = 1);
 
 -- 1. MERGE DimTiempo
@@ -35,91 +36,53 @@ WHEN NOT MATCHED THEN
     oltp.semestre_academico, oltp.anio, oltp.es_no_aplica
   );
 
--- 2. MERGE DimPractica
-MERGE INTO dm.dimpractica AS dim
-USING (
-  SELECT id_practica, codigo_practica, nombre_practica
-  FROM stg_oltp.cat_practicas
-) AS oltp
-ON dim.id_practica = oltp.id_practica
-WHEN MATCHED AND (
-  dim.codigo_practica IS DISTINCT FROM oltp.codigo_practica OR
-  dim.nombre_practica IS DISTINCT FROM oltp.nombre_practica
-) THEN
-  UPDATE SET
-    codigo_practica = oltp.codigo_practica,
-    nombre_practica = oltp.nombre_practica
-WHEN NOT MATCHED THEN
-  INSERT (id_practica, codigo_practica, nombre_practica)
-  VALUES (oltp.id_practica, oltp.codigo_practica, oltp.nombre_practica);
-
--- 3. MERGE DimInstrumento
-MERGE INTO dm.diminstrumento AS dim
-USING stg_oltp.v_datos_dim_instrumento AS oltp
-ON dim.id_instrumento = oltp.id_instrumento
-   AND dim.id_version_instrumento = oltp.id_version_instrumento
-WHEN MATCHED AND (
-  dim.version_instrumento IS DISTINCT FROM oltp.version_instrumento OR
-  dim.nombre_instrumento IS DISTINCT FROM oltp.nombre_instrumento OR
-  dim.meta_reduccion_operativa IS DISTINCT FROM oltp.meta_reduccion_operativa
-) THEN
-  UPDATE SET
-    version_instrumento = oltp.version_instrumento,
-    nombre_instrumento = oltp.nombre_instrumento,
-    meta_reduccion_operativa = oltp.meta_reduccion_operativa
-WHEN NOT MATCHED THEN
-  INSERT (
-    id_instrumento, codigo_instrumento, version_instrumento, nombre_instrumento,
-    puntaje_minimo, puntaje_maximo, meta_reduccion_operativa,
-    requiere_evento_indice, id_version_instrumento
-  )
-  VALUES (
-    oltp.id_instrumento, oltp.codigo_instrumento, oltp.version_instrumento, oltp.nombre_instrumento,
-    oltp.puntaje_minimo, oltp.puntaje_maximo, oltp.meta_reduccion_operativa,
-    oltp.requiere_evento_indice, oltp.id_version_instrumento
-  );
-
--- 4. MERGE DimEstudiante (actualización sobre versión vigente es_actual = 1)
+-- 2. MERGE DimEstudiante (sobre versión vigente es_actual = 1)
 MERGE INTO dm.dimestudiante AS dim
 USING stg_oltp.v_datos_dim_estudiante AS oltp
 ON dim.id_estudiante = oltp.id_estudiante AND dim.es_actual = 1
 WHEN MATCHED AND (
-  dim.edad_anios IS DISTINCT FROM oltp.edad_anios OR
   dim.grupo_etario IS DISTINCT FROM oltp.grupo_etario OR
+  dim.sexo_codificado IS DISTINCT FROM oltp.sexo_codificado OR
   dim.facultad IS DISTINCT FROM oltp.facultad OR
   dim.carrera IS DISTINCT FROM oltp.carrera OR
   dim.ciclo_academico IS DISTINCT FROM oltp.ciclo_academico
 ) THEN
   UPDATE SET
-    edad_anios = oltp.edad_anios,
     grupo_etario = oltp.grupo_etario,
+    sexo_codificado = oltp.sexo_codificado,
     facultad = oltp.facultad,
     carrera = oltp.carrera,
     ciclo_academico = oltp.ciclo_academico
 WHEN NOT MATCHED THEN
   INSERT (
-    id_estudiante, codigo_estudiante, edad_anios, grupo_etario,
+    id_estudiante, codigo_estudiante, grupo_etario,
     sexo_codificado, facultad, carrera, ciclo_academico,
     fecha_vigencia_desde, fecha_vigencia_hasta, es_actual
   )
   VALUES (
-    oltp.id_estudiante, oltp.codigo_estudiante, oltp.edad_anios, oltp.grupo_etario,
+    oltp.id_estudiante, oltp.codigo_estudiante, oltp.grupo_etario,
     oltp.sexo_codificado, oltp.facultad, oltp.carrera, oltp.ciclo_academico,
     CURRENT_DATE, NULL, 1
   );
 
--- 5. MERGE DimPrograma (sobre versión vigente es_actual = 1)
+-- 3. MERGE DimPrograma (sobre versión vigente es_actual = 1)
 MERGE INTO dm.dimprograma AS dim
 USING stg_oltp.v_datos_dim_programa AS oltp
 ON dim.id_programa = oltp.id_programa AND dim.es_actual = 1
 WHEN MATCHED AND (
   dim.nombre_programa IS DISTINCT FROM oltp.nombre_programa OR
+  dim.periodo_academico IS DISTINCT FROM oltp.periodo_academico OR
+  dim.fecha_inicio IS DISTINCT FROM oltp.fecha_inicio OR
+  dim.fecha_cierre IS DISTINCT FROM oltp.fecha_cierre OR
   dim.estado_programa IS DISTINCT FROM oltp.estado_programa OR
   dim.codigo_intervencion IS DISTINCT FROM oltp.codigo_intervencion OR
   dim.nombre_intervencion IS DISTINCT FROM oltp.nombre_intervencion
 ) THEN
   UPDATE SET
     nombre_programa = oltp.nombre_programa,
+    periodo_academico = oltp.periodo_academico,
+    fecha_inicio = oltp.fecha_inicio,
+    fecha_cierre = oltp.fecha_cierre,
     estado_programa = oltp.estado_programa,
     codigo_intervencion = oltp.codigo_intervencion,
     nombre_intervencion = oltp.nombre_intervencion
@@ -137,32 +100,119 @@ WHEN NOT MATCHED THEN
     CURRENT_DATE, NULL, 1
   );
 
+-- 4. MERGE DimPractica
+MERGE INTO dm.dimpractica AS dim
+USING (
+  SELECT id_practica, codigo_practica, nombre_practica
+  FROM stg_oltp.cat_practicas
+) AS oltp
+ON dim.id_practica = oltp.id_practica
+WHEN MATCHED AND (
+  dim.codigo_practica IS DISTINCT FROM oltp.codigo_practica OR
+  dim.nombre_practica IS DISTINCT FROM oltp.nombre_practica
+) THEN
+  UPDATE SET
+    codigo_practica = oltp.codigo_practica,
+    nombre_practica = oltp.nombre_practica
+WHEN NOT MATCHED THEN
+  INSERT (id_practica, codigo_practica, nombre_practica)
+  VALUES (oltp.id_practica, oltp.codigo_practica, oltp.nombre_practica);
+
+-- 5. MERGE DimInstrumento
+MERGE INTO dm.diminstrumento AS dim
+USING stg_oltp.v_datos_dim_instrumento AS oltp
+ON dim.id_instrumento = oltp.id_instrumento
+   AND dim.id_version_instrumento = oltp.id_version_instrumento
+WHEN MATCHED AND (
+  dim.version_instrumento IS DISTINCT FROM oltp.version_instrumento OR
+  dim.nombre_instrumento IS DISTINCT FROM oltp.nombre_instrumento OR
+  dim.meta_reduccion_operativa IS DISTINCT FROM oltp.meta_reduccion_operativa
+) THEN
+  UPDATE SET
+    version_instrumento = oltp.version_instrumento,
+    nombre_instrumento = oltp.nombre_instrumento,
+    meta_reduccion_operativa = oltp.meta_reduccion_operativa
+WHEN NOT MATCHED THEN
+  INSERT (
+    id_instrumento, codigo_instrumento, version_instrumento, nombre_instrumento,
+    meta_reduccion_operativa, id_version_instrumento
+  )
+  VALUES (
+    oltp.id_instrumento, oltp.codigo_instrumento, oltp.version_instrumento, oltp.nombre_instrumento,
+    oltp.meta_reduccion_operativa, oltp.id_version_instrumento
+  );
+
 -- 6. MERGE DimEventoIndice (sobre versión vigente es_actual = 1)
 MERGE INTO dm.dimeventoindice AS dim
 USING stg_oltp.v_datos_dim_evento_indice AS oltp
 ON dim.id_evento_indice = oltp.id_evento_indice AND dim.es_actual = 1
 WHEN MATCHED AND (
   dim.codigo_categoria IS DISTINCT FROM oltp.codigo_categoria OR
-  dim.nombre_categoria IS DISTINCT FROM oltp.nombre_categoria OR
-  dim.anio_ocurrencia_aprox IS DISTINCT FROM oltp.anio_ocurrencia_aprox
+  dim.nombre_categoria IS DISTINCT FROM oltp.nombre_categoria
 ) THEN
   UPDATE SET
     codigo_categoria = oltp.codigo_categoria,
-    nombre_categoria = oltp.nombre_categoria,
-    anio_ocurrencia_aprox = oltp.anio_ocurrencia_aprox
+    nombre_categoria = oltp.nombre_categoria
 WHEN NOT MATCHED THEN
   INSERT (
     id_evento_indice, codigo_evento_local, codigo_categoria, nombre_categoria,
-    anio_ocurrencia_aprox, es_no_aplica,
-    fecha_vigencia_desde, fecha_vigencia_hasta, es_actual
+    es_no_aplica, fecha_vigencia_desde, fecha_vigencia_hasta, es_actual
   )
   VALUES (
     oltp.id_evento_indice, oltp.codigo_evento_local, oltp.codigo_categoria, oltp.nombre_categoria,
-    oltp.anio_ocurrencia_aprox, 0,
-    CURRENT_DATE, NULL, 1
+    0, CURRENT_DATE, NULL, 1
   );
 
--- 7. MERGE PuenteProgramaPractica (sin DELETE total; agrega nuevas relaciones)
+-- 7. MERGE DimEstadoContinuidad (dimensión conformada)
+MERGE INTO dm.dimestadocontinuidad AS dim
+USING (VALUES
+  ('ACTIVO',       'Activo',       1::smallint, 1::smallint),
+  ('EN_RIESGO',    'En riesgo',    1::smallint, 2::smallint),
+  ('ABANDONO',     'Abandono',     1::smallint, 3::smallint),
+  ('RETIRADO',     'Retirado',     0::smallint, 4::smallint),
+  ('NO_EVALUABLE', 'No evaluable', 0::smallint, 5::smallint)
+) AS oltp(codigo_estado, nombre_estado, esevaluable, orden_visual)
+ON dim.codigo_estado = oltp.codigo_estado AND dim.esevaluable = oltp.esevaluable
+WHEN MATCHED AND (
+  dim.nombre_estado IS DISTINCT FROM oltp.nombre_estado OR
+  dim.orden_visual IS DISTINCT FROM oltp.orden_visual
+) THEN
+  UPDATE SET
+    nombre_estado = oltp.nombre_estado,
+    orden_visual = oltp.orden_visual
+WHEN NOT MATCHED THEN
+  INSERT (codigo_estado, nombre_estado, esevaluable, orden_visual)
+  VALUES (oltp.codigo_estado, oltp.nombre_estado, oltp.esevaluable, oltp.orden_visual);
+
+-- 8. MERGE DimMomento (dimensión conformada)
+MERGE INTO dm.dimmomento AS dim
+USING (VALUES
+  ('INICIAL', 'Inicial'),
+  ('FINAL',   'Final')
+) AS oltp(codigo_momento, nombre_momento)
+ON dim.codigo_momento = oltp.codigo_momento
+WHEN MATCHED AND dim.nombre_momento IS DISTINCT FROM oltp.nombre_momento THEN
+  UPDATE SET nombre_momento = oltp.nombre_momento
+WHEN NOT MATCHED THEN
+  INSERT (codigo_momento, nombre_momento)
+  VALUES (oltp.codigo_momento, oltp.nombre_momento);
+
+-- 9. MERGE DimEstadoEvaluacion (dimensión conformada)
+MERGE INTO dm.dimestadoevaluacion AS dim
+USING (VALUES
+  ('COMPLETADA_EN_VENTANA', 'En ventana'),
+  ('COMPLETADA_TARDIA',     'Tardía'),
+  ('PENDIENTE_EN_VENTANA',  'Pendiente'),
+  ('VENCIDA',               'Vencida')
+) AS oltp(codigo_estado, nombre_estado)
+ON dim.codigo_estado = oltp.codigo_estado
+WHEN MATCHED AND dim.nombre_estado IS DISTINCT FROM oltp.nombre_estado THEN
+  UPDATE SET nombre_estado = oltp.nombre_estado
+WHEN NOT MATCHED THEN
+  INSERT (codigo_estado, nombre_estado)
+  VALUES (oltp.codigo_estado, oltp.nombre_estado);
+
+-- 10. MERGE PuenteProgramaPractica (sin DELETE total; agrega nuevas relaciones)
 MERGE INTO dm.puenteprogramapractica AS dim
 USING (
   SELECT dp.sk_programa, dpr.sk_practica

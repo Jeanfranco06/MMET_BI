@@ -50,12 +50,10 @@ CREATE OR REPLACE VIEW stg_oltp.v_datos_dim_estudiante AS
 SELECT
   e.id_estudiante,
   e.codigo_estudiante,
-  e.edad_anios,
   CASE
-    WHEN e.edad_anios < 20 THEN '18-19 años'
-    WHEN e.edad_anios <= 22 THEN '20-22 años'
-    WHEN e.edad_anios <= 25 THEN '23-25 años'
-    ELSE '26+ años'
+    WHEN e.edad_anios BETWEEN 18 AND 20 THEN '18-20'
+    WHEN e.edad_anios BETWEEN 21 AND 24 THEN '21-24'
+    ELSE '25+'
   END::varchar(20) AS grupo_etario,
   e.sexo_codificado,
   e.facultad,
@@ -95,14 +93,11 @@ SELECT
   i.codigo_instrumento,
   COALESCE(iv.numero_version, i.version_instrumento)::varchar(30) AS version_instrumento,
   i.nombre_instrumento,
-  i.puntaje_minimo,
-  i.puntaje_maximo,
   CASE
     WHEN i.codigo_instrumento = 'PSS-10' THEN 4.00
     WHEN i.codigo_instrumento = 'PCL-5'  THEN 10.00
     ELSE 0.00
   END::numeric(6,2) AS meta_reduccion_operativa,
-  i.requiere_evento_indice,
   iv.id_version_instrumento
 FROM stg_oltp.cat_instrumentos i
 INNER JOIN stg_oltp.instrumento_versiones iv
@@ -115,8 +110,7 @@ SELECT
   ev.id_evento_indice,
   ev.codigo_evento_local,
   c.codigo_categoria,
-  c.nombre_categoria,
-  ev.anio_ocurrencia_aprox
+  c.nombre_categoria
 FROM stg_oltp.eventos_indice ev
 INNER JOIN stg_oltp.cat_categorias_evento_indice c
   ON c.id_categoria_evento = ev.id_categoria_evento;
