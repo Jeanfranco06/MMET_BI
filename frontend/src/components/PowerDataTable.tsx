@@ -227,17 +227,17 @@ export function PowerDataTable<T>({
       </div>
 
       {/* Header + Toolbar */}
-      <div className="px-5 py-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="power-table-toolbar px-5 py-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-sm font-bold text-slate-900 font-display">{title}</h3>
           {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="power-table-actions flex flex-wrap items-center gap-2">
           {headerRight}
 
           {/* Quick search */}
-          <div className="relative">
+          <div className="power-table-search relative">
             <Search
               className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"

@@ -46,3 +46,18 @@ test('el ranking excluye grupos pequeños y el KPI conserva su denominador por i
   const pending=render(InterventionOverview,{rows:[base],loading:true,instrument:'PSS-10',view:'programa',meta:4});
   assert.doesNotMatch(pending,/PROGRAMA-1/);
 });
+
+const {OperationalReportOverview}=load(path.resolve(__dirname,'../src/components/OperationalReportOverview.tsx'));
+test('los resúmenes operativos no revelan métricas de muestras pequeñas ni al actualizar filtros',()=>{
+ const summary={elegibles:3,suprimido:false,tasa_cumplimiento:87.6,elegibles_completadas:9999,completadas_en_ventana:8888,completadas_tardias:7777,pendientes_en_ventana:6666,vencidas:5555};
+ const protectedHtml=render(OperationalReportOverview,{kind:'evaluaciones',summary,loading:false});
+ assert.match(protectedHtml,/Suprimido/);assert.doesNotMatch(protectedHtml,/87[.,]6|9999|8888|7777|6666|5555/);
+ const loadingHtml=render(OperationalReportOverview,{kind:'evaluaciones',summary:{...summary,elegibles:100},loading:true});
+ assert.match(loadingHtml,/Actualizando indicadores/);assert.doesNotMatch(loadingHtml,/87[.,]6|9999|8888/);
+});
+test('los resúmenes operativos distinguen evaluables de elegibles y conservan los agregados del servidor',()=>{
+ const continuity=render(OperationalReportOverview,{kind:'continuidad',summary:{evaluables:100,continuan:75,tasa_continuidad:75,semaforo:'REGULAR',en_riesgo:13,abandono:7,retirados:5,asistencia_pct:82.4},loading:false});
+ assert.match(continuity,/75 de 100 estudiantes evaluables/);assert.match(continuity,/82[.,]4 %/);assert.match(continuity,/KPI-03/);
+ const evaluations=render(OperationalReportOverview,{kind:'evaluaciones',summary:{elegibles:200,elegibles_completadas:160,tasa_cumplimiento:80,semaforo:'REGULAR'},loading:false});
+ assert.match(evaluations,/160 de 200 evaluaciones elegibles/);assert.match(evaluations,/KPI-04/);
+});

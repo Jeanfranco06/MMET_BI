@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   XCircle,
 } from 'lucide-react';
+import { useNotifications } from './NotificationProvider';
 import { api } from '@/lib/api';
 import { ModalDialog } from './ModalDialog';
 
@@ -83,12 +84,15 @@ export function SessionStateActions({
   onSaved: () => Promise<void>;
   onAttendance: () => void;
 }) {
+  const notify = useNotifications();
+  function setMessage(value: string) { setMessageState(value); if (value) notify({ type: 'success', text: value }); }
+  function setError(value: string) { setErrorState(value); if (value) notify({ type: 'error', text: value }); }
   const [target, setTarget] = useState<State | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [error, setErrorState] = useState('');
+  const [message, setMessageState] = useState('');
   const id = useId();
 
   const closed = ['FINALIZADO', 'CANCELADO'].includes(session.estado_programa);

@@ -25,8 +25,8 @@ const ACCENT_STYLES = {
     bar: 'bg-gradient-to-r from-violet-600 to-indigo-500',
     code: 'text-indigo-700 bg-indigo-50 border-indigo-200/70',
     metaBg: 'bg-indigo-50 text-indigo-700',
-    waveStroke: '#7C3AED',
-    waveFill: '#8B5CF6',
+    waveStroke: '#3a8bed',
+    waveFill: '#5ca1f6',
   },
   sky: {
     iconGrad: 'from-blue-500 to-sky-500 shadow-blue-500/30',
@@ -41,7 +41,7 @@ const ACCENT_STYLES = {
     bar: 'bg-gradient-to-r from-indigo-600 to-blue-500',
     code: 'text-indigo-700 bg-indigo-50 border-indigo-200/70',
     metaBg: 'bg-indigo-50 text-indigo-700',
-    waveStroke: '#6366F1',
+    waveStroke: '#63a3f1',
     waveFill: '#818CF8',
   },
   emerald: {
@@ -110,6 +110,15 @@ export function KpiCard({
           : ''
       }`}
     >
+      {Icon && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute right-3 top-16 opacity-[0.07]"
+          style={{ color: style.waveStroke }}
+        >
+          <Icon className="h-28 w-28" strokeWidth={1.25} focusable="false" />
+        </span>
+      )}
       {/* Decorative soft sparkline wave along bottom */}
       <svg
         viewBox="0 0 240 44"
@@ -133,15 +142,8 @@ export function KpiCard({
       </svg>
 
       <div className="relative z-10">
-        <div className="flex items-start justify-between gap-2 mb-3.5">
+        <div className="flex items-center justify-between gap-2 mb-3.5 min-h-7">
           <div className="flex items-center gap-2.5 min-w-0">
-            {Icon && (
-              <span
-                className={`w-9 h-9 rounded-full bg-gradient-to-br text-white shadow-md flex items-center justify-center shrink-0 ${style.iconGrad}`}
-              >
-                <Icon className="w-4 h-4" aria-hidden="true" />
-              </span>
-            )}
             <div className="min-w-0">
               <span
                 className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border ${style.code}`}

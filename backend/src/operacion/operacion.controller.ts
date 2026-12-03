@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import { Body, Controller, ForbiddenException, Get, Param, ParseIntPipe, Post, Query, Req } from '@nestjs/common';
 import {
   IsBoolean,
@@ -180,6 +181,9 @@ export class CrearSesionDto {
   estado_sesion?: 'PROGRAMADA' | 'REALIZADA';
 }
 
+export class HistorialEtlDto {
+  @IsOptional() @Type(()=>Number) @IsInt() @Min(1) id_ejecucion?: number;
+}
 export class EjecutarEtlDto {
   @IsOptional()
   @IsDateString()
@@ -387,6 +391,10 @@ export class OperacionController {
   }
   // ENTRADA HTTP: POST /api/operacion/etl/ejecutar, restringida al rol ADMIN.
   // Recibe la fecha y delega en OperacionService; la coordinación está en EtlService.run().
+  @Get('etl/historial')
+  @Roles('ADMIN')
+  historialEtl(@Query() query: HistorialEtlDto) { return this.operacionService.historialEtl(query.id_ejecucion); }
+
   @Post('etl/ejecutar')
   @Roles('ADMIN')
   ejecutarEtl(@Body() dto: EjecutarEtlDto) {

@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, LogOut, Settings, UserRound } from 'lucide-react';
+import { useNotifications } from './NotificationProvider';
+import { InstrumentVersionSettings } from './InstrumentVersionSettings';
 import { ModalDialog } from './ModalDialog';
 import styles from './AdminUserMenu.module.css';
 
@@ -8,6 +10,7 @@ export function AdminUserMenu({ user, collapsed, onCollapsedChange, onLogout }: 
   user: { nombre_usuario: string; rol: string }; collapsed: boolean;
   onCollapsedChange: (value: boolean) => void; onLogout: () => Promise<void>;
 }) {
+  const notify = useNotifications();
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null), popover = useRef<HTMLDivElement>(null), group = useRef<HTMLDivElement>(null);
   const enter = useRef(false);
@@ -85,7 +88,7 @@ export function AdminUserMenu({ user, collapsed, onCollapsedChange, onLogout }: 
     </div>
     {error && <p className={styles.error} role="alert">{error}</p>}
     <ModalDialog open={settings} onClose={() => setSettings(false)} title="Configuración" subtitle="Tu cuenta y preferencias del panel.">
-      <div className={styles.settings}><h2>Cuenta actual</h2><dl><div><dt>Usuario</dt><dd>{user.nombre_usuario}</dd></div><div><dt>Rol</dt><dd>{user.rol}</dd></div></dl><h2>Preferencias de visualización</h2><label><input type="checkbox" checked={collapsed} onChange={e => onCollapsedChange(e.target.checked)} /><span><strong>Barra lateral compacta</strong><small>Muestra únicamente los íconos de navegación en escritorio.</small></span></label><button type="button" onClick={() => setSettings(false)}>Listo</button></div>
+      <div className={styles.settings}><h2>Cuenta actual</h2><dl><div><dt>Usuario</dt><dd>{user.nombre_usuario}</dd></div><div><dt>Rol</dt><dd>{user.rol}</dd></div></dl><InstrumentVersionSettings /><h2>Preferencias de visualización</h2><label><input type="checkbox" checked={collapsed} onChange={e => onCollapsedChange(e.target.checked)} /><span><strong>Barra lateral compacta</strong><small>Muestra únicamente los íconos de navegación en escritorio.</small></span></label><button type="button" onClick={() => { setSettings(false); notify({type:"success",text:"Preferencias del panel aplicadas."}); }}>Listo</button></div>
     </ModalDialog>
   </>;
 }

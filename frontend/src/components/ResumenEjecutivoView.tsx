@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import styles from './ResumenEjecutivoView.module.css';
 import {
   Activity,
   ArrowRight,
@@ -15,7 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { api, type FiltrosResponse, type ResumenResponse, type ImpactoIntervencionesResponse, type ImpactoIntervencionRow } from '@/lib/api';
-import { InstrumentVersionFilter, useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
+import { useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
 import { KpiCard } from './KpiCard';
 import { ChartCard } from './ChartCard';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
@@ -99,9 +100,9 @@ export function ResumenEjecutivoView({
     };
   }, [corte, semestre, facultadGlobal, practicaGlobal, programaGlobal]);
 
-  const pssVersions = useInstrumentVersion(rawResumen?.kpi01_por_version || []);
-  const pclVersions = useInstrumentVersion(rawResumen?.kpi02_por_version || []);
-  const resumen = rawResumen ? { ...rawResumen, kpi01_pss10: pssVersions.rows[0] || rawResumen.kpi01_pss10, kpi02_pcl5: pclVersions.rows[0] || rawResumen.kpi02_pcl5 } : null;
+  const pssVersions = useInstrumentVersion(rawResumen?.kpi01_por_version || [], 'PSS-10');
+  const pclVersions = useInstrumentVersion(rawResumen?.kpi02_por_version || [], 'PCL-5');
+  const resumen = rawResumen ? { ...rawResumen, kpi01_pss10: pssVersions.rows[0] || { ...rawResumen.kpi01_pss10, pares_validos: 0, suprimido: false, reduccion_promedio: null, reduccion_pct: null, semaforo: 'SIN_DATOS' as const }, kpi02_pcl5: pclVersions.rows[0] || { ...rawResumen.kpi02_pcl5, pares_validos: 0, suprimido: false, reduccion_promedio: null, reduccion_pct: null, semaforo: 'SIN_DATOS' as const } } : null;
   const kpi05Pss = impactoPss?.kpi05_por_version?.find(r => String(r.sk_instrumento) === pssVersions.value);
   const kpi05Pcl = impactoPcl?.kpi05_por_version?.find(r => String(r.sk_instrumento) === pclVersions.value);
 
@@ -152,11 +153,11 @@ export function ResumenEjecutivoView({
             itemStyle: {
               borderRadius: [10, 10, 4, 4],
               color: r.cumple_meta
-                ? barGradient('#6366F1', '#3B82F6')
+                ? barGradient('#63a3f1', '#3B82F6')
                 : barGradient('#F59E0B', '#D97706'),
             },
           })),
-          markLine: metaMarkLine(4, 'Meta: 4.0 pts', '#4F46E5'),
+          markLine: metaMarkLine(4, 'Meta: 4.0 pts', '#468ee5'),
         },
       ],
     };
@@ -219,12 +220,12 @@ export function ResumenEjecutivoView({
   }, [resumen]);
 
   return (
-    <div className="space-y-6">
+    <div className={styles.summary}>
       <section className="admin-overview" aria-labelledby="admin-overview-title">
         <div className="admin-overview-heading">
-          <p className="admin-eyebrow">MINDMETRICS · PANEL DE ADMINISTRACIÓN</p>
-          <h1 id="admin-overview-title">Bienestar universitario</h1>
-          <p>Seguimiento de programas, participación y evaluaciones.</p>
+          <p className="admin-eyebrow">VISTA GENERAL · BIENESTAR ESTUDIANTIL</p>
+          <h1 id="admin-overview-title">Resumen ejecutivo</h1>
+          <p>Programas, participación y resultados de bienestar en una sola vista.</p>
           <span className="admin-cut"><Calendar className="w-3.5 h-3.5" aria-hidden="true" />Corte: {formatCorteEtiqueta(resumen, corte)}</span>
           <CorteAviso meta={resumen} corteSolicitado={corte} />
         </div>
@@ -240,7 +241,6 @@ export function ResumenEjecutivoView({
         )}
       </section>
       <div className="admin-section-heading"><div><p className="admin-eyebrow">SEGUIMIENTO AL CORTE</p><h2>Indicadores de bienestar</h2></div><span>KPI-01 a KPI-05</span></div>
-      <div className="grid gap-3 sm:grid-cols-2"><InstrumentVersionFilter label="PSS-10" filter={pssVersions} /><InstrumentVersionFilter label="PCL-5" filter={pclVersions} /></div>
 
       {error && (
         <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
@@ -249,7 +249,7 @@ export function ResumenEjecutivoView({
       )}
 
       {/* 5 Interactive KPI Cards */}
-      <p className="text-xs text-slate-600">
+      <p className={styles.scope}>
         KPI-01 a KPI-04 usan el corte, semestre, facultad y intervención del programa seleccionados.
         KPI-05 compara todos los grupos de intervención del semestre y facultad, sin aplicar el filtro de intervención.
         Los totales institucionales del encabezado conservan su alcance general al corte.
@@ -257,7 +257,7 @@ export function ResumenEjecutivoView({
       {loading && !resumen ? (
         <KpiGridSkeleton count={5} />
       ) : resumen ? (
-        <section aria-label="Indicadores clave de gestión KPI-01 a KPI-05" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+        <section aria-label="Indicadores clave de gestión KPI-01 a KPI-05" className={styles.kpis}>
           <KpiCard
             code="KPI-01"
             title="Reducción promedio PSS-10 (Estrés)"
@@ -370,6 +370,7 @@ export function ResumenEjecutivoView({
         </section>
       ) : null}
 
+      <div className="admin-section-heading"><div><p className="admin-eyebrow">LECTURA DE RESULTADOS</p><h2>Intervenciones y continuidad</h2></div><span>Explora las gráficas para ver el detalle</span></div>
       {/* Visual Overview Charts */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {loading && !impactoPss ? (
@@ -426,8 +427,9 @@ export function ResumenEjecutivoView({
         )}
       </section>
 
+      <div className="admin-section-heading"><div><p className="admin-eyebrow">ANÁLISIS DETALLADO</p><h2>Explorar reportes</h2></div><span>4 reportes disponibles</span></div>
       {/* Quick Access Report Cards */}
-      <section aria-label="Acceso rápido a reportes BI" className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      <section aria-label="Acceso rápido a reportes BI" className={styles.reports}>
         {[
           {
             id: 'evolucion' as const,
@@ -466,11 +468,11 @@ export function ResumenEjecutivoView({
             key={id}
             type="button"
             onClick={() => onNavigate(id)}
-            className="admin-report-link group text-left rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card hover:shadow-card-hover hover:border-teal-300/80 transition-all flex flex-col justify-between gap-4"
+            className={`admin-report-link group ${styles.report}`}
           >
-            <div className="space-y-3">
+            <div className={styles.reportContent}>
               <div className="flex items-center justify-between">
-                <span className="w-9 h-9 rounded-xl bg-slate-900 text-teal-400 flex items-center justify-center group-hover:bg-teal-600 group-hover:text-white transition-colors">
+                <span className={styles.reportIcon}>
                   <Icon className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <span className="text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
@@ -478,12 +480,12 @@ export function ResumenEjecutivoView({
                 </span>
               </div>
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-teal-700">{code}</div>
+                <div className={styles.reportCode}>{code}</div>
                 <h3 className="font-display text-sm font-bold text-slate-900 mt-0.5">{title}</h3>
                 <p className="text-xs text-slate-500 mt-1 leading-relaxed">{desc}</p>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 group-hover:text-teal-700 transition-colors">
+            <div className={styles.reportAction}>
               <span>Abrir reporte</span>
               <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </div>
@@ -492,7 +494,7 @@ export function ResumenEjecutivoView({
       </section>
 
       {/* Governance / Privacy Strip */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 shadow-card">
+      <div className={styles.privacy}>
         <div className="flex items-center gap-2.5">
           <ShieldCheck className="w-4 h-4 text-teal-600 shrink-0" aria-hidden="true" />
           <span>

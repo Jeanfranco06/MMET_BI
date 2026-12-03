@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Inter, Plus_Jakarta_Sans } from 'next/font/google';
+import 'sweetalert2/dist/sweetalert2.min.css';
 import './globals.css';
 
 const inter = Inter({

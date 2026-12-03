@@ -27,7 +27,7 @@ import {
 import { DashboardChartCard as ChartCard, DashboardAiContext, DashboardTabSummary } from './DashboardChartCard';
 import styles from './TableroVisualView.module.css';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
-import { InstrumentVersionFilter, useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
+import { useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
 import { KpiCard } from './KpiCard';
 import { CrossFilterBanner, PowerBiHintBadge, SlicerPills } from './PowerBiControls';
 import { ChartSkeleton, KpiGridSkeleton } from './UiStates';
@@ -305,7 +305,7 @@ export function TableroVisualView({
   // =========================================================================
   const evPssVersions = useInstrumentVersion<any>(evData?.totales_por_instrumento || [], 'PSS-10');
   const evPclVersions = useInstrumentVersion<any>(evData?.totales_por_instrumento || [], 'PCL-5');
-  const prVersions = useInstrumentVersion(prData?.por_intervencion || []);
+  const prVersions = useInstrumentVersion(prData?.por_intervencion || [], prInst);
   const evFilas: any[] = (evData?.filas || []).filter((r: any) => String(r.sk_instrumento) === (r.codigo_instrumento === 'PSS-10' ? evPssVersions.value : evPclVersions.value));
   const evTotalesRaw: any[] = [...evPssVersions.rows, ...evPclVersions.rows];
   const evEffectiveTotals = useMemo(() => {
@@ -1010,8 +1010,6 @@ export function TableroVisualView({
         </div>
       </div>
 
-      {activeTab==='evolucion'&&<section className={styles.versions} aria-label="Versiones de los instrumentos"><InstrumentVersionFilter label="PSS-10" filter={evPssVersions}/><InstrumentVersionFilter label="PCL-5" filter={evPclVersions}/></section>}
-      {activeTab==='practicas'&&<section className={styles.versions} aria-label="Versión del instrumento"><InstrumentVersionFilter label={prInst} filter={prVersions}/></section>}
       {error && (
         <div role="alert" className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
           {error}

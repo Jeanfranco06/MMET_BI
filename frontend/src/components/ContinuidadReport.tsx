@@ -1,12 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type ColumnDef, type SortingState } from '@tanstack/react-table';
 import {
   AlertTriangle,
-  Calendar,
   CheckCircle2,
-  Filter,
   Info,
   LogOut,
   RotateCcw,
@@ -19,6 +17,10 @@ import { AiReportButton } from './AiReportButton';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
+import { ReportHeader } from './ReportHeader';
+import { ReportFilters } from './ReportFilters';
+import { OperationalReportOverview } from './OperationalReportOverview';
+import styles from './AnalyticalReport.module.css';
 import { fetchAllPages } from '@/lib/fetch-all-pages';
 
 interface ContinuidadReportProps {
@@ -98,6 +100,7 @@ function EstadoContinuidadBadge({ estado }: { estado: string }) {
 }
 
 export function ContinuidadReport({ filtros, corteInicial, semestre }: ContinuidadReportProps) {
+  const uid=useId();
   const [corte, setCorte] = useState(corteInicial);
   const programFilters = useProgramPracticeFilters(corte, semestre);
   const { idPrograma, idPractica, ready: filtersReady } = programFilters;
@@ -139,7 +142,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
       });
       if (request === latestRequest.current) setData(res);
     } catch (e: any) {
-      if (request === latestRequest.current) setError(e.message || 'No se pudo cargar el reporte RO-01.');
+      if (request === latestRequest.current) { setData(null); setError(e.message || 'No se pudo cargar el reporte RO-01.'); }
     } finally {
       if (request === latestRequest.current) setLoading(false);
     }
@@ -176,7 +179,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
         header: 'Estudiante',
         cell: ({ row }) => (
           <div>
-            <div className="font-bold text-slate-900 tabular-nums">
+            <div className={styles.studentCode}>
               {row.original.codigo_estudiante}
             </div>
             <div className="text-[11px] text-slate-500">
@@ -188,7 +191,7 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
       {
         id: 'codigo_programa',
         accessorFn: (r) => `${r.codigo_programa} ${practiceName(r.nombre_intervencion)}`,
-        header: 'Programa / Intervención del programa',
+        header: 'Programa e intervención',
         cell: ({ row }) => (
           <div>
             <div className="font-semibold text-slate-800">
@@ -244,36 +247,8 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
   );
 
   return (
-    <div className="space-y-5">
-      {/* Official Report Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-bold tracking-wider uppercase">
-              RO-01 · Reporte Operativo
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
-              Semestre: {semestre || 'Todos'}
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
-              KPI-03 · Meta ≥ 80.0%
-            </span>
-            <span className="text-xs text-slate-500 flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              Corte: <strong className="text-slate-700">{formatCorteEtiqueta(data, corte)}</strong>
-            </span>
-          </div>
-          <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight mt-1">
-            Continuidad, Asistencia y Alerta de Abandono
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Reporte nominal anonimizado de continuidad por inscripción evaluable (≥ 3 sesiones exigibles a la fecha de corte).
-          </p>
-          <div className="mt-2">
-            <CorteAviso meta={data} corteSolicitado={corte} />
-          </div>
-        </div>
-
+    <div className={styles.root}>
+      <ReportHeader code="RO-01" kind="OPERATIVO" title="Continuidad estudiantil" description="Consulta la asistencia y los estados de continuidad de cada inscripción." semester={semestre} cutLabel={formatCorteEtiqueta(data,corte)} target={"KPI-03 · Meta de continuidad ≥ 80 %"}>
         <AiReportButton
           reporte="RO-01"
           corte={data?.corte || corte}
@@ -295,96 +270,41 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
             }))}
           disabled={loading || !data}
         />
-      </div>
+      </ReportHeader>
+      <CorteAviso meta={data} corteSolicitado={corte}/>
 
       {/* Compact Official Filter Panel */}
-      <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4">
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
-            <Filter className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
-            Filtros del Reporte RO-01
-          </div>
-          <button
+      <ReportFilters action={<button
             type="button"
             onClick={() => {
               programFilters.reset();
               setFacultad('');
               setCiclo('');
               setEstado('');
+              setBuscar('');
+              setPage(1);
             }}
             className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Limpiar filtros
-          </button>
-        </div>
+          </button>}>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Fecha de corte
-            </label>
-            <input
-              type="date"
-              value={corte}
-              onChange={(e) => setCorte(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            />
-          </div>
-          <ProgramPracticeFilters filters={programFilters} />
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Facultad / Área
-            </label>
-            <select
-              value={facultad}
-              onChange={(e) => setFacultad(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todas</option>
-              {(programFilters.data?.facultades || []).map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Ciclo académico
-            </label>
-            <select
-              value={ciclo}
-              onChange={(e) => setCiclo(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todos</option>
-              {(programFilters.data?.ciclos || [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]).map((c) => (
-                <option key={c} value={String(c)}>
-                  Ciclo {c}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
-              Estado continuidad
-            </label>
-            <select
-              value={estado}
-              onChange={(e) => setEstado(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
-            >
-              <option value="">Todos</option>
-              <option value="ACTIVO">Activo</option>
-              <option value="EN_RIESGO">En riesgo</option>
-              <option value="ABANDONO">Abandono</option>
-              <option value="RETIRADO">Retirado</option>
-              <option value="NO_EVALUABLE">No evaluable</option>
-            </select>
-          </div>
+
+
+        <div className={styles.operationalFilters}>
+          <div><label htmlFor={uid+'-cut'}>Fecha de corte</label><input id={uid+'-cut'} name="fecha_corte" type="date" value={corte} onChange={e=>setCorte(e.target.value)}/></div>
+          <div><label htmlFor={uid+'-state'}>Estado de continuidad</label><select id={uid+'-state'} name="estado_continuidad" value={estado} onChange={e=>setEstado(e.target.value)}><option value="">Todos los estados</option><option value="ACTIVO">Activo</option><option value="EN_RIESGO">En riesgo</option><option value="ABANDONO">Abandono</option><option value="RETIRADO">Retirado</option><option value="NO_EVALUABLE">No evaluable</option></select></div>
+          <ProgramPracticeFilters filters={programFilters}/>
         </div>
-      </section>
+        <details className={styles.advanced}>
+          <summary>Filtros adicionales <span>{[facultad,ciclo].filter(Boolean).length?[facultad,ciclo].filter(Boolean).length+' activos':'Facultad y ciclo académico'}</span></summary>
+          <div className={styles.additionalFilters}>
+            <div><label htmlFor={uid+'-faculty'}>Facultad / Área</label><select id={uid+'-faculty'} name="facultad" value={facultad} onChange={e=>setFacultad(e.target.value)}><option value="">Todas las facultades</option>{(programFilters.data?.facultades||[]).map(value=><option key={value} value={value}>{value}</option>)}</select></div>
+            <div><label htmlFor={uid+'-cycle'}>Ciclo académico</label><select id={uid+'-cycle'} name="ciclo_academico" value={ciclo} onChange={e=>setCiclo(e.target.value)}><option value="">Todos los ciclos</option>{(programFilters.data?.ciclos||[1,2,3,4,5,6,7,8,9,10]).map(value=><option key={value} value={String(value)}>Ciclo {value}</option>)}</select></div>
+          </div>
+        </details>
+      </ReportFilters>
 
       {error && (
         <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
@@ -392,12 +312,15 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
         </div>
       )}
 
+      <OperationalReportOverview kind="continuidad" summary={rt} loading={loading}/>
+      <div className={styles.tableSection} aria-busy={loading}>
+      <p className={styles.tableStatus} role="status">{loading?'Actualizando registros…':(paginacion?.totalRegistros||0).toLocaleString('es-PE')+' registros encontrados'}</p>
       {/* Main Analytical Table */}
       {loading && !data ? (
         <TableSkeleton rows={8} />
       ) : (
         <PowerDataTable
-          title="Matriz Oficial RO-01 · Seguimiento Nominal de Continuidad"
+          title="Detalle de continuidad y asistencia"
           subtitle="Ordena en el servidor. La búsqueda limita filas y CSV; los indicadores conservan los filtros del reporte."
           caption="Tabla operativa RO-01 de continuidad y asistencia estudiantil"
           data={estudiantes}
@@ -431,7 +354,9 @@ export function ContinuidadReport({ filtros, corteInicial, semestre }: Continuid
         />
       )}
 
-      <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-slate-100/80 border border-slate-200/80 text-xs text-slate-600">
+      </div>
+
+      <div className={styles.note}>
         <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
         <p>
           <strong>Criterio operativo KPI-03:</strong> Se consideran evaluables las inscripciones con al menos 3 sesiones exigibles al corte. Para explorar el embudo de retención y el anillo de estados, visita el <strong>Tablero Visual BI</strong>.

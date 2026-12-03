@@ -2,15 +2,17 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
-import { Calendar, Filter, Info, RotateCcw } from 'lucide-react';
+import { Info, RotateCcw } from 'lucide-react';
 import { api, type FiltrosResponse } from '@/lib/api';
 import { ProgramPracticeFilters, useProgramPracticeFilters } from './ProgramPracticeFilters';
 import { AiReportButton } from './AiReportButton';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
-import { InstrumentVersionFilter, useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
+import { useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
 import { SemaforoBadge } from './SemaforoBadge';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
+import { ReportHeader } from './ReportHeader';
+import { ReportFilters } from './ReportFilters';
 import styles from './AnalyticalReport.module.css';
 import { EvolutionSnapshot } from './ReportHighlights';
 
@@ -261,9 +263,8 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
 
   return (
     <div className={styles.root}>
-      <header className={styles.header}>
-        <div><p className={styles.eyebrow}>RG-01 · REPORTE GERENCIAL</p><h1>Evolución del bienestar</h1><p>Compara los resultados iniciales y finales de PSS-10 y PCL-5.</p></div>
-        <div className={styles.headerActions}><AiReportButton
+      <ReportHeader code="RG-01" kind="GERENCIAL" title="Evolución del bienestar" description="Compara los resultados iniciales y finales de PSS-10 y PCL-5." semester={semestre} cutLabel={formatCorteEtiqueta(data,corte)} target={"Metas de reducción: PSS-10 ≥ 4 pts · PCL-5 ≥ 10 pts"}>
+        <AiReportButton
           reporte="RG-01"
           corte={data?.corte || corte}
           filtros={{
@@ -286,27 +287,20 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
               semaforo: r.semaforo,
             }))}
           disabled={loading || !data}
-        /></div>
-      </header>
-      <div className={styles.context}><span>Período {semestre || 'Todos'}</span><span><Calendar size={14} aria-hidden="true" />Corte: {formatCorteEtiqueta(data,corte)}</span><span>Metas de reducción: PSS-10 ≥ 4 pts · PCL-5 ≥ 10 pts</span></div>
+        />
+      </ReportHeader>
       <CorteAviso meta={data} corteSolicitado={corte}/>
 
       {/* Compact Official Filter Panel */}
-      <section className={styles.filters} aria-label="Filtros del reporte">
-        <div className={styles.filterHeading}>
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
-            <Filter className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
-            Filtros de análisis
-          </div>
-          <button
+      <ReportFilters action={<button
             type="button"
             onClick={limpiarFiltros}
             className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             Limpiar filtros
-          </button>
-        </div>
+          </button>}>
+
 
         <div className={styles.evolutionFilters}>
           <div>
@@ -423,7 +417,7 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
           </div>
           </div>
         </details>
-      </section>
+      </ReportFilters>
 
       {error && (
         <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800">
@@ -431,7 +425,6 @@ export function EvolucionReport({ filtros, corteInicial, semestre }: EvolucionRe
         </div>
       )}
 
-      <section className={styles.versions} aria-label="Versiones de los instrumentos"><InstrumentVersionFilter label="PSS-10" filter={pssVersions} /><InstrumentVersionFilter label="PCL-5" filter={pclVersions} /></section>
       <div className={styles.snapshots}>
         {instrumento !== 'PCL-5' && <EvolutionSnapshot instrument="PSS-10" metric={pssTotal} loading={loading}/>}
         {instrumento !== 'PSS-10' && <EvolutionSnapshot instrument="PCL-5" metric={pclTotal} loading={loading}/>}

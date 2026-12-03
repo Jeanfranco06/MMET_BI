@@ -24,6 +24,9 @@ import {
 import { api, type FiltrosResponse } from '@/lib/api';
 import { BrandLogo } from './BrandLogo';
 import styles from './AdminPanel.module.css';
+import { SectionLoading, SectionLoader } from './SectionLoading';
+import { NotificationProvider } from './NotificationProvider';
+import { InstrumentVersionProvider } from './InstrumentVersionSettings';
 import { AdminUserMenu } from './AdminUserMenu';
 import { LoginScreen } from './LoginScreen';
 import { ResumenEjecutivoView } from './ResumenEjecutivoView';
@@ -159,9 +162,9 @@ const NAV_ITEMS: NavItem[] = [
   },
   {
     id: 'usuarios',
-    label: 'Cuentas Estudiantiles',
+    label: 'Cuentas de usuarios',
     shortLabel: 'Cuentas',
-    subtitle: 'Acceso PSS-10 / PCL-5',
+    subtitle: 'Usuarios y roles de acceso',
     section: 'Gobierno de Datos & ETL',
     Icon: UserPlus,
     allowedRoles: ['ADMIN'],
@@ -323,12 +326,7 @@ export function DashboardApp() {
 
   if (authState === 'checking') {
     return (
-      <div className="min-h-screen bg-[#F4F6FC] flex items-center justify-center p-6">
-        <div className="flex items-center gap-3 rounded-2xl border border-indigo-100 bg-white px-6 py-4 text-sm font-semibold text-slate-700 shadow-card">
-          <RefreshCw className="w-4 h-4 animate-spin text-indigo-600" aria-hidden="true" />
-          <span>Verificando sesión…</span>
-        </div>
-      </div>
+      <div className="min-h-dvh grid place-items-center w-full bg-blue-50/40"><SectionLoader label="Verificando tu sesión" /></div>
     );
   }
 
@@ -344,7 +342,7 @@ export function DashboardApp() {
   }
 
   if (currentUser?.rol === 'ESTUDIANTE') {
-    return <StudentEvaluations username={currentUser.nombre_usuario} onLogout={handleLogout} />;
+    return <NotificationProvider key={currentUser.nombre_usuario}><StudentEvaluations username={currentUser.nombre_usuario} onLogout={handleLogout} /></NotificationProvider>;
   }
 
   const visibleNavItems = NAV_ITEMS.filter(
@@ -361,7 +359,7 @@ export function DashboardApp() {
           !isMobile && sidebarCollapsed ? 'justify-center' : 'justify-between'
         }`}
       >
-        <BrandLogo variant="light" flat compact={!isMobile && sidebarCollapsed} subtitle="Bienestar Estudiantil · UNT" />
+        <BrandLogo variant="dark" flat compact={!isMobile && sidebarCollapsed} subtitle="Bienestar Estudiantil · UNT" />
         {isMobile ? (
           <button
             type="button"
@@ -372,33 +370,8 @@ export function DashboardApp() {
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
-        ) : !sidebarCollapsed ? (
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed(true)}
-            aria-label="Colapsar barra lateral"
-            title="Colapsar sidebar"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
-          >
-            <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
-          </button>
         ) : null}
       </div>
-
-      {/* Expand button when collapsed */}
-      {!isMobile && sidebarCollapsed && (
-        <div className="px-2 pt-3 flex justify-center">
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed(false)}
-            aria-label="Expandir barra lateral"
-            title="Expandir sidebar"
-            className="rounded-lg p-2 text-slate-400 hover:bg-indigo-50 hover:text-indigo-700 transition-colors"
-          >
-            <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
 
       {/* Navigation Groups */}
       <nav aria-label="Navegación principal" className={`${styles.navigation} flex-1 overflow-y-auto px-3 py-4 space-y-5`}>
@@ -459,9 +432,12 @@ export function DashboardApp() {
   );
 
   return (
+    <NotificationProvider key={currentUser!.nombre_usuario}>
+    <InstrumentVersionProvider corte={corte} username={currentUser!.nombre_usuario}>
     <div className={`${styles.panel} min-h-dvh flex`}>
       {/* Desktop Collapsible Sidebar */}
       <aside
+        id="admin-desktop-sidebar"
         className={`hidden lg:block sticky top-0 h-dvh shrink-0 transition-all duration-200 ${
           sidebarCollapsed ? 'w-[84px]' : 'w-[276px]'
         }`}
@@ -496,6 +472,18 @@ export function DashboardApp() {
                 <Menu className="w-5 h-5" aria-hidden="true" />
               </button>
 
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(value => !value)}
+                aria-label={sidebarCollapsed ? 'Expandir barra lateral' : 'Contraer barra lateral'}
+                title={sidebarCollapsed ? 'Expandir barra lateral' : 'Contraer barra lateral'}
+                aria-expanded={!sidebarCollapsed}
+                aria-controls="admin-desktop-sidebar"
+                className="hidden lg:inline-flex shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-white p-2 text-violet-700 hover:bg-violet-50 hover:border-violet-200 transition-colors"
+              >
+                {sidebarCollapsed ? <PanelLeftOpen className="w-5 h-5" aria-hidden="true" /> : <PanelLeftClose className="w-5 h-5" aria-hidden="true" />}
+              </button>
+
               <nav aria-label="Ruta actual" className="flex items-center gap-1.5 text-xs min-w-0">
                 <span className="hidden sm:inline text-slate-400 font-medium">{activeNav.section}</span>
                 <ChevronRight className="hidden sm:inline w-3.5 h-3.5 text-slate-300 shrink-0" aria-hidden="true" />
@@ -507,7 +495,7 @@ export function DashboardApp() {
 
             {/* Right: Date context, refresh and account menu */}
             <div className="flex items-center gap-2.5 shrink-0">
-              <div className="hidden md:inline-flex items-center gap-2 rounded-full bg-white border border-indigo-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
+              <div className="admin-date-context hidden md:inline-flex items-center gap-2 rounded-full bg-white border border-indigo-100 px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-sm">
                 <Calendar className="w-3.5 h-3.5 text-indigo-600" aria-hidden="true" />
                 <span>{semestre || 'Todos'}</span>
                 <span className="text-slate-300">→</span>
@@ -519,7 +507,7 @@ export function DashboardApp() {
                 onClick={handleDataMutated}
                 aria-label="Recargar datos del Data Mart"
                 title="Recargar datos"
-                className="inline-flex items-center justify-center rounded-full border border-indigo-100 bg-white p-2 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors shadow-sm"
+                className="admin-refresh inline-flex items-center justify-center rounded-full border border-indigo-100 bg-white p-2 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors shadow-sm"
               >
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -531,6 +519,7 @@ export function DashboardApp() {
 
         {/* Main Content Canvas */}
         <main id="main-content" className={`${styles.workspace} p-4 sm:p-6 lg:p-8 space-y-6 flex-1 max-w-[1600px] w-full mx-auto`}>
+          <SectionLoading resetKey={seccion + ":" + refreshTick} label={"Cargando " + activeNav.shortLabel}>
           {error && (
             <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
               <strong>Error de conexión:</strong> {error}
@@ -614,8 +603,11 @@ export function DashboardApp() {
           {seccion === 'usuarios' && currentUser?.rol === 'ADMIN' && (
             <AdminStudentAccounts onLogout={handleLogout} />
           )}
+          </SectionLoading>
         </main>
       </div>
     </div>
+    </InstrumentVersionProvider>
+    </NotificationProvider>
   );
 }

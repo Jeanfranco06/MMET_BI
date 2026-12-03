@@ -92,6 +92,24 @@ export class AuthService implements OnModuleInit {
     return { ok: true };
   }
 
+  async listUsers(query: {buscar?:string;rol?:string;activo?:string;page:number;pageSize:number}) {
+    const params={buscar:query.buscar?.trim()||null,role:query.rol||null,active:query.activo!=null?Number(query.activo):null,pageSize:query.pageSize,offset:(query.page-1)*query.pageSize};
+    const where=`WHERE (@buscar IS NULL OR u.nombre_usuario ILIKE '%'||@buscar||'%' OR e.codigo_estudiante ILIKE '%'||@buscar||'%' OR concat_ws(' ',e.nombres,e.apellidos) ILIKE '%'||@buscar||'%')
+      AND (@role IS NULL OR u.rol=@role) AND (@active::int IS NULL OR u.activo=@active::int)`;
+    const [rows,count,summary]=await Promise.all([
+      this.db.query(`SELECT u.id_usuario,u.nombre_usuario,u.rol,u.activo,u.creado_en,u.id_estudiante,
+        e.codigo_estudiante,e.nombres,e.apellidos,e.correo_institucional,
+        (SELECT MAX(s.creado_en) FROM dbo.sesiones_autenticacion s WHERE s.id_usuario=u.id_usuario) AS ultimo_acceso
+        FROM dbo.usuarios_sistema u LEFT JOIN dbo.estudiantes e ON e.id_estudiante=u.id_estudiante ${where}
+        ORDER BY u.creado_en DESC,u.id_usuario DESC LIMIT @pageSize OFFSET @offset`,params),
+      this.db.query<any>(`SELECT COUNT(*) AS total FROM dbo.usuarios_sistema u LEFT JOIN dbo.estudiantes e ON e.id_estudiante=u.id_estudiante ${where}`,params),
+      this.db.query<any>(`SELECT COUNT(*) AS total, COUNT(*) FILTER(WHERE activo=1) AS activas, COUNT(*) FILTER(WHERE activo=0) AS inactivas,
+        COUNT(*) FILTER(WHERE rol='ESTUDIANTE') AS estudiantes FROM dbo.usuarios_sistema`),
+    ]);
+    const total=Number(count[0]?.total||0);
+    return {usuarios:rows,resumen:summary[0],paginacion:{page:query.page,pageSize:query.pageSize,totalRegistros:total,totalPaginas:Math.max(1,Math.ceil(total/query.pageSize))}};
+  }
+
   async getStudentsReadyForAccount() {
     return this.db.query(
       `SELECT e.id_estudiante,e.codigo_estudiante,e.nombres,e.apellidos,e.correo_institucional,e.carrera,

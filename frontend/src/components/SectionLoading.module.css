@@ -1,0 +1,18 @@
+.boundary { position: relative; min-inline-size: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); }
+.content { min-inline-size: 0; }
+.content > * + * { margin-block-start: 24px; }
+.boundary[data-loading='true'] .content { position: absolute; inset-inline: 0; top: 0; visibility: hidden; pointer-events: none; }
+.loader { display: grid; justify-items: center; align-content: center; gap: 19px; min-block-size: 260px; padding: 24px 20px; text-align: center; }
+.mark { position: relative; inline-size: 72px; block-size: 72px; }
+.logo { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: #edf5ff; }
+.logo > div > div { inline-size: 72px; block-size: 72px; border-radius: 50%; border: 0; background: transparent; box-shadow: none; }
+.logo svg { inline-size: 32px; block-size: 32px; }
+.ring:indeterminate { appearance: none; position: absolute; z-index: 1; inset: 0; inline-size: 72px; block-size: 72px; border: 0; border-radius: 50%; background: conic-gradient(from 0deg, transparent 0deg, #85b5f5 60deg, #2563eb 130deg, transparent 132deg); mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 3px)); animation: section-loader-spin 1.1s linear infinite; }
+.ring:indeterminate::-webkit-progress-bar { display: none; background: none; }
+.ring:indeterminate::-webkit-progress-value { display: none; background: none; }
+.ring:indeterminate::-moz-progress-bar { display: none; background: none; }
+.copy p { font-family: var(--font-jakarta), sans-serif; color: #244c7c; font-size: .875rem; line-height: 1.7; font-weight: 750; }
+.copy span { display: block; margin-top: 5px; color: #71849a; font-size: .75rem; line-height: 1.7; }
+@keyframes section-loader-spin { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .ring:indeterminate { animation-duration: 6s; } }
+@media (forced-colors: active) { .ring:indeterminate { forced-color-adjust: none; background: conic-gradient(CanvasText 130deg, transparent 132deg); } }

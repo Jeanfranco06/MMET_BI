@@ -2,12 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
   BookOpen,
   Calendar,
   CalendarPlus,
   Check,
-  CheckCircle2,
   ClipboardCheck,
   Clock,
   DatabaseZap,
@@ -34,6 +32,7 @@ import {
   type ParticipantesSesionResponse,
 } from '@/lib/api';
 import { ResponsiveTable, type TableColumn } from './ResponsiveTable';
+import { useNotifications } from './NotificationProvider';
 import { ModalDialog } from './ModalDialog';
 import { SessionsView } from './SessionsView';
 import { CorrectionsView } from './CorrectionsView';
@@ -41,6 +40,7 @@ import correctionStyles from './CorrectionsView.module.css';
 import { eventProgramEnrollments } from '@/lib/event-program';
 import { StudentRegistry } from './StudentRegistry';
 import { AttendanceView } from './AttendanceView';
+import { EtlControlView } from './EtlControlView';
 import studentStyles from './StudentRegistry.module.css';
 
 export type OpTab = 'estudiantes' | 'asistencias' | 'sesiones' | 'correcciones' | 'etl';
@@ -121,17 +121,11 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const [loading, setLoading] = useState(true);
 
   // Toast notifications
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const setToast = useNotifications();
 
   const showToast = (type: 'success' | 'error', text: string) => {
     setToast({ type, text });
   };
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 5500);
-    return () => clearTimeout(t);
-  }, [toast]);
 
   // 0. Estudiantes e Inscripciones (RQ-BI-01)
   const [estudiantes, setEstudiantes] = useState<EstudianteOltpRow[]>([]);
@@ -239,18 +233,6 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const [corrMotivo, setCorrMotivo] = useState<string>('');
   const [corrRespuestas, setCorrRespuestas] = useState<Record<number, number>>({});
   const [corrBusy, setCorrBusy] = useState(false);
-
-  // 4. Control ETL (ADMIN)
-  const [etlCorte, setEtlCorte] = useState<string>('2026-11-23');
-  const [etlBusy, setEtlBusy] = useState(false);
-  const [etlInfo, setEtlInfo] = useState<{
-    fecha_corte: string;
-    fin_ejecucion: string;
-    filas_continuidad: number;
-    filas_cumplimiento: number;
-    filas_resultados: number;
-    incidencias_detectadas: number;
-  } | null>(null);
 
   const practicasUnicomponente = operativo?.programas.find(p=>String(p.id_programa)===nsProgramaId)?.practicas || [];
   useEffect(()=>{setNsPracticaId(String(practicasUnicomponente[0]?.id_practica || ''));},[nsProgramaId,operativo]);
@@ -854,32 +836,6 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
     }
   };
 
-  const handleEjecutarEtl = async () => {
-    setEtlBusy(true);
-    try {
-      const res = await api.ejecutarEtl(etlCorte);
-      if (res.ejecucion) {
-        setEtlInfo({
-          fecha_corte: res.ejecucion.fecha_corte,
-          fin_ejecucion: res.ejecucion.fin_ejecucion || new Date().toISOString(),
-          filas_continuidad: res.ejecucion.filas_continuidad,
-          filas_cumplimiento: res.ejecucion.filas_cumplimiento,
-          filas_resultados: res.ejecucion.filas_resultados,
-          incidencias_detectadas: res.ejecucion.incidencias_detectadas,
-        });
-        showToast(
-          'success',
-          `ETL ejecutado al corte ${res.ejecucion.fecha_corte}: ${res.ejecucion.filas_continuidad} continuidad, ${res.ejecucion.filas_cumplimiento} cumplimiento, ${res.ejecucion.filas_resultados} pares.`,
-        );
-      }
-      onDataMutated();
-    } catch (err: any) {
-      showToast('error', err.message);
-    } finally {
-      setEtlBusy(false);
-    }
-  };
-
   const opCols: TableColumn<any>[] = [
     { key: 'student', header: 'Estudiante', isRowHeader: true, render: r => <div className={correctionStyles.identity}><strong>{[r.apellidos,r.nombres].filter(Boolean).join(', ') || 'Nombre no registrado'}</strong><small>{r.codigo_estudiante}</small></div> },
     { key: 'program', header: 'Programa', render: r => <span className={correctionStyles.muted}>{r.codigo_programa}</span> },
@@ -1114,120 +1070,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   return (
     <div className={activeTab === 'estudiantes' ? studentStyles.studentShell : 'space-y-5'}>
       {catalogError && <p role="alert" className="text-rose-700">No se pudo cargar el catálogo operativo: {catalogError}</p>}
-      {/* Floating Toast Notification */}
-      {toast && (
-        <div
-          role={toast.type === 'error' ? 'alert' : 'status'}
-          className={`fixed bottom-5 right-5 z-40 max-w-md rounded-2xl border px-4 py-3.5 shadow-xl flex items-start gap-3 ${
-            toast.type === 'success'
-              ? 'bg-slate-900 border-teal-500/40 text-white'
-              : 'bg-rose-950 border-rose-500/40 text-rose-50'
-          }`}
-        >
-          {toast.type === 'success' ? (
-            <CheckCircle2 className="w-5 h-5 text-teal-400 shrink-0 mt-0.5" aria-hidden="true" />
-          ) : (
-            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
-          )}
-          <p className="text-xs leading-relaxed flex-1">{toast.text}</p>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="Cerrar notificación"
-            className="text-slate-400 hover:text-white"
-          >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
 
-      {/* Header & Program Filter */}
-      {activeTab !== 'estudiantes' && activeTab !== 'asistencias' && activeTab !== 'sesiones' && activeTab !== 'correcciones' && (<section className="relative overflow-hidden rounded-3xl border border-indigo-100/80 bg-white p-6 sm:p-7 shadow-card">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-20 -right-16 w-72 h-72 rounded-full bg-indigo-400/10 blur-3xl"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 right-1/4 w-64 h-64 rounded-full bg-blue-400/10 blur-3xl"
-        />
-        <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase border ${
-                  isEtlLayer
-                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
-                    : 'bg-indigo-50 text-indigo-700 border-indigo-200/80'
-                }`}
-              >
-                {headerMeta.layerBadge}
-              </span>
-            </div>
-            <h2 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
-              {headerMeta.title}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-600 max-w-2xl">
-              {headerMeta.description}
-            </p>
-            <div className="flex items-center gap-1.5 pt-1" aria-hidden="true">
-              <span className="h-1 w-9 rounded-full bg-indigo-600" />
-              <span className="h-1 w-4 rounded-full bg-indigo-200" />
-            </div>
-          </div>
-          {!isEtlLayer && (
-            <div className="flex flex-wrap items-center gap-2.5">
-              {(
-                <select
-                  aria-label="Filtrar por programa"
-                  value={idPrograma}
-                  onChange={(e) => setIdPrograma(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700"
-                >
-                  <option value="">Todos los programas</option>
-                  {filtros?.programas.map((p) => (
-                    <option key={p.id_programa} value={p.id_programa}>
-                      {p.codigo_programa} ({p.codigo_intervencion})
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {canManageSessions && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const abiertos = filtros?.programas.filter(p => ['PLANIFICADO', 'ACTIVO'].includes(p.estado_programa)) || [];
-                    const seleccionado = idPrograma;
-                    const programa = abiertos.find(p => String(p.id_programa) === seleccionado) || abiertos[0];
-                    setNsProgramaId(String(programa?.id_programa || ''));
-                    setNsPracticaId(String(programa?.practicas[0]?.id_practica || ''));
-                    setSesionModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 via-indigo-600 to-blue-500 px-4 py-2 text-xs font-semibold text-white shadow-nav-active hover:from-violet-700 hover:via-indigo-700 hover:to-blue-600 transition-all"
-                >
-                  <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                  Programar sesión
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  cargar();
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                Actualizar
-              </button>
-            </div>
-          )}
-        </div>
-      </section>)}
 
       {activeTab === 'estudiantes' && canManageSessions && <StudentRegistry
         students={estudiantes} pagination={estPaginacion} loading={estLoading}
@@ -1288,86 +1131,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
         onCreateEvent={() => void openEventoModal()}
       />}
 
-      {/* TAB 4: CONTROL ETL (ADMIN) */}
-      {activeTab === 'etl' && isAdmin && (
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-card space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <span className="w-11 h-11 rounded-2xl bg-slate-900 text-teal-400 flex items-center justify-center shrink-0">
-                <DatabaseZap className="w-5 h-5" aria-hidden="true" />
-              </span>
-              <div>
-                <h3 className="font-display text-base font-bold text-slate-900">
-                  Sincronización Idempotente del Data Mart (ETL)
-                </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Actualiza las tablas analíticas a la fecha de corte seleccionada y valida incidencias de calidad de datos.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                <span>Fecha de corte:</span>
-                <input
-                  type="date"
-                  value={etlCorte}
-                  onChange={(e) => setEtlCorte(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-800"
-                />
-              </label>
-              <button
-                type="button"
-                disabled={etlBusy}
-                onClick={handleEjecutarEtl}
-                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-teal-600 disabled:opacity-50 transition-colors"
-              >
-                <DatabaseZap className={`w-4 h-4 ${etlBusy ? 'animate-pulse' : ''}`} aria-hidden="true" />
-                {etlBusy ? 'Ejecutando ETL…' : 'Ejecutar ETL / Actualizar Data Mart'}
-              </button>
-            </div>
-          </div>
-
-          {etlInfo ? (
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-4 border-t border-slate-100">
-              <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3.5">
-                <div className="text-[11px] font-semibold text-slate-500">Última actualización</div>
-                <div className="text-xs font-bold text-slate-900 mt-1">
-                  {new Date(etlInfo.fin_ejecucion).toLocaleString('es-PE')}
-                </div>
-              </div>
-              <div className="rounded-xl bg-emerald-50/60 border border-emerald-200/70 p-3.5">
-                <div className="text-[11px] font-semibold text-emerald-800">Hecho Continuidad</div>
-                <div className="font-display text-xl font-extrabold text-emerald-950 tabular-nums mt-0.5">
-                  {etlInfo.filas_continuidad.toLocaleString()}
-                </div>
-              </div>
-              <div className="rounded-xl bg-indigo-50/60 border border-indigo-200/70 p-3.5">
-                <div className="text-[11px] font-semibold text-indigo-800">Hecho Cumplimiento</div>
-                <div className="font-display text-xl font-extrabold text-indigo-950 tabular-nums mt-0.5">
-                  {etlInfo.filas_cumplimiento.toLocaleString()}
-                </div>
-              </div>
-              <div className="rounded-xl bg-teal-50/60 border border-teal-200/70 p-3.5">
-                <div className="text-[11px] font-semibold text-teal-800">Pares Válidos</div>
-                <div className="font-display text-xl font-extrabold text-teal-950 tabular-nums mt-0.5">
-                  {etlInfo.filas_resultados.toLocaleString()}
-                </div>
-              </div>
-              <div className="rounded-xl bg-amber-50/60 border border-amber-200/70 p-3.5">
-                <div className="text-[11px] font-semibold text-amber-800">Incidencias Calidad</div>
-                <div className="font-display text-xl font-extrabold text-amber-950 tabular-nums mt-0.5">
-                  {etlInfo.incidencias_detectadas.toLocaleString()}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-xl bg-slate-50 border border-dashed border-slate-200 p-4 text-xs text-slate-500">
-              Presiona <strong>Ejecutar ETL / Actualizar Data Mart</strong> para regenerar los hechos del corte seleccionado y consultar el log de carga e incidencias de calidad.
-            </div>
-          )}
-        </section>
-      )}
+      {activeTab === 'etl' && isAdmin && <EtlControlView onDataMutated={onDataMutated}/>}
 
       {/* Modal: Programar nueva sesión */}
       <ModalDialog

@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Post, Req, Res, UnauthorizedException } from '@nestjs/common';
-import { IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { Body, Controller, Get, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength, Min, Max } from 'class-validator';
 import { Public, Roles } from './auth.guard';
 import { AuthService } from './auth.service';
 
@@ -14,9 +15,19 @@ class CreateUserDto {
   @IsOptional() @IsInt() studentId?: number;
 }
 
+class ListUsersDto {
+  @IsOptional() @IsString() @MaxLength(100) buscar?: string;
+  @IsOptional() @IsIn(['ESTUDIANTE','COORDINACION','EVALUACION','DIRECCION','ADMIN']) rol?: string;
+  @IsOptional() @IsIn(['0','1']) activo?: string;
+  @Type(()=>Number) @IsInt() @Min(1) page: number = 1;
+  @Type(()=>Number) @IsInt() @Min(1) @Max(100) pageSize: number = 10;
+}
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
+  @Roles('ADMIN')
+  @Get('users')
+  listUsers(@Query() query: ListUsersDto) { return this.auth.listUsers(query); }
   @Roles('ADMIN')
   @Get('students-ready-for-account')
   studentsReadyForAccount() {

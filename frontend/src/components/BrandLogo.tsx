@@ -33,11 +33,11 @@ export function BrandLogo({
         >
           <defs>
             <linearGradient id="mm-grad-left" x1="4" y1="28" x2="18" y2="8" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#4338CA" />
-              <stop offset="1" stopColor="#6366F1" />
+              <stop stopColor="#387aca" />
+              <stop offset="1" stopColor="#63a3f1" />
             </linearGradient>
             <linearGradient id="mm-grad-right" x1="18" y1="8" x2="32" y2="28" gradientUnits="userSpaceOnUse">
-              <stop stopColor="#4F46E5" />
+              <stop stopColor="#468ee5" />
               <stop offset="1" stopColor="#3B82F6" />
             </linearGradient>
           </defs>
