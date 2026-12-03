@@ -10,34 +10,24 @@ export class EtlService {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(cut) || !Number.isFinite(Date.parse(cut)) || new Date(cut).toISOString().slice(0, 10) !== cut)
       throw new BadRequestException('Fecha de corte inválida.');
 
-    // Vía rápida directa en BD (solo si postgres_fdw y stg_oltp están configurados en mmet_bi_dm)
-    const target = await this.db.beginDmTransaction();
-    try {
-      const hasFdw = await target.client.query(
-        `SELECT 1
-         FROM pg_proc p
-         JOIN pg_namespace n ON n.oid = p.pronamespace
-         WHERE n.nspname = 'dm' AND p.proname = 'ejecutar_etl_fdw'
-           AND EXISTS (
-             SELECT 1 FROM information_schema.foreign_tables
-             WHERE foreign_table_schema = 'stg_oltp' AND foreign_table_name = 'estudiantes'
-           )
-         LIMIT 1`,
-      );
-      if (hasFdw.rows.length > 0) {
-        const load = await target.client.query('SELECT dm.ejecutar_etl_fdw($1::date) AS id', [cut]);
-        const id = load.rows[0].id;
-        const logs = await target.client.query('SELECT * FROM dm.etl_log_ejecuciones WHERE id_ejecucion_etl=$1', [id]);
-        const incidents = await target.client.query('SELECT * FROM dm.etl_incidencias_calidad WHERE id_ejecucion_etl=$1 ORDER BY id_incidencia', [id]);
+    const transport = process.env.ETL_TRANSPORT || 'snapshot';
+    if (!['snapshot','fdw'].includes(transport)) throw new BadRequestException('ETL_TRANSPORT debe ser snapshot o fdw.');
+    if (transport === 'fdw') {
+      const target = await this.db.beginDmTransaction();
+      try {
+        const required = Object.keys(ETL_SOURCE_COLUMNS);
+        const existing = await target.client.query(
+          "SELECT foreign_table_name FROM information_schema.foreign_tables WHERE foreign_table_schema='stg_oltp'");
+        if (required.some(name => !existing.rows.some(row => row.foreign_table_name === name)))
+          throw new BadRequestException('FDW incompleto: configure todas las tablas y permisos antes de activar ETL_TRANSPORT=fdw.');
+        for (const name of required) await target.client.query('SELECT 1 FROM stg_oltp.'+name+' LIMIT 0');
+        const id = (await target.client.query('SELECT dm.ejecutar_etl_fdw($1::date) AS id',[cut])).rows[0].id;
+        const logs = await target.client.query('SELECT * FROM dm.etl_log_ejecuciones WHERE id_ejecucion_etl=$1',[id]);
+        const incidents = await target.client.query('SELECT * FROM dm.etl_incidencias_calidad WHERE id_ejecucion_etl=$1',[id]);
         await target.commit();
-        if (logs.rows[0].estado !== 'EXITOSO')
-          throw new BadRequestException(logs.rows[0].mensaje);
-        return { ok: true, ejecucion: logs.rows[0], incidencias: incidents.rows };
-      }
-      await target.rollback();
-    } catch (e) {
-      await target.rollback();
-      throw e;
+        if (logs.rows[0].estado !== 'EXITOSO') throw new BadRequestException(logs.rows[0].mensaje);
+        return {ok:true,ejecucion:logs.rows[0],incidencias:incidents.rows};
+      } catch(error) {await target.rollback();throw error;}
     }
 
     // Fallback legado: EXTRACCIÓN en memoria + JSON (para entornos sin postgres_fdw)

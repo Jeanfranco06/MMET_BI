@@ -684,28 +684,45 @@ export class AnalyticsService {
       facultadVista: q.facultad ?? 'TODAS',
     };
 
-    // RG-02: Lee directamente desde dm.vw_HechoEfectividadIntervencion filtrando por Facultad/Área
-    // ANTES de agrupar por Práctica × Instrumento y exigiendo ParesValidos >= 5.
+    // RG-02: Aplica filtros antes de agregar. Sin semestre, combina las diez cohortes
+    // en cinco intervenciones; no cuenta cada combinación intervención-semestre como grupo aparte.
     const [porIntervencionRaw, porProgramaRaw] = await Promise.all([
       this.db.queryDm(
         `
-        SELECT
-          v.sk_instrumento,
-          (SELECT id_version_instrumento FROM dm.DimInstrumento WHERE sk_instrumento=v.sk_instrumento) AS id_version_instrumento,
-          v.version_instrumento,
-          v.codigo_intervencion,
-          v.nombre_intervencion,
-          v.ParesValidos        AS pares_validos,
-          v.PromedioInicial     AS promedio_inicial,
-          v.PromedioFinal       AS promedio_final,
-          v.ReduccionPromedio   AS reduccion_promedio,
-          v.EsPracticaEvaluable AS es_evaluable_practica,
-          v.CumpleMetaOperativa AS cumple_meta_vista,
-          v.EstadoSemaforo      AS semaforo_vista,
+        WITH agrupado AS (
+          SELECT v.sk_instrumento,v.version_instrumento,v.meta_reduccion_operativa,
+                 v.codigo_intervencion,v.nombre_intervencion,
+                 SUM(v.ParesValidos) AS pares_validos,
+                 SUM(v.SumaInicial) AS suma_inicial,
+                 SUM(v.SumaFinal) AS suma_final,
+                 SUM(v.SumaReduccion) AS suma_reduccion
+          FROM dm.vw_HechoEfectividadIntervencion v
+          WHERE v.sk_tiempo_corte=@skCorte
+            AND v.codigo_instrumento=@instrumento
+            AND v.facultad=@facultadVista
+            AND (@semestre IS NULL OR v.periodo_academico=@semestre)
+          GROUP BY v.sk_instrumento,v.version_instrumento,v.meta_reduccion_operativa,
+                   v.codigo_intervencion,v.nombre_intervencion
+        )
+        SELECT a.sk_instrumento,
+          di.id_version_instrumento,
+          a.version_instrumento,
+          a.codigo_intervencion,
+          a.nombre_intervencion,
+          a.pares_validos,
+          CASE WHEN a.pares_validos>=5 THEN a.suma_inicial/a.pares_validos ELSE NULL END AS promedio_inicial,
+          CASE WHEN a.pares_validos>=5 THEN a.suma_final/a.pares_validos ELSE NULL END AS promedio_final,
+          CASE WHEN a.pares_validos>=5 THEN a.suma_reduccion/a.pares_validos ELSE NULL END AS reduccion_promedio,
+          CASE WHEN a.pares_validos>=5 THEN 1 ELSE 0 END AS es_evaluable_practica,
+          CASE WHEN a.pares_validos>=5 AND a.suma_reduccion/a.pares_validos>=a.meta_reduccion_operativa THEN 1 ELSE 0 END AS cumple_meta_vista,
+          CASE WHEN a.pares_validos<5 THEN 'SUPRIMIDO'
+               WHEN a.suma_reduccion/a.pares_validos>=a.meta_reduccion_operativa THEN 'BUENO'
+               WHEN a.suma_reduccion/a.pares_validos>=0 THEN 'REGULAR' ELSE 'MALO' END AS semaforo_vista,
           COALESCE(det.disminuyeron, 0) AS disminuyeron,
           COALESCE(det.sin_cambio, 0)   AS sin_cambio,
           COALESCE(det.aumentaron, 0)   AS aumentaron
-        FROM dm.vw_HechoEfectividadIntervencion v
+        FROM agrupado a
+        JOIN dm.DimInstrumento di ON di.sk_instrumento=a.sk_instrumento
         LEFT JOIN (
           SELECT
             i.sk_instrumento,
@@ -722,15 +739,11 @@ export class AnalyticsService {
             AND (@semestre IS NULL OR p.periodo_academico = @semestre)
             AND (@facultad IS NULL OR e.facultad = @facultad)
           GROUP BY i.sk_instrumento, p.codigo_intervencion
-        ) det ON det.codigo_intervencion = v.codigo_intervencion AND det.sk_instrumento = v.sk_instrumento
-        WHERE v.sk_tiempo_corte = @skCorte
-          AND v.codigo_instrumento = @instrumento
-          AND v.facultad = @facultadVista
-          AND (@semestre IS NULL OR v.periodo_academico = @semestre)
+        ) det ON det.codigo_intervencion = a.codigo_intervencion AND det.sk_instrumento = a.sk_instrumento
         ORDER BY
-          CASE WHEN v.ParesValidos >= 5 THEN 0 ELSE 1 END,
-          v.ReduccionPromedio DESC,
-          v.codigo_intervencion ASC
+          CASE WHEN a.pares_validos >= 5 THEN 0 ELSE 1 END,
+          CASE WHEN a.pares_validos >= 5 THEN a.suma_reduccion/a.pares_validos END DESC,
+          a.codigo_intervencion ASC
         `,
         params,
       ),

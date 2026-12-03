@@ -25,6 +25,8 @@
     "test:temporal": "node scripts/test-temporal.cjs",
     "db:install": "node scripts/db-install.cjs init",
     "db:demo": "node scripts/db-install.cjs init --demo",
+    "db:upgrade-etl": "npm run build && node scripts/upgrade-etl.cjs",
+    "db:configure-fdw": "npm run build && node scripts/configure-fdw.cjs",
     "db:test:plan": "npm run build && node scripts/verify-plan.cjs",
     "db:transition:local": "npm run build && node scripts/transition-local.cjs"
   },

@@ -27,11 +27,13 @@ La demostración nueva establece una línea base sintética explícita y publica
 ## Comandos desde backend
 
 - `npm run db:install`: instalación vacía.
-- `npm run db:demo`: instalación con demostración y cuentas de prueba documentadas.
+- `npm run db:demo`: instalación con 14.000 estudiantes sintéticos nuevos distribuidos entre 10 semestres (2022-I a 2026-II), grupos de hasta 30 y algunas participaciones consecutivas.
 - `node scripts/demo-cuts.cjs --synthetic`: historia simulada inicial, solo en un DM vacío y un OLTP instalado con el seed canónico.
 - `npm run db:etl -- AAAA-MM-DD`: actualizar corte.
 - `npm run db:verify`: integridad de ambas bases.
 - `npm run db:test:plan`: compilar, instalar en dos bases test y ejecutar regresiones reales.
 - `npm run db:transition:local`: transición única a los nombres locales nuevos; rechaza destinos existentes, verifica respaldo mediante restauración y cambia `.env` después de validar.
+- `npm run db:upgrade-etl`: actualiza el ETL de un Data Mart existente después de crear y validar un respaldo.
+- `npm run db:configure-fdw`: configura FDW opcional sin borrar servidores existentes; requiere `FDW_OLTP_USER`/`FDW_OLTP_PASSWORD` de solo lectura.
 
 Una nueva versión de un script ya instalado requiere una actualización explícita, no borrar el registro de migraciones. Los futuros cambios de tablas se agregan en `02_migrations`; mantener el esquema inicial actualizado para instalaciones nuevas.

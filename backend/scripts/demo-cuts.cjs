@@ -1,5 +1,6 @@
 // Publica historia SIMULADA exclusivamente sobre una instalación nueva del poblamiento sintético.
 const {pool}=require('./connection.cjs');
+const dateOnly=value=>value instanceof Date?value.toISOString().slice(0,10):String(value).slice(0,10);
 async function demoCuts() {
   require('reflect-metadata');
   const {ETL_SOURCE_COLUMNS}=require('../dist/database/etl-snapshot');
@@ -14,10 +15,47 @@ async function demoCuts() {
       await source.query('COMMIT');
     } finally {source.release();}
     const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/Lima'});
-    for(const cut of [...new Set(['2026-07-01','2026-10-15','2026-11-05','2026-11-23',today])].filter(c=>c<=today).sort()) {
+    const semesterEnds=Array.from({length:10},(_,i)=>{
+      const year=2022+Math.floor(i/2),month=i%2===0?'06':'11';
+      return `${year}-${month}-${month==='06'?'30':'30'}`;
+    });
+    for(const cut of [...new Set([...semesterEnds,'2026-11-23',today])].filter(c=>c<=today).sort()) {
       const snapshot=structuredClone(base);snapshot._captured_at=cut+'T23:59:00-05:00';
+      const cutDate=new Date(`${cut}T12:00:00-05:00`);
+      const cohortForId=id=>{
+        const counts=[900,1000,1100,1200,1300,1400,1500,1600,1800,2200];let end=0;
+        for(let i=0;i<counts.length;i++){end+=counts[i];if(id<=end)return i+1;}
+        return 10;
+      };
+      const includedStudents=new Set(snapshot.estudiantes.filter(e=>{
+        const id=Number(String(e.codigo_estudiante).match(/(\d+)$/)?.[1]||0),cohort=cohortForId(id);
+        const enrollment=new Date(Date.UTC(2022+Math.floor((cohort-1)/2),(cohort%2===1?2:7),12));
+        if(enrollment>cutDate)return false;
+        const years=Math.max(0,Math.floor((Date.UTC(cutDate.getUTCFullYear(),cutDate.getUTCMonth(),cutDate.getUTCDate())-enrollment.getTime())/(365.2425*86400000)));
+        e.edad_anios=Math.max(18,Number(e.edad_anios)-years);
+        const semesters=Math.max(0,Math.floor((cutDate.getUTCFullYear()-enrollment.getUTCFullYear())*2+(cutDate.getUTCMonth()>=7?1:0)-(enrollment.getUTCMonth()>=7?1:0)));
+        e.ciclo_academico=Math.min(10,1+semesters);
+        return true;
+      }).map(e=>Number(e.id_estudiante)));
+      snapshot.estudiantes=snapshot.estudiantes.filter(e=>includedStudents.has(Number(e.id_estudiante)));
+      const includedAssignments=new Set(snapshot.asignaciones.filter(a=>includedStudents.has(Number(a.id_estudiante))&&dateOnly(a.fecha_inscripcion)<=cut).map(a=>Number(a.id_asignacion)));
+      snapshot.asignaciones=snapshot.asignaciones.filter(a=>includedAssignments.has(Number(a.id_asignacion)));
+      snapshot.historial_estados_asignacion=snapshot.historial_estados_asignacion.filter(h=>includedAssignments.has(Number(h.id_asignacion)));
+      const includedPrograms=new Set(snapshot.asignaciones.map(a=>Number(a.id_programa)));
+      snapshot.programas=snapshot.programas.filter(p=>includedPrograms.has(Number(p.id_programa)));
+      snapshot.programa_practicas=snapshot.programa_practicas.filter(x=>includedPrograms.has(Number(x.id_programa)));
+      const includedSessions=new Set(snapshot.sesiones.filter(s=>includedPrograms.has(Number(s.id_programa))&&dateOnly(s.fecha_sesion)<=cut).map(s=>Number(s.id_sesion)));
+      snapshot.sesiones=snapshot.sesiones.filter(s=>includedSessions.has(Number(s.id_sesion)));
+      snapshot.historial_estados_sesion=snapshot.historial_estados_sesion.filter(h=>includedSessions.has(Number(h.id_sesion)));
+      snapshot.asistencias=snapshot.asistencias.filter(a=>includedAssignments.has(Number(a.id_asignacion))&&includedSessions.has(Number(a.id_sesion)));
+      snapshot.historial_asistencias=snapshot.historial_asistencias.filter(h=>includedAssignments.has(Number(h.id_asignacion))&&includedSessions.has(Number(h.id_sesion)));
+      const includedOpportunities=new Set(snapshot.oportunidades_evaluacion.filter(x=>includedAssignments.has(Number(x.id_asignacion))).map(x=>Number(x.id_oportunidad)));
+      snapshot.oportunidades_evaluacion=snapshot.oportunidades_evaluacion.filter(x=>includedOpportunities.has(Number(x.id_oportunidad)));
+      snapshot.resultados_evaluacion=snapshot.resultados_evaluacion.filter(x=>includedOpportunities.has(Number(x.id_oportunidad))&&dateOnly(x.fecha_realizacion)<=cut);
+      const includedEvents=new Set(snapshot.oportunidades_evaluacion.map(x=>Number(x.id_evento_indice)).filter(Boolean));
+      snapshot.eventos_indice=snapshot.eventos_indice.filter(e=>includedEvents.has(Number(e.id_evento_indice)));
       for(const p of snapshot.programas) {
-        const inicio=new Date(p.fecha_inicio).toISOString().slice(0,10),fin=new Date(p.fecha_cierre).toISOString().slice(0,10);
+        const inicio=dateOnly(p.fecha_inicio),fin=dateOnly(p.fecha_cierre);
         p.estado_programa=cut<inicio?'PLANIFICADO':cut<=fin?'ACTIVO':'FINALIZADO';
       }
       const c=await d.connect();

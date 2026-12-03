@@ -576,7 +576,7 @@ export interface DashboardAiResult {
 }
 
 export interface UserAccount {
-  id_usuario:number;nombre_usuario:string;rol:string;activo:number;creado_en:string;id_estudiante:number|null;
+  id_usuario:number;nombre_usuario:string;rol:string;activo:boolean;creado_en:string;id_estudiante:number|null;
   codigo_estudiante:string|null;nombres:string|null;apellidos:string|null;correo_institucional:string|null;ultimo_acceso:string|null;
 }
 export interface UserAccountsResponse {usuarios:UserAccount[];resumen:{total:number;activas:number;inactivas:number;estudiantes:number};paginacion:{page:number;pageSize:number;totalRegistros:number;totalPaginas:number};}

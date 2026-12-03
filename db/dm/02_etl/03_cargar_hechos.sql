@@ -15,7 +15,6 @@ DECLARE
  v_es_recorte_pasado boolean := false;
  v_fecha_observacion date := COALESCE((p_snapshot->>'_captured_at')::timestamptz, CURRENT_TIMESTAMP) AT TIME ZONE 'America/Lima';
 BEGIN
- SET LOCAL work_mem = '128MB';
  -- Serializa las cargas del DM hasta terminar la transacción; no bloquea la extracción previa del OLTP.
  PERFORM pg_advisory_xact_lock(726384);
  INSERT INTO dm.etl_log_ejecuciones(fecha_corte,estado,mensaje)
