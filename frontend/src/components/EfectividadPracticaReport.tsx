@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { Calendar, CheckCircle2, Filter, Info, RotateCcw, XCircle } from 'lucide-react';
 import {
@@ -17,6 +17,8 @@ import { InstrumentVersionFilter, useInstrumentVersion, versionLabel } from './I
 import { SemaforoBadge } from './SemaforoBadge';
 import { DataBarCell, PowerDataTable } from './PowerDataTable';
 import { TableSkeleton } from './UiStates';
+import styles from './AnalyticalReport.module.css';
+import { InterventionOverview } from './ReportHighlights';
 
 interface EfectividadPracticaReportProps {
   filtros: FiltrosResponse | null;
@@ -64,6 +66,8 @@ export function EfectividadPracticaReport({
   corteInicial,
   semestre,
 }: EfectividadPracticaReportProps) {
+  const uid = useId();
+  const latestRequest = useRef(0);
   const [corte, setCorte] = useState(corteInicial);
   const { data: cutCatalog, error: catalogError } = useCutCatalog(corte);
   const [instrumento, setInstrumento] = useState<'PSS-10' | 'PCL-5'>('PSS-10');
@@ -77,6 +81,7 @@ export function EfectividadPracticaReport({
   useEffect(() => { setFacultad(''); }, [corte, semestre]);
 
   const cargar = useCallback(async () => {
+    const request = ++latestRequest.current;
     setLoading(true);
     setError(null);
     try {
@@ -86,16 +91,17 @@ export function EfectividadPracticaReport({
         semestre: semestre || undefined,
         facultad: facultad || undefined,
       });
-      setData(res);
+      if (request === latestRequest.current) setData(res);
     } catch (e: any) {
-      setError(e.message || 'No se pudo cargar el reporte RG-02.');
+      if (request === latestRequest.current) { setData(null); setError(e.message || 'No se pudo cargar el reporte RG-02.'); }
     } finally {
-      setLoading(false);
+      if (request === latestRequest.current) setLoading(false);
     }
   }, [instrumento, corte, semestre, facultad]);
 
   useEffect(() => {
     cargar();
+    return () => { latestRequest.current++; };
   }, [cargar]);
 
   const allFilas: ImpactoIntervencionRow[] = useMemo(
@@ -207,37 +213,10 @@ export function EfectividadPracticaReport({
   );
 
   return (
-    <div className="space-y-5">
-      {/* Official Report Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold tracking-wider uppercase">
-              RG-02 · Reporte Gerencial
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
-              Semestre: {semestre || 'Todos'}
-            </span>
-            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
-              {instrumento} · Meta ≥ {metaPts.toFixed(1)} pts
-            </span>
-            <span className="text-xs text-slate-500 flex items-center gap-1">
-              <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
-              Corte: <strong className="text-slate-700">{formatCorteEtiqueta(data, corte)}</strong>
-            </span>
-          </div>
-          <h2 className="text-xl font-bold text-slate-900 font-display tracking-tight mt-1">
-            Efectividad Comparativa por Intervención del Programa
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Reporte tabular oficial de desempeño por intervención del programa: técnica única (P-01 a P-04) o combinación de técnicas (MIXTO) frente a la meta operativa de KPI-05.
-          </p>
-          <div className="mt-2">
-            <CorteAviso meta={data} corteSolicitado={corte} />
-          </div>
-        </div>
-
-        <AiReportButton
+    <div className={styles.root}>
+      <header className={styles.header}>
+        <div><p className={styles.eyebrow}>RG-02 · REPORTE GERENCIAL</p><h1>Intervenciones del programa</h1><p>Compara la reducción observada por intervención y programa.</p></div>
+        <div className={styles.headerActions}><AiReportButton
           reporte="RG-02"
           corte={data?.corte || corte}
           filtros={{
@@ -263,15 +242,17 @@ export function EfectividadPracticaReport({
               semaforo: r.semaforo,
             }))}
           disabled={loading || !data}
-        />
-      </div>
+        /></div>
+      </header>
+      <div className={styles.context}><span>Período {semestre || 'Todos'}</span><span><Calendar size={14} aria-hidden="true" />Corte: {formatCorteEtiqueta(data,corte)}</span><span>{instrumento} · Meta de reducción ≥ {metaPts} pts</span></div>
+      <CorteAviso meta={data} corteSolicitado={corte}/>
 
       {/* Compact Official Filter Panel */}
-      <section className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4">
-        <div className="flex items-center justify-between gap-2 mb-3">
+      <section className={styles.filters} aria-label="Filtros del reporte">
+        <div className={styles.filterHeading}>
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
             <Filter className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-            Filtros del Reporte RG-02
+            Filtros de análisis
           </div>
           <button
             type="button"
@@ -287,12 +268,12 @@ export function EfectividadPracticaReport({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className={styles.filterGrid}>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
+            <label htmlFor={uid+'-filter-0'} className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
               Fecha de corte
             </label>
-            <input
+            <input id={uid+'-filter-0'}
               type="date"
               value={corte}
               onChange={(e) => setCorte(e.target.value)}
@@ -300,10 +281,10 @@ export function EfectividadPracticaReport({
             />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
+            <label htmlFor={uid+'-filter-1'} className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
               Instrumento
             </label>
-            <select
+            <select id={uid+'-filter-1'}
               value={instrumento}
               onChange={(e) => setInstrumento(e.target.value as 'PSS-10' | 'PCL-5')}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
@@ -313,10 +294,10 @@ export function EfectividadPracticaReport({
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
+            <label htmlFor={uid+'-filter-2'} className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
               Nivel de desglose
             </label>
-            <select
+            <select id={uid+'-filter-2'}
               value={vista}
               onChange={(e) => setVista(e.target.value as 'practica' | 'programa')}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
@@ -326,10 +307,10 @@ export function EfectividadPracticaReport({
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
+            <label htmlFor={uid+'-filter-3'} className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">
               Facultad / Área (recalcula n ≥ 5)
             </label>
-            <select
+            <select id={uid+'-filter-3'}
               value={facultad}
               onChange={(e) => setFacultad(e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-teal-500/30"
@@ -351,9 +332,10 @@ export function EfectividadPracticaReport({
         </div>
       )}
 
-      {/* Main Analytical Table */}
-      <InstrumentVersionFilter label={instrumento} filter={versions} />
-      {loading && !data ? (
+      <section className={styles.versions} aria-label="Versión del instrumento"><InstrumentVersionFilter label={instrumento} filter={versions} /></section>
+      <InterventionOverview kpi={kpi05} rows={filas} loading={loading} instrument={instrumento} view={vista} meta={metaPts}/>
+      <div className={styles.tableSection}>
+      {loading ? (
         <TableSkeleton rows={6} />
       ) : (
         <PowerDataTable
@@ -386,7 +368,9 @@ export function EfectividadPracticaReport({
         />
       )}
 
-      <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-slate-100/80 border border-slate-200/80 text-xs text-slate-600">
+      </div>
+
+      <div className={styles.note}>
         <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
         <p>
           <strong>Lectura gerencial:</strong> Los resultados reflejan asociaciones observadas por intervención del programa y exigen <code>ParesValidos ≥ 5</code> tras aplicar el filtro de Facultad/Área. Para ver el ranking visual, velocímetro KPI-05 y dispersión, visita el <strong>Tablero Visual BI</strong>.

@@ -220,88 +220,27 @@ export function ResumenEjecutivoView({
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-3 sm:grid-cols-2"><InstrumentVersionFilter label="PSS-10" filter={pssVersions} /><InstrumentVersionFilter label="PCL-5" filter={pclVersions} /></div>
-      {/* Executive Welcome Hero Banner with UNT Campus Entrance */}
-      <section className="relative overflow-hidden rounded-3xl bg-white border border-indigo-100/80 shadow-card">
-        {/* Right-side UNT campus photo (LCP hero image) */}
-        <div className="pointer-events-none absolute inset-y-0 right-0 w-full md:w-[54%] lg:w-[52%] overflow-hidden">
-          <img
-            src="/images/unt-campus.jpg"
-            alt="Puerta principal de la Universidad Nacional de Trujillo"
-            width={1024}
-            height={768}
-            fetchPriority="high"
-            className="h-full w-full object-cover object-center opacity-25 md:opacity-95"
-          />
-          {/* Smooth left-to-right blend into hero content */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-white via-white/95 md:via-white/60 to-transparent"
-          />
-          <div
-            aria-hidden="true"
-            className="hidden md:block absolute -left-20 -top-16 h-[140%] w-44 rounded-full bg-gradient-to-b from-indigo-500/20 via-blue-400/15 to-transparent blur-xl"
-          />
+      <section className="admin-overview" aria-labelledby="admin-overview-title">
+        <div className="admin-overview-heading">
+          <p className="admin-eyebrow">MINDMETRICS · PANEL DE ADMINISTRACIÓN</p>
+          <h1 id="admin-overview-title">Bienestar universitario</h1>
+          <p>Seguimiento de programas, participación y evaluaciones.</p>
+          <span className="admin-cut"><Calendar className="w-3.5 h-3.5" aria-hidden="true" />Corte: {formatCorteEtiqueta(resumen, corte)}</span>
+          <CorteAviso meta={resumen} corteSolicitado={corte} />
         </div>
-
-        <div className="relative z-10 p-6 sm:p-8 lg:p-9 flex flex-col gap-6">
-          <div className="space-y-3 max-w-xl">
-            <div className="inline-flex items-center gap-2 rounded-full bg-indigo-50/95 border border-indigo-100 px-3.5 py-1.5 text-xs font-semibold text-indigo-700 shadow-sm">
-              <GraduationCap className="w-4 h-4 text-indigo-600" aria-hidden="true" />
-              Universidad Nacional de Trujillo
-            </div>
-
-            <h2 className="font-display text-2xl sm:text-3xl lg:text-[38px] font-extrabold tracking-tight text-slate-900 leading-[1.12]">
-              Tablero Integral de{' '}
-              <span className="bg-gradient-to-r from-indigo-600 to-blue-600 bg-clip-text text-transparent">
-                Bienestar
-              </span>{' '}
-              Universitario
-            </h2>
-
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Monitorea, analiza y potencia el seguimiento de <strong className="text-slate-900">KPI-01 a KPI-05</strong> al corte{' '}
-              <strong className="text-indigo-700">{formatCorteEtiqueta(resumen, corte)}</strong>. Haz clic en cualquier indicador para explorar el reporte detallado con análisis IA.
-            </p>
-            <CorteAviso meta={resumen} corteSolicitado={corte} />
-
-            {/* Accent underline matching reference */}
-            <div className="flex items-center gap-1.5 pt-1" aria-hidden="true">
-              <span className="h-1 w-10 rounded-full bg-indigo-600" />
-              <span className="h-1 w-5 rounded-full bg-indigo-200" />
-            </div>
-          </div>
-
-          {resumen?.totales && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 max-w-2xl">
-              <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-indigo-100/80 px-4 py-3 shadow-sm">
-                <div className="text-[11px] font-medium text-slate-500">Estudiantes</div>
-                <div className="font-display text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
-                  {resumen.totales.total_estudiantes.toLocaleString()}
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-indigo-100/80 px-4 py-3 shadow-sm">
-                <div className="text-[11px] font-medium text-slate-500">Programas</div>
-                <div className="font-display text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
-                  {resumen.totales.total_programas.toLocaleString()}
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-indigo-100/80 px-4 py-3 shadow-sm">
-                <div className="text-[11px] font-medium text-slate-500">Sesiones</div>
-                <div className="font-display text-xl font-extrabold text-indigo-600 tabular-nums mt-0.5">
-                  {resumen.totales.sesiones_realizadas.toLocaleString()}
-                </div>
-              </div>
-              <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-indigo-100/80 px-4 py-3 shadow-sm">
-                <div className="text-[11px] font-medium text-slate-500">Asistencias</div>
-                <div className="font-display text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">
-                  {resumen.totales.total_asistencias.toLocaleString()}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+        {resumen?.totales && (
+          <dl className="admin-institution-totals" aria-label="Totales institucionales al corte">
+            {[
+              ['Estudiantes', resumen.totales.total_estudiantes],
+              ['Programas', resumen.totales.total_programas],
+              ['Sesiones realizadas', resumen.totales.sesiones_realizadas],
+              ['Asistencias', resumen.totales.total_asistencias],
+            ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{Number(value).toLocaleString('es-PE')}</dd></div>)}
+          </dl>
+        )}
       </section>
+      <div className="admin-section-heading"><div><p className="admin-eyebrow">SEGUIMIENTO AL CORTE</p><h2>Indicadores de bienestar</h2></div><span>KPI-01 a KPI-05</span></div>
+      <div className="grid gap-3 sm:grid-cols-2"><InstrumentVersionFilter label="PSS-10" filter={pssVersions} /><InstrumentVersionFilter label="PCL-5" filter={pclVersions} /></div>
 
       {error && (
         <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
@@ -527,7 +466,7 @@ export function ResumenEjecutivoView({
             key={id}
             type="button"
             onClick={() => onNavigate(id)}
-            className="group text-left rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card hover:shadow-card-hover hover:border-teal-300/80 transition-all flex flex-col justify-between gap-4"
+            className="admin-report-link group text-left rounded-2xl border border-slate-200/80 bg-white p-5 shadow-card hover:shadow-card-hover hover:border-teal-300/80 transition-all flex flex-col justify-between gap-4"
           >
             <div className="space-y-3">
               <div className="flex items-center justify-between">

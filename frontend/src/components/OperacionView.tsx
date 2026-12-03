@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -15,7 +15,6 @@ import {
   GraduationCap,
   Loader2,
   RefreshCw,
-  Search,
   ShieldAlert,
   UserCheck,
   UserMinus,
@@ -35,11 +34,14 @@ import {
   type ParticipantesSesionResponse,
 } from '@/lib/api';
 import { ResponsiveTable, type TableColumn } from './ResponsiveTable';
-import { KpiCard } from './KpiCard';
 import { ModalDialog } from './ModalDialog';
-import { SessionStateActions } from './SessionStateActions';
-import { TableSkeleton } from './UiStates';
+import { SessionsView } from './SessionsView';
+import { CorrectionsView } from './CorrectionsView';
+import correctionStyles from './CorrectionsView.module.css';
 import { eventProgramEnrollments } from '@/lib/event-program';
+import { StudentRegistry } from './StudentRegistry';
+import { AttendanceView } from './AttendanceView';
+import studentStyles from './StudentRegistry.module.css';
 
 export type OpTab = 'estudiantes' | 'asistencias' | 'sesiones' | 'correcciones' | 'etl';
 
@@ -65,7 +67,7 @@ const TAB_HEADER_META: Record<
     layerBadge: 'Gestión Operativa',
     title: 'Estudiantes e Inscripciones',
     description:
-      'Padrón universitario y matrícula en uno o múltiples programas con generación automática de evaluaciones PSS-10.',
+      'Padrón universitario y participación en programas con generación automática de evaluaciones PSS-10.',
   },
   asistencias: {
     layer: 'OLTP',
@@ -105,10 +107,11 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
 
   const [idPrograma, setIdPrograma] = useState<string>('');
   const [sesiones, setSesiones] = useState<any[]>([]);
-  const [sesEstadoFiltro, setSesEstadoFiltro] = useState<'TODAS' | 'PROGRAMADA' | 'REALIZADA' | 'NO_REALIZADA' | 'CANCELADA'>('TODAS');
-  const [sesBuscar, setSesBuscar] = useState('');
   const [oportunidades, setOportunidades] = useState<any[]>([]);
   const [opBuscar, setOpBuscar] = useState('');
+  const [opAppliedSearch, setOpAppliedSearch] = useState('');
+  const opportunityRequest = useRef(0);
+  const eventRequest = useRef(0);
   const [opInstrumento, setOpInstrumento] = useState<'' | 'PSS-10' | 'PCL-5'>('');
   const [opEstado, setOpEstado] = useState<'' | 'PENDIENTE' | 'COMPLETADA'>('');
   const [opPage, setOpPage] = useState(1);
@@ -134,6 +137,9 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const [estudiantes, setEstudiantes] = useState<EstudianteOltpRow[]>([]);
   const [estPaginacion, setEstPaginacion] = useState({ page: 1, pageSize: 15, totalRegistros: 0, totalPaginas: 1 });
   const [estBuscar, setEstBuscar] = useState('');
+  const [estAppliedSearch, setEstAppliedSearch] = useState('');
+  const studentRequest = useRef(0);
+  const sessionRequest = useRef(0);
   const [estFacultad, setEstFacultad] = useState('');
   const [estPage, setEstPage] = useState(1);
   const [estLoading, setEstLoading] = useState(false);
@@ -201,6 +207,8 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const [paseSesionMeta, setPaseSesionMeta] = useState<ParticipantesSesionResponse['sesion'] | null>(null);
   const [paseParticipantes, setPaseParticipantes] = useState<ParticipanteSesionRow[]>([]);
   const [paseLoading, setPaseLoading] = useState(false);
+  const participantRequest = useRef(0);
+  const attendanceSave = useRef(false);
   const [paseBuscar, setPaseBuscar] = useState('');
   const [paseEstadoFiltro, setPaseEstadoFiltro] = useState<'TODOS' | 'ASISTIO' | 'INASISTENCIA' | 'RETIRO_BAJA' | 'PENDIENTE'>('TODOS');
   const [savingAsigId, setSavingAsigId] = useState<number | null>(null);
@@ -249,26 +257,30 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
 
   const cargarOportunidades = async (pageToLoad = opPage) => {
     if (!canCorrectEval) return;
+    const request = ++opportunityRequest.current;
     setOpLoading(true);
     try {
       const res = await api.getOportunidadesAbiertas({
         id_programa: idPrograma || undefined,
-        buscar: opBuscar.trim() || undefined,
+        buscar: opAppliedSearch || undefined,
         instrumento: opInstrumento || undefined,
         estado: opEstado || undefined,
         page: pageToLoad,
         pageSize: 25,
       });
+      if (request !== opportunityRequest.current) return;
       setOportunidades(res.rows);
       setOpPaginacion(res.paginacion);
     } catch (e: any) {
-      showToast('error', e.message || 'Error al cargar oportunidades.');
+      if (request === opportunityRequest.current) showToast('error', e.message || 'Error al cargar oportunidades.');
     } finally {
-      setOpLoading(false);
+      if (request === opportunityRequest.current) setOpLoading(false);
     }
   };
 
   const cargar = async () => {
+    const request = ++sessionRequest.current;
+    const opRequest = ++opportunityRequest.current;
     setLoading(true);
     try {
       const [ses, opsRes] = await Promise.all([
@@ -276,7 +288,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
         canCorrectEval
           ? api.getOportunidadesAbiertas({
               id_programa: idPrograma || undefined,
-              buscar: opBuscar.trim() || undefined,
+              buscar: opAppliedSearch || undefined,
               instrumento: opInstrumento || undefined,
               estado: opEstado || undefined,
               page: opPage,
@@ -284,13 +296,17 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             })
           : Promise.resolve({ rows: [], paginacion: { page: 1, pageSize: 25, totalRegistros: 0, totalPaginas: 1 } }),
       ]);
+      if (request !== sessionRequest.current) return;
       setSesiones(ses);
-      setOportunidades(opsRes.rows);
-      setOpPaginacion(opsRes.paginacion);
+      if (opRequest === opportunityRequest.current) {
+        setOportunidades(opsRes.rows);
+        setOpPaginacion(opsRes.paginacion);
+      }
     } catch (e: any) {
-      showToast('error', e.message || 'Error al cargar datos operativos.');
+      if (request === sessionRequest.current) showToast('error', e.message || 'Error al cargar datos operativos.');
     } finally {
-      setLoading(false);
+      if (request === sessionRequest.current) setLoading(false);
+      if (opRequest === opportunityRequest.current) setOpLoading(false);
     }
   };
 
@@ -299,41 +315,45 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       cargarOportunidades(opPage);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [opPage, opInstrumento, opEstado, idPrograma]);
+  }, [opPage, opInstrumento, opEstado, idPrograma, opAppliedSearch, activeTab]);
 
   const cargarEstudiantes = async (pageToLoad = estPage) => {
+    const request = ++studentRequest.current;
     if (!canManageEventos) return;
     setEstLoading(true);
     try {
       const res = await api.getEstudiantes({
-        buscar: estBuscar.trim() || undefined,
+        buscar: estAppliedSearch || undefined,
         facultad: estFacultad || undefined,
         page: pageToLoad,
-        pageSize: 15,
+        pageSize: 10,
       });
+      if (request !== studentRequest.current) return;
       setEstudiantes(res.estudiantes);
       setEstPaginacion(res.paginacion);
     } catch (e: any) {
-      showToast('error', e.message || 'Error al cargar el padrón de estudiantes.');
+      if (request === studentRequest.current) showToast('error', e.message || 'Error al cargar el padrón de estudiantes.');
     } finally {
-      setEstLoading(false);
+      if (request === studentRequest.current) setEstLoading(false);
     }
   };
 
   const cargarEventosIndice = async (codigoFiltro = evBuscar) => {
     if (!canManageEventos) return;
+    const request = ++eventRequest.current;
     setEvLoading(true);
     try {
       const [cats, evs] = await Promise.all([
         categoriasEvento.length ? Promise.resolve(categoriasEvento) : api.getCategoriasEvento(),
         api.getEventosIndice({ codigo_estudiante: codigoFiltro.trim() || undefined }),
       ]);
+      if (request !== eventRequest.current) return;
       setCategoriasEvento(cats);
       setEventosIndice(evs);
     } catch (e: any) {
-      showToast('error', e.message || 'Error al cargar los eventos índice OLTP.');
+      if (request === eventRequest.current) showToast('error', e.message || 'Error al cargar los eventos índice OLTP.');
     } finally {
-      setEvLoading(false);
+      if (request === eventRequest.current) setEvLoading(false);
     }
   };
 
@@ -350,7 +370,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       cargarEventosIndice();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, estPage, estFacultad]);
+  }, [activeTab, estPage, estFacultad, estAppliedSearch]);
 
   useEffect(() => {
     let current = true;
@@ -520,7 +540,9 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
 
   const openInscribirModal = (est?: EstudianteOltpRow) => {
     setNaEstudianteId(est ? String(est.id_estudiante) : String(estudiantes[0]?.id_estudiante || ''));
-    const activeProg = filtros?.programas.find((p) => p.estado_programa === 'ACTIVO') || filtros?.programas[0];
+    const habilitados = filtros?.programas.filter(p => ['ACTIVO','PLANIFICADO'].includes(p.estado_programa)) || [];
+    const activeProg = habilitados.find(p => p.estado_programa === 'ACTIVO') || habilitados[0];
+    setNaFecha(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' }));
     setNaProgramaId(String(activeProg?.id_programa || ''));
     setAsigModalOpen(true);
   };
@@ -546,17 +568,20 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   };
 
   const cargarParticipantesSesion = async (idSesionNum: number) => {
+    const request = ++participantRequest.current;
     setPaseLoading(true);
     try {
       const res = await api.getParticipantesSesion(idSesionNum);
+      if (request !== participantRequest.current) return;
       setPaseSesionMeta(res.sesion);
       setPaseParticipantes(res.participantes);
     } catch (e: any) {
+      if (request !== participantRequest.current) return;
       showToast('error', e.message || 'Error al cargar los participantes de la sesión.');
       setPaseSesionMeta(null);
       setPaseParticipantes([]);
     } finally {
-      setPaseLoading(false);
+      if (request === participantRequest.current) setPaseLoading(false);
     }
   };
 
@@ -572,6 +597,9 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   useEffect(() => {
     if (activeTab !== 'asistencias' || !canManageSessions || !paseProgramaId) return;
     let cancelled = false;
+    ++participantRequest.current;
+    setPaseSesiones([]);
+    setPaseSesionMeta(null); setPaseParticipantes([]); setPaseLoading(false);
     setPaseSesionesLoading(true);
     api
       .getSesiones(paseProgramaId)
@@ -681,7 +709,8 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
     part: ParticipanteSesionRow,
     nuevoEstado: 'ASISTIO' | 'INASISTENCIA' | 'RETIRO_BAJA',
   ) => {
-    if (!paseSesionId) return;
+    if (!paseSesionId || attendanceSave.current || !paseSesionMeta || String(paseSesionMeta.id_sesion) !== paseSesionId) return;
+    attendanceSave.current = true;
     setSavingAsigId(part.id_asignacion);
     const minutos =
       nuevoEstado === 'ASISTIO' ? paseSesionMeta?.duracion_programada_min ?? 45 : 0;
@@ -719,6 +748,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
     } catch (err: any) {
       showToast('error', err.message || 'No se pudo guardar la asistencia.');
     } finally {
+      attendanceSave.current = false;
       setSavingAsigId(null);
     }
   };
@@ -851,284 +881,22 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   };
 
   const opCols: TableColumn<any>[] = [
-    {
-      key: 'est',
-      header: 'Estudiante',
-      isRowHeader: true,
-      render: (r) => (
-        <div className="min-w-0">
-          <div className="font-mono font-semibold text-slate-900 text-xs">{r.codigo_estudiante}</div>
-          {(r.nombres || r.apellidos) && (
-            <div className="text-[11px] text-slate-500 truncate">
-              {r.nombres} {r.apellidos}
-            </div>
-          )}
-        </div>
-      ),
-    },
-    { key: 'prog', header: 'Programa', render: (r) => r.codigo_programa },
-    { key: 'inst', header: 'Instrumento', render: (r) => `${r.codigo_instrumento} (${r.momento})` },
-    { key: 'vent', header: 'Ventana', render: (r) => `${r.fecha_ventana_inicio} → ${r.fecha_ventana_fin}` },
-    {
-      key: 'res',
-      header: 'Estado actual',
-      render: (r) =>
-        r.id_resultado ? (
-          <span className="text-emerald-700 font-semibold">
-            v{r.numero_version}: {r.puntaje_total} pts {r.en_ventana ? '(En ventana)' : '(Tardía)'}
-          </span>
-        ) : (
-          <span className="text-amber-700 font-semibold">Pendiente</span>
-        ),
-    },
-    ...(canCorrectEval
-      ? [
-          {
-            key: 'acc',
-            header: 'Acción',
-            render: (r: any) =>
-              r.id_resultado ? (
-                <button
-                  type="button"
-                  onClick={() => openCorreccion(r)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-                  Corregir
-                </button>
-              ) : (
-                <span className="text-xs text-slate-400">Sin envío</span>
-              ),
-          },
-        ]
-      : []),
-  ];
-
-  const estCols: TableColumn<EstudianteOltpRow>[] = [
-    {
-      key: 'cod',
-      header: 'Código',
-      isRowHeader: true,
-      render: (r) => <span className="font-mono font-bold text-slate-900 text-xs">{r.codigo_estudiante}</span>,
-    },
-    {
-      key: 'nom',
-      header: 'Nombres y Apellidos',
-      render: (r) => (
-        <div className="min-w-0">
-          <div className="font-semibold text-slate-900 text-xs">
-            {r.apellidos}, {r.nombres}
-          </div>
-          <div className="text-[11px] text-slate-500 truncate">{r.correo_institucional}</div>
-        </div>
-      ),
-    },
-    {
-      key: 'fac',
-      header: 'Facultad / Carrera',
-      render: (r) => (
-        <div className="min-w-0">
-          <div className="text-xs font-medium text-slate-800">{r.facultad}</div>
-          <div className="text-[11px] text-slate-500">{r.carrera}</div>
-        </div>
-      ),
-    },
-    {
-      key: 'ciclo',
-      header: 'Ciclo / Edad',
-      render: (r) => (
-        <span className="text-xs text-slate-700">
-          Ciclo {r.ciclo_academico} · {r.edad_anios} años
-        </span>
-      ),
-    },
-    {
-      key: 'progs',
-      header: 'Programas inscritos',
-      render: (r) => (
-        <div className="space-y-1">
-          <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-              r.programas_inscritos > 0
-                ? 'bg-teal-50 text-teal-800 border-teal-200'
-                : 'bg-slate-100 text-slate-600 border-slate-200'
-            }`}
-          >
-            {r.programas_inscritos} programa(s)
-          </span>
-          {r.programas_codigos.length > 0 && (
-            <div className="text-[10px] font-mono text-slate-500 max-w-[220px] truncate" title={r.programas_codigos.join(', ')}>
-              {r.programas_codigos.join(', ')}
-            </div>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'acc',
-      header: 'Acciones',
-      render: (r) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => openInscribirModal(r)}
-            className="inline-flex items-center gap-1 rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100 transition-colors"
-          >
-            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-            Inscribir
-          </button>
-          <button
-            type="button"
-            onClick={() => openEventoModal(r)}
-            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 transition-colors"
-          >
-            <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-            Evento
-          </button>
-        </div>
-      ),
-    },
+    { key: 'student', header: 'Estudiante', isRowHeader: true, render: r => <div className={correctionStyles.identity}><strong>{[r.apellidos,r.nombres].filter(Boolean).join(', ') || 'Nombre no registrado'}</strong><small>{r.codigo_estudiante}</small></div> },
+    { key: 'program', header: 'Programa', render: r => <span className={correctionStyles.muted}>{r.codigo_programa}</span> },
+    { key: 'instrument', header: 'Evaluación', render: r => <div className={correctionStyles.instrument}><strong>{r.codigo_instrumento}</strong><small>{String(r.momento).toLowerCase()}</small></div> },
+    { key: 'window', header: 'Ventana de evaluación', render: r => <div className={correctionStyles.window}><span><small>Desde </small>{r.fecha_ventana_inicio}</span><span><small>Hasta </small>{r.fecha_ventana_fin}</span></div> },
+    { key: 'result', header: 'Resultado actual', render: r => r.id_resultado ? <div className={correctionStyles.result}><strong>{r.puntaje_total} puntos</strong><small>Versión {r.numero_version} · {r.en_ventana ? 'En ventana' : 'Fuera de ventana'}</small></div> : <span className={correctionStyles.pending}>Pendiente de envío</span> },
+    ...(canCorrectEval ? [{ key: 'actions', header: 'Gestión', render: (r: any) => r.id_resultado ? <button type="button" onClick={() => openCorreccion(r)}><Edit3 size={14} aria-hidden="true" />Corregir</button> : <span className={correctionStyles.muted}>Sin envío</span> }] : []),
   ];
 
   const evCols: TableColumn<EventoIndiceOltpRow>[] = [
-    {
-      key: 'est',
-      header: 'Estudiante',
-      isRowHeader: true,
-      render: (r) => (
-        <div className="min-w-0">
-          <div className="font-mono font-bold text-slate-900 text-xs">{r.codigo_estudiante}</div>
-          <div className="text-[11px] text-slate-500 truncate">
-            {r.apellidos}, {r.nombres}
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: 'cod',
-      header: 'Código / Año',
-      render: (r) => (
-        <span className="font-mono text-xs font-semibold text-slate-800">
-          {r.codigo_evento_local}
-          {r.anio_ocurrencia_aprox ? ` · ${r.anio_ocurrencia_aprox}` : ''}
-        </span>
-      ),
-    },
-    {
-      key: 'cat',
-      header: 'Categoría',
-      render: (r) => (
-        <div className="min-w-0">
-          <div className="text-xs font-semibold text-slate-800">{r.nombre_categoria}</div>
-          <div className="text-[10px] font-mono text-slate-500">{r.codigo_categoria}</div>
-        </div>
-      ),
-    },
-    {
-      key: 'desc',
-      header: 'Descripción breve',
-      render: (r) => (
-        <p className="text-xs text-slate-600 max-w-xs line-clamp-2" title={r.descripcion_evento || ''}>
-          {r.descripcion_evento || <span className="italic text-slate-400">Sin descripción registrada</span>}
-        </p>
-      ),
-    },
-    {
-      key: 'flags',
-      header: 'Indicadores operativos',
-      render: (r) => (
-        <div className="flex flex-wrap gap-1">
-          {r.antecedente_clinico_externo && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">
-              Antecedente externo
-            </span>
-          )}
-          {r.requiere_derivacion && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">
-              Requiere derivación
-            </span>
-          )}
-          {!r.antecedente_clinico_externo && !r.requiere_derivacion && (
-            <span className="text-[11px] text-slate-400">Seguimiento regular</span>
-          )}
-        </div>
-      ),
-    },
-    ...(canCorrectEval
-      ? [
-          {
-            key: 'pcl5',
-            header: 'Evaluación PCL-5',
-            render: (r: EventoIndiceOltpRow) => (
-              <button
-                type="button"
-                onClick={() => openAsignarPcl5Modal(r)}
-                className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50/80 hover:bg-indigo-100 px-3 py-1 text-[11px] font-semibold text-indigo-700 transition-colors"
-              >
-                <ClipboardCheck className="w-3 h-3" aria-hidden="true" />
-                Asignar PCL-5
-              </button>
-            ),
-          },
-        ]
-      : []),
+    { key: 'student', header: 'Estudiante', isRowHeader: true, render: r => <div className={correctionStyles.identity}><strong>{[r.apellidos,r.nombres].filter(Boolean).join(', ') || 'Nombre no registrado'}</strong><small>{r.codigo_estudiante}</small></div> },
+    { key: 'event', header: 'Evento y año', render: r => <div className={correctionStyles.identity}><strong>{r.codigo_evento_local}</strong><small>{r.anio_ocurrencia_aprox ? 'Año aprox. '+r.anio_ocurrencia_aprox : 'Año no registrado'}</small></div> },
+    { key: 'category', header: 'Categoría', render: r => <div className={correctionStyles.category}><strong>{r.nombre_categoria}</strong><small>{r.codigo_categoria}</small></div> },
+    { key: 'description', header: 'Contexto del evento', render: r => <p className={correctionStyles.description}>{r.descripcion_evento || 'Sin descripción registrada'}</p> },
+    { key: 'flags', header: 'Seguimiento', render: r => <div className={correctionStyles.flags}>{r.antecedente_clinico_externo&&<span>Antecedente externo</span>}{r.requiere_derivacion&&<span data-kind="referral">Requiere derivación</span>}{!r.antecedente_clinico_externo&&!r.requiere_derivacion&&<small className={correctionStyles.muted}>Seguimiento regular</small>}</div> },
+    ...(canCorrectEval ? [{ key: 'pcl5', header: 'Gestión PCL-5', render: (r: EventoIndiceOltpRow) => <button type="button" onClick={() => openAsignarPcl5Modal(r)}><ClipboardCheck size={14} aria-hidden="true" />Asignar PCL-5</button> }] : []),
   ];
-
-  const sesCols: TableColumn<any>[] = [
-    { key: 'prog', header: 'Programa', isRowHeader: true, render: (r) => r.codigo_programa },
-    { key: 'num', header: 'Sesión #', render: (r) => `#${r.numero_sesion}` },
-    { key: 'tec', header: 'Técnica', render: (r) => `${r.codigo_practica} · ${r.nombre_practica}` },
-    { key: 'mod', header: 'Modalidad', render: (r) => `${r.modalidad} (${r.duracion_programada_min} min)` },
-    { key: 'fec', header: 'Fecha', render: (r) => r.fecha_sesion },
-    {
-      key: 'est',
-      header: 'Estado',
-      render: (r) => (
-        <span
-          className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-            r.estado_sesion === 'REALIZADA'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : r.estado_sesion === 'CANCELADA'
-                ? 'bg-rose-50 text-rose-700 border-rose-200'
-                : r.estado_sesion === 'NO_REALIZADA'
-                  ? 'bg-amber-50 text-amber-800 border-amber-200'
-                  : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-          }`}
-        >
-          {r.estado_sesion}
-        </span>
-      ),
-    },
-    { key: 'asis', header: 'Asistieron / Faltaron', render: (r) => `${r.total_asistieron} / ${r.total_faltaron}` },
-    { key: 'acciones', header: 'Gestión de estado', render: (r) => <SessionStateActions session={r} role={userRole} onSaved={async()=>{await cargar(); if(paseProgramaId) setPaseSesiones(await api.getSesiones(paseProgramaId)); if(paseSesionId) await cargarParticipantesSesion(Number(paseSesionId));}} onAttendance={()=>{setPaseProgramaId(String(r.id_programa));setPaseSesionId(String(r.id_sesion));onOpenAttendance();}}/> },
-  ];
-
-  const sesStats = useMemo(() => {
-    const total = sesiones.length;
-    const realizadas = sesiones.filter((s) => s.estado_sesion === 'REALIZADA').length;
-    const programadas = sesiones.filter((s) => s.estado_sesion === 'PROGRAMADA').length;
-    const noRealizadas = sesiones.filter((s) => s.estado_sesion === 'NO_REALIZADA').length;
-    const canceladas = sesiones.filter((s) => s.estado_sesion === 'CANCELADA').length;
-    return {
-      total,
-      realizadas,
-      programadas,
-      noRealizadas,
-      canceladas,
-      pctRealizadas: total > 0 ? Math.round((realizadas / total) * 100) : 0,
-    };
-  }, [sesiones]);
-
-  const sesionesFiltradas = useMemo(() => {
-    const q = sesBuscar.trim().toLowerCase();
-    return sesiones.filter((s) => {
-      if (sesEstadoFiltro !== 'TODAS' && s.estado_sesion !== sesEstadoFiltro) return false;
-      if (!q) return true;
-      return `${s.codigo_programa} ${s.codigo_practica} ${s.nombre_practica} ${s.fecha_sesion} ${s.modalidad}`
-        .toLowerCase()
-        .includes(q);
-    });
-  }, [sesiones, sesEstadoFiltro, sesBuscar]);
 
   const sesionSeleccionadaEsRealizada = paseSesionMeta?.estado_sesion === 'REALIZADA';
 
@@ -1216,7 +984,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       key: 'acc',
       header: 'Registro rápido',
       render: (r) => {
-        const isSaving = savingAsigId === r.id_asignacion;
+        const isSaving = savingAsigId !== null;
         const programaCerrado = ['FINALIZADO', 'CANCELADO'].includes(paseSesionMeta?.estado_programa || '');
         const antesDeInscripcion =
           Boolean(r.fecha_inscripcion) &&
@@ -1225,7 +993,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
         const retiradoEnSesion = r.estado_en_sesion === 'RETIRADO';
         const disableAsist = isSaving || !sesionSeleccionadaEsRealizada || retiradoEnSesion || antesDeInscripcion;
         return (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="attendance-actions flex flex-wrap items-center gap-2">
             {/* Segmented attendance toggle */}
             <div
               role="group"
@@ -1235,6 +1003,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               <button
                 type="button"
                 disabled={disableAsist}
+                aria-pressed={r.estado === 'ASISTIO'} data-attendance="ASISTIO"
                 onClick={() => handleMarcarAsistencia(r, 'ASISTIO')}
                 title={
                   antesDeInscripcion
@@ -1257,6 +1026,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               <button
                 type="button"
                 disabled={disableAsist}
+                aria-pressed={r.estado === 'INASISTENCIA'} data-attendance="INASISTENCIA"
                 onClick={() => handleMarcarAsistencia(r, 'INASISTENCIA')}
                 title={
                   antesDeInscripcion
@@ -1342,7 +1112,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
   const isEtlLayer = headerMeta.layer === 'ETL';
 
   return (
-    <div className="space-y-5">
+    <div className={activeTab === 'estudiantes' ? studentStyles.studentShell : 'space-y-5'}>
       {catalogError && <p role="alert" className="text-rose-700">No se pudo cargar el catálogo operativo: {catalogError}</p>}
       {/* Floating Toast Notification */}
       {toast && (
@@ -1372,7 +1142,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       )}
 
       {/* Header & Program Filter */}
-      <section className="relative overflow-hidden rounded-3xl border border-indigo-100/80 bg-white p-6 sm:p-7 shadow-card">
+      {activeTab !== 'estudiantes' && activeTab !== 'asistencias' && activeTab !== 'sesiones' && activeTab !== 'correcciones' && (<section className="relative overflow-hidden rounded-3xl border border-indigo-100/80 bg-white p-6 sm:p-7 shadow-card">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-20 -right-16 w-72 h-72 rounded-full bg-indigo-400/10 blur-3xl"
@@ -1405,52 +1175,9 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               <span className="h-1 w-4 rounded-full bg-indigo-200" />
             </div>
           </div>
-          {!isEtlLayer && activeTab === 'estudiantes' && canManageSessions && (
+          {!isEtlLayer && (
             <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setNeFacultad(filtros?.facultades?.[0] || 'Ingeniería');
-                  setEstModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-700 transition-colors"
-              >
-                <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
-                Registrar Estudiante
-              </button>
-
-              <button
-                type="button"
-                onClick={() => openInscribirModal()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-teal-700 transition-colors"
-              >
-                <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                Inscribir en Programa
-              </button>
-
-              <button
-                type="button"
-                onClick={() => openEventoModal()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-amber-700 transition-colors"
-              >
-                <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-                Registrar Evento Índice
-              </button>
-
-              <button
-                type="button"
-                onClick={() => cargarEstudiantes(estPage)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${estLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-                Actualizar
-              </button>
-            </div>
-          )}
-
-          {!isEtlLayer && activeTab !== 'estudiantes' && (
-            <div className="flex flex-wrap items-center gap-2.5">
-              {activeTab !== 'asistencias' && (
+              {(
                 <select
                   aria-label="Filtrar por programa"
                   value={idPrograma}
@@ -1471,7 +1198,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
                   type="button"
                   onClick={() => {
                     const abiertos = filtros?.programas.filter(p => ['PLANIFICADO', 'ACTIVO'].includes(p.estado_programa)) || [];
-                    const seleccionado = activeTab === 'asistencias' ? paseProgramaId : idPrograma;
+                    const seleccionado = idPrograma;
                     const programa = abiertos.find(p => String(p.id_programa) === seleccionado) || abiertos[0];
                     setNsProgramaId(String(programa?.id_programa || ''));
                     setNsPracticaId(String(programa?.practicas[0]?.id_practica || ''));
@@ -1487,16 +1214,12 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               <button
                 type="button"
                 onClick={() => {
-                  if (activeTab === 'asistencias' && paseSesionId) {
-                    cargarParticipantesSesion(Number(paseSesionId));
-                  } else {
-                    cargar();
-                  }
+                  cargar();
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${(activeTab === 'asistencias' ? paseLoading : loading) ? 'animate-spin' : ''}`}
+                  className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`}
                   aria-hidden="true"
                 />
                 Actualizar
@@ -1504,793 +1227,66 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             </div>
           )}
         </div>
-      </section>
+      </section>)}
 
-      {/* TAB 0: ESTUDIANTES E INSCRIPCIONES (RQ-BI-01) */}
-      {activeTab === 'estudiantes' && canManageSessions && (
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-card space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 border border-teal-200/80 flex items-center justify-center">
-                <GraduationCap className="w-4 h-4" aria-hidden="true" />
-              </span>
-              <div>
-                <h3 className="font-display text-sm font-bold text-slate-900">
-                  Padrón de Estudiantes ({estPaginacion.totalRegistros.toLocaleString('es-PE')})
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Listado de estudiantes registrados y programas en los que se encuentran matriculados.
-                </p>
-              </div>
-            </div>
+      {activeTab === 'estudiantes' && canManageSessions && <StudentRegistry
+        students={estudiantes} pagination={estPaginacion} loading={estLoading}
+        query={estBuscar} faculty={estFacultad} faculties={filtros?.facultades || []}
+        onQuery={setEstBuscar} onFaculty={value => { setEstFacultad(value); setEstPage(1); }}
+        onSearch={() => { if (estPage === 1 && estAppliedSearch === estBuscar.trim()) void cargarEstudiantes(1); else { setEstAppliedSearch(estBuscar.trim()); setEstPage(1); } }}
+        onClear={() => { setEstBuscar(''); setEstAppliedSearch(''); setEstFacultad(''); setEstPage(1); }}
+        onPage={setEstPage} onRefresh={() => void cargarEstudiantes(estPage)}
+        onCreate={() => { setNeFacultad(filtros?.facultades?.[0] || 'Ingeniería'); setEstModalOpen(true); }}
+        onEnroll={openInscribirModal} onEvent={est => void openEventoModal(est)}
+      />}
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                setEstPage(1);
-                cargarEstudiantes(1);
-              }}
-              className="flex flex-wrap items-center gap-2"
-            >
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  placeholder="Buscar código, nombre, correo…"
-                  value={estBuscar}
-                  onChange={(e) => setEstBuscar(e.target.value)}
-                  className="rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-800 focus:bg-white focus:border-teal-500 focus:outline-none w-56"
-                />
-              </div>
+      {activeTab === 'asistencias' && canManageSessions && <AttendanceView
+        programs={filtros?.programas || []} programId={paseProgramaId} sessions={paseSesiones}
+        sessionId={paseSesionId} sessionsLoading={paseSesionesLoading} meta={paseSesionMeta}
+        loading={paseLoading} saving={savingAsigId !== null} query={paseBuscar} filter={paseEstadoFiltro}
+        summary={paseResumen} rows={participantesFiltrados} columns={paseCols}
+        onProgram={value => { if (savingAsigId !== null) return; ++participantRequest.current; setPaseSesionMeta(null); setPaseParticipantes([]); setPaseProgramaId(value); setPaseBuscar(''); setPaseEstadoFiltro('TODOS'); }}
+        onSession={value => { if (savingAsigId !== null) return; ++participantRequest.current; setPaseSesionMeta(null); setPaseParticipantes([]); setPaseSesionId(value); }}
+        onQuery={setPaseBuscar} onFilter={setPaseEstadoFiltro}
+        onRefresh={() => { if (paseSesionId) void cargarParticipantesSesion(Number(paseSesionId)); }}
+        onSchedule={() => {
+          const abiertos = filtros?.programas.filter(p => ['PLANIFICADO', 'ACTIVO'].includes(p.estado_programa)) || [];
+          const programa = abiertos.find(p => String(p.id_programa) === paseProgramaId) || abiertos[0];
+          setNsProgramaId(String(programa?.id_programa || '')); setNsPracticaId(String(programa?.practicas[0]?.id_practica || '')); setSesionModalOpen(true);
+        }}
+      />}
 
-              <select
-                aria-label="Filtrar por facultad"
-                value={estFacultad}
-                onChange={(e) => {
-                  setEstFacultad(e.target.value);
-                  setEstPage(1);
-                }}
-                className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700"
-              >
-                <option value="">Todas las facultades</option>
-                {(filtros?.facultades || []).map((fac) => (
-                  <option key={fac} value={fac}>
-                    {fac}
-                  </option>
-                ))}
-              </select>
+      {activeTab === 'sesiones' && <SessionsView
+        sessions={sesiones} loading={loading} role={userRole}
+        programs={filtros?.programas || []} programId={idPrograma} onProgram={setIdPrograma}
+        onRefresh={() => void cargar()}
+        onSchedule={() => {
+          const abiertos = filtros?.programas.filter(p => ['PLANIFICADO', 'ACTIVO'].includes(p.estado_programa)) || [];
+          const programa = abiertos.find(p => String(p.id_programa) === idPrograma) || abiertos[0];
+          setNsProgramaId(String(programa?.id_programa || ''));
+          setNsPracticaId(String(programa?.practicas[0]?.id_practica || ''));
+          setSesionModalOpen(true);
+        }}
+        onSaved={async () => { await cargar(); if(paseProgramaId) setPaseSesiones(await api.getSesiones(paseProgramaId)); if(paseSesionId) await cargarParticipantesSesion(Number(paseSesionId)); }}
+        onAttendance={session => { setPaseProgramaId(String(session.id_programa)); setPaseSesionId(String(session.id_sesion)); onOpenAttendance(); }}
+      />}
 
-              <button
-                type="submit"
-                className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-700 transition-colors"
-              >
-                Buscar
-              </button>
-            </form>
-          </div>
-
-          {estLoading ? (
-            <TableSkeleton rows={8} />
-          ) : (
-            <>
-              <ResponsiveTable
-                caption="Padrón de estudiantes registrados"
-                columns={estCols}
-                rows={estudiantes}
-                rowKey={(r) => r.id_estudiante}
-              />
-
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-600">
-                <span>
-                  Página <strong>{estPaginacion.page}</strong> de <strong>{estPaginacion.totalPaginas}</strong> ·{' '}
-                  {estPaginacion.totalRegistros.toLocaleString('es-PE')} registros
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={estPaginacion.page <= 1}
-                    onClick={() => setEstPage((p) => Math.max(1, p - 1))}
-                    className="rounded-lg border border-slate-200 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                  >
-                    Anterior
-                  </button>
-                  <button
-                    type="button"
-                    disabled={estPaginacion.page >= estPaginacion.totalPaginas}
-                    onClick={() => setEstPage((p) => Math.min(estPaginacion.totalPaginas, p + 1))}
-                    className="rounded-lg border border-slate-200 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                  >
-                    Siguiente
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </section>
-      )}
-
-      {/* TAB 1: PASE DE LISTA POR SESIÓN */}
-      {activeTab === 'asistencias' && canManageSessions && (
-        <div className="space-y-5">
-          {/* 4 Interactive KPI Summary Cards */}
-          <section
-            aria-label="Resumen de asistencia en la sesión"
-            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
-          >
-            <KpiCard
-              code="ASISTIÓ"
-              title="Estudiantes con asistencia"
-              value={paseResumen.asistieron.toLocaleString('es-PE')}
-              subtitle={
-                paseResumen.total > 0
-                  ? `${Math.round((paseResumen.asistieron / paseResumen.total) * 100)}% de ${paseResumen.total} inscritos`
-                  : 'Selecciona una sesión'
-              }
-              progressPct={
-                paseResumen.total > 0
-                  ? Math.round((paseResumen.asistieron / paseResumen.total) * 100)
-                  : null
-              }
-              metaLabel="Filtrar"
-              accent="emerald"
-              Icon={CheckCircle2}
-              onClick={() => setPaseEstadoFiltro((f) => (f === 'ASISTIO' ? 'TODOS' : 'ASISTIO'))}
-            />
-            <KpiCard
-              code="FALTA"
-              title="Inasistencias registradas"
-              value={paseResumen.inasistencias.toLocaleString('es-PE')}
-              subtitle="0 minutos computados"
-              metaLabel="Filtrar"
-              accent="amber"
-              Icon={UserX}
-              onClick={() => setPaseEstadoFiltro((f) => (f === 'INASISTENCIA' ? 'TODOS' : 'INASISTENCIA'))}
-            />
-            <KpiCard
-              code="RETIROS"
-              title="Retiros / bajas del programa"
-              value={paseResumen.retiros.toLocaleString('es-PE')}
-              subtitle="Baja registrada en sesión"
-              metaLabel="Filtrar"
-              accent="rose"
-              Icon={UserMinus}
-              onClick={() => setPaseEstadoFiltro((f) => (f === 'RETIRO_BAJA' ? 'TODOS' : 'RETIRO_BAJA'))}
-            />
-            <KpiCard
-              code="PENDIENTES"
-              title="Por pasar lista"
-              value={paseResumen.pendientes.toLocaleString('es-PE')}
-              subtitle={`${paseResumen.total} inscritos en total`}
-              metaLabel="Filtrar"
-              accent="indigo"
-              Icon={Clock}
-              onClick={() => setPaseEstadoFiltro((f) => (f === 'PENDIENTE' ? 'TODOS' : 'PENDIENTE'))}
-            />
-          </section>
-
-          {/* Paso 1: Selector fluido de Programa y Sesión */}
-          <section className="rounded-3xl border border-indigo-100/80 bg-white p-5 sm:p-6 shadow-card space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="w-9 h-9 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm flex items-center justify-center shrink-0">
-                  <UserCheck className="w-4 h-4" aria-hidden="true" />
-                </span>
-                <div>
-                  <h3 className="font-display text-sm font-bold text-slate-900">
-                    Selección rápida de Programa y Sesión
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Elige el programa y cambia entre sus sesiones en un clic.
-                  </p>
-                </div>
-              </div>
-
-              {paseSesiones.length > 1 && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={
-                      paseSesionesLoading ||
-                      paseSesiones.findIndex((s) => String(s.id_sesion) === paseSesionId) <= 0
-                    }
-                    onClick={() => {
-                      const idx = paseSesiones.findIndex((s) => String(s.id_sesion) === paseSesionId);
-                      if (idx > 0) setPaseSesionId(String(paseSesiones[idx - 1].id_sesion));
-                    }}
-                    className="rounded-full border border-indigo-100 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40 transition-colors"
-                  >
-                    ← Sesión anterior
-                  </button>
-                  <button
-                    type="button"
-                    disabled={
-                      paseSesionesLoading ||
-                      paseSesiones.findIndex((s) => String(s.id_sesion) === paseSesionId) >=
-                        paseSesiones.length - 1
-                    }
-                    onClick={() => {
-                      const idx = paseSesiones.findIndex((s) => String(s.id_sesion) === paseSesionId);
-                      if (idx >= 0 && idx < paseSesiones.length - 1) {
-                        setPaseSesionId(String(paseSesiones[idx + 1].id_sesion));
-                      }
-                    }}
-                    className="rounded-full border border-indigo-100 bg-white px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 disabled:opacity-40 transition-colors"
-                  >
-                    Siguiente sesión →
-                  </button>
-                </div>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <label className="block rounded-2xl border border-indigo-100/80 bg-slate-50/60 p-3.5 focus-within:border-indigo-400 focus-within:bg-white transition-colors">
-                <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700 mb-1.5">
-                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] flex items-center justify-center">
-                    1
-                  </span>
-                  Programa
-                </span>
-                <select
-                  value={paseProgramaId}
-                  onChange={(e) => {
-                    setPaseProgramaId(e.target.value);
-                    setPaseBuscar('');
-                    setPaseEstadoFiltro('TODOS');
-                  }}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none"
-                >
-                  <option value="">Seleccione un programa…</option>
-                  {(filtros?.programas || []).map((p) => (
-                    <option key={p.id_programa} value={p.id_programa}>
-                      {p.codigo_intervencion} · {p.codigo_programa} — {p.nombre_programa} ({p.estado_programa})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block rounded-2xl border border-indigo-100/80 bg-slate-50/60 p-3.5 focus-within:border-indigo-400 focus-within:bg-white transition-colors">
-                <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700 mb-1.5">
-                  <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[10px] flex items-center justify-center">
-                    2
-                  </span>
-                  Sesión ({paseSesiones.length} disponibles)
-                </span>
-                <select
-                  value={paseSesionId}
-                  disabled={!paseProgramaId || paseSesionesLoading}
-                  onChange={(e) => setPaseSesionId(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:outline-none disabled:opacity-50"
-                >
-                  {paseSesionesLoading ? (
-                    <option value="">Cargando sesiones…</option>
-                  ) : paseSesiones.length === 0 ? (
-                    <option value="">Sin sesiones registradas</option>
-                  ) : (
-                    paseSesiones.map((s) => (
-                      <option key={s.id_sesion} value={s.id_sesion}>
-                        Sesión #{s.numero_sesion} · {s.fecha_sesion} · {s.codigo_practica} ({s.duracion_programada_min} min) — {s.estado_sesion}
-                      </option>
-                    ))
-                  )}
-                </select>
-              </label>
-            </div>
-
-            {/* Quick-switch session chips */}
-            {paseSesiones.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-[11px] font-semibold text-slate-400 mr-1">Sesiones del programa:</span>
-                {paseSesiones.map((s) => {
-                  const active = String(s.id_sesion) === paseSesionId;
-                  const realizada = s.estado_sesion === 'REALIZADA';
-                  return (
-                    <button
-                      key={s.id_sesion}
-                      type="button"
-                      onClick={() => setPaseSesionId(String(s.id_sesion))}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
-                        active
-                          ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
-                          : 'bg-slate-100/90 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          active ? 'bg-white' : realizada ? 'bg-emerald-500' : 'bg-amber-400'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      #{s.numero_sesion} · {s.fecha_sesion}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {paseSesionMeta && !sesionSeleccionadaEsRealizada && (
-              <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900">
-                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  Esta sesión se encuentra en estado <strong>{paseSesionMeta.estado_sesion}</strong>. El registro de{' '}
-                  <strong>Asistió</strong> y <strong>Falta</strong> se habilita únicamente cuando la sesión ha sido{' '}
-                  <strong>REALIZADA</strong> (el retiro o reincorporación siguen disponibles).
-                </span>
-              </div>
-            )}
-          </section>
-
-          {/* Paso 2: Lista Interactiva de Estudiantes Inscritos */}
-          <section className="rounded-3xl border border-indigo-100/80 bg-white p-5 sm:p-6 shadow-card space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-100 flex items-center justify-center shrink-0">
-                  <Users className="w-4 h-4" aria-hidden="true" />
-                </span>
-                <div>
-                  <h3 className="font-display text-sm font-bold text-slate-900">
-                    Lista de Estudiantes Inscritos ({participantesFiltrados.length} de {paseResumen.total})
-                  </h3>
-                  {paseSesionMeta ? (
-                    <p className="text-xs text-slate-500">
-                      {paseSesionMeta.codigo_programa} · Sesión #{paseSesionMeta.numero_sesion} ({paseSesionMeta.fecha_sesion} ·{' '}
-                      {paseSesionMeta.codigo_practica} · {paseSesionMeta.duracion_programada_min} min)
-                    </p>
-                  ) : (
-                    <p className="text-xs text-slate-500">
-                      Selecciona una sesión arriba para iniciar el pase de lista.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="relative w-full sm:w-72">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  aria-label="Buscar estudiante por código o nombre"
-                  placeholder="Buscar por código o nombre…"
-                  value={paseBuscar}
-                  onChange={(e) => setPaseBuscar(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-8 pr-3 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                />
-              </div>
-            </div>
-
-            {/* Quick status filter pills */}
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar lista por estado">
-              {(
-                [
-                  ['TODOS', `Todos (${paseResumen.total})`],
-                  ['ASISTIO', `Asistieron (${paseResumen.asistieron})`],
-                  ['INASISTENCIA', `Faltas (${paseResumen.inasistencias})`],
-                  ['RETIRO_BAJA', `Retiros (${paseResumen.retiros})`],
-                  ['PENDIENTE', `Pendientes (${paseResumen.pendientes})`],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setPaseEstadoFiltro(key)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-all ${
-                    paseEstadoFiltro === key
-                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
-                      : 'bg-slate-100/80 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            {paseLoading ? (
-              <TableSkeleton rows={6} cols={3} />
-            ) : !paseSesionId ? (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
-                Seleccione un programa y una sesión para visualizar a los estudiantes inscritos.
-              </div>
-            ) : participantesFiltrados.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs text-slate-500">
-                {paseBuscar.trim()
-                  ? `No se encontraron estudiantes que coincidan con "${paseBuscar.trim()}".`
-                  : 'No hay estudiantes inscritos en este programa.'}
-              </div>
-            ) : (
-              <ResponsiveTable
-                caption="Pase de lista de estudiantes inscritos en la sesión seleccionada"
-                columns={paseCols}
-                rows={participantesFiltrados}
-                rowKey={(r) => r.id_asignacion}
-              />
-            )}
-          </section>
-        </div>
-      )}
-
-      {/* TAB 2: SESIONES */}
-      {activeTab === 'sesiones' && (
-        <div className="space-y-5">
-          {/* 4 Summary KPI Cards */}
-          <section
-            aria-label="Resumen operativo de sesiones"
-            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
-          >
-            <KpiCard
-              code="SESIONES"
-              title="Total de sesiones registradas"
-              value={sesStats.total.toLocaleString('es-PE')}
-              subtitle={idPrograma ? 'Programa filtrado' : 'Todos los programas'}
-              metaLabel="Ver todas"
-              accent="indigo"
-              Icon={Calendar}
-              onClick={() => setSesEstadoFiltro('TODAS')}
-            />
-            <KpiCard
-              code="REALIZADAS"
-              title="Sesiones habilitadas para pase de lista"
-              value={sesStats.realizadas.toLocaleString('es-PE')}
-              subtitle={`${sesStats.pctRealizadas}% del total`}
-              progressPct={sesStats.pctRealizadas}
-              metaLabel="Filtrar realizadas"
-              accent="emerald"
-              Icon={CheckCircle2}
-              onClick={() => setSesEstadoFiltro('REALIZADA')}
-            />
-            <KpiCard
-              code="PROGRAMADAS"
-              title="Sesiones pendientes de ejecución"
-              value={sesStats.programadas.toLocaleString('es-PE')}
-              subtitle="Esperando fecha de cierre"
-              metaLabel="Filtrar programadas"
-              accent="sky"
-              Icon={Clock}
-              onClick={() => setSesEstadoFiltro('PROGRAMADA')}
-            />
-            <KpiCard
-              code="SIN EJECUCIÓN"
-              title="No realizadas o canceladas"
-              value={(sesStats.noRealizadas + sesStats.canceladas).toLocaleString('es-PE')}
-              subtitle={`${sesStats.noRealizadas} no realiz. · ${sesStats.canceladas} canceladas`}
-              metaLabel="Filtrar no realizadas"
-              accent="amber"
-              Icon={AlertCircle}
-              onClick={() => setSesEstadoFiltro('NO_REALIZADA')}
-            />
-          </section>
-
-          {/* Filter & Search Bar */}
-          <section className="rounded-3xl border border-indigo-100/80 bg-white p-4 sm:p-5 shadow-card flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por estado de sesión">
-              {(
-                [
-                  ['TODAS', `Todas (${sesStats.total})`],
-                  ['REALIZADA', `Realizadas (${sesStats.realizadas})`],
-                  ['PROGRAMADA', `Programadas (${sesStats.programadas})`],
-                  ['NO_REALIZADA', `No realizadas (${sesStats.noRealizadas})`],
-                  ['CANCELADA', `Canceladas (${sesStats.canceladas})`],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setSesEstadoFiltro(key)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-all ${
-                    sesEstadoFiltro === key
-                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
-                      : 'bg-slate-100/80 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={sesBuscar}
-                onChange={(e) => setSesBuscar(e.target.value)}
-                placeholder="Buscar programa, técnica o fecha…"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-              />
-            </div>
-          </section>
-
-          {loading && !sesiones.length ? (
-            <TableSkeleton rows={6} cols={7} />
-          ) : (
-            <ResponsiveTable
-              caption="Programación y estado de sesiones (solo sesiones REALIZADA computan asistencias)"
-              columns={sesCols}
-              rows={sesionesFiltradas}
-              rowKey={(r) => r.id_sesion}
-            />
-          )}
-        </div>
-      )}
-
-      {/* TAB 3: CORRECCIONES + EVENTOS ÍNDICE OLTP (RQ-BI-04) */}
-      {activeTab === 'correcciones' && canCorrectEval && (
-        <div className="space-y-5">
-          {/* 4 Summary KPI Cards */}
-          <section
-            aria-label="Resumen de evaluaciones y eventos índice"
-            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
-          >
-            <KpiCard
-              code="OPORTUNIDADES"
-              title="Total filtradas en servidor"
-              value={opPaginacion.totalRegistros.toLocaleString('es-PE')}
-              subtitle={`Página ${opPaginacion.page} de ${opPaginacion.totalPaginas}`}
-              metaLabel="Ver todas"
-              accent="indigo"
-              Icon={ClipboardCheck}
-              onClick={() => {
-                setCorreccionesSubTab('oportunidades');
-                setOpEstado('');
-                setOpPage(1);
-              }}
-            />
-            <KpiCard
-              code="PENDIENTES"
-              title="Sin resultado en esta página"
-              value={oportunidades.filter((o) => !o.id_resultado).length.toLocaleString('es-PE')}
-              subtitle="Filtrar pendientes globales"
-              metaLabel="Filtrar"
-              accent="amber"
-              Icon={Clock}
-              onClick={() => {
-                setCorreccionesSubTab('oportunidades');
-                setOpEstado('PENDIENTE');
-                setOpPage(1);
-              }}
-            />
-            <KpiCard
-              code="COMPLETADAS"
-              title="Con resultado en esta página"
-              value={oportunidades.filter((o) => Boolean(o.id_resultado)).length.toLocaleString('es-PE')}
-              subtitle="Listas para corrección versionada"
-              metaLabel="Filtrar"
-              accent="emerald"
-              Icon={CheckCircle2}
-              onClick={() => {
-                setCorreccionesSubTab('oportunidades');
-                setOpEstado('COMPLETADA');
-                setOpPage(1);
-              }}
-            />
-            <KpiCard
-              code="EVENTOS ÍNDICE"
-              title="Registros clínicos confidenciales"
-              value={eventosIndice.length.toLocaleString('es-PE')}
-              subtitle="PCL-5 automático al registrar evento"
-              metaLabel="Abrir pestaña"
-              accent="rose"
-              Icon={ShieldAlert}
-              onClick={() => setCorreccionesSubTab('eventos')}
-            />
-          </section>
-
-          {/* Sub-Tabs Switcher */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-indigo-100/80 bg-white px-5 py-3.5 shadow-card">
-            <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Secciones de evaluación y eventos">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={correccionesSubTab === 'oportunidades'}
-                onClick={() => setCorreccionesSubTab('oportunidades')}
-                className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all ${
-                  correccionesSubTab === 'oportunidades'
-                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
-                    : 'bg-slate-100/80 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
-                }`}
-              >
-                <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Oportunidades y Correcciones</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
-                    correccionesSubTab === 'oportunidades' ? 'bg-white/20 text-white' : 'bg-white text-slate-700'
-                  }`}
-                >
-                  {opPaginacion.totalRegistros.toLocaleString('es-PE')}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={correccionesSubTab === 'eventos'}
-                onClick={() => setCorreccionesSubTab('eventos')}
-                className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-all ${
-                  correccionesSubTab === 'eventos'
-                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
-                    : 'bg-slate-100/80 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700'
-                }`}
-              >
-                <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Eventos Índice (PCL-5)</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
-                    correccionesSubTab === 'eventos' ? 'bg-white/20 text-white' : 'bg-white text-slate-700'
-                  }`}
-                >
-                  {eventosIndice.length}
-                </span>
-              </button>
-            </div>
-
-            {correccionesSubTab === 'eventos' && (
-              <button
-                type="button"
-                onClick={() => openEventoModal()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:from-amber-600 hover:to-orange-600 transition-all"
-              >
-                <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
-                Registrar Evento Índice
-              </button>
-            )}
-          </div>
-
-          {correccionesSubTab === 'oportunidades' && (
-            <section className="rounded-3xl border border-indigo-100/80 bg-white p-5 sm:p-6 shadow-card space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-display text-sm font-bold text-slate-900">
-                    Oportunidades de Evaluación ({opPaginacion.totalRegistros.toLocaleString('es-PE')})
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Búsqueda y paginación en servidor para localizar cualquier oportunidad PSS-10 o PCL-5.
-                  </p>
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    setOpPage(1);
-                    cargarOportunidades(1);
-                  }}
-                  className="flex flex-wrap items-center gap-2"
-                >
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="search"
-                      placeholder="Buscar código, nombre, programa o ID…"
-                      value={opBuscar}
-                      onChange={(e) => setOpBuscar(e.target.value)}
-                      className="rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 py-1.5 text-xs text-slate-800 w-60 focus:bg-white focus:border-indigo-500 focus:outline-none"
-                    />
-                  </div>
-                  <select
-                    aria-label="Filtrar por instrumento"
-                    value={opInstrumento}
-                    onChange={(e) => {
-                      setOpInstrumento(e.target.value as '' | 'PSS-10' | 'PCL-5');
-                      setOpPage(1);
-                    }}
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                  >
-                    <option value="">Todos los instrumentos</option>
-                    <option value="PSS-10">PSS-10</option>
-                    <option value="PCL-5">PCL-5</option>
-                  </select>
-                  <select
-                    aria-label="Filtrar por estado"
-                    value={opEstado}
-                    onChange={(e) => {
-                      setOpEstado(e.target.value as '' | 'PENDIENTE' | 'COMPLETADA');
-                      setOpPage(1);
-                    }}
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                  >
-                    <option value="">Todos los estados</option>
-                    <option value="PENDIENTE">Pendientes</option>
-                    <option value="COMPLETADA">Completadas</option>
-                  </select>
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
-                  >
-                    Buscar
-                  </button>
-                </form>
-              </div>
-
-              {opLoading || (loading && !oportunidades.length) ? (
-                <TableSkeleton rows={6} cols={6} />
-              ) : (
-                <>
-                  <ResponsiveTable
-                    caption="Oportunidades de evaluación PSS-10 / PCL-5 y corrección versionada"
-                    columns={opCols}
-                    rows={oportunidades}
-                    rowKey={(r) => r.id_oportunidad}
-                  />
-
-                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs text-slate-600">
-                    <span>
-                      Página <strong>{opPaginacion.page}</strong> de <strong>{opPaginacion.totalPaginas}</strong> ·{' '}
-                      {opPaginacion.totalRegistros.toLocaleString('es-PE')} registros
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={opPaginacion.page <= 1}
-                        onClick={() => setOpPage((p) => Math.max(1, p - 1))}
-                        className="rounded-lg border border-slate-200 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                      >
-                        Anterior
-                      </button>
-                      <button
-                        type="button"
-                        disabled={opPaginacion.page >= opPaginacion.totalPaginas}
-                        onClick={() => setOpPage((p) => Math.min(opPaginacion.totalPaginas, p + 1))}
-                        className="rounded-lg border border-slate-200 px-3 py-1 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
-                      >
-                        Siguiente
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-            </section>
-          )}
-
-          {/* Panel OLTP: Eventos Índice (RQ-BI-04) */}
-          {correccionesSubTab === 'eventos' && (
-            <section className="rounded-3xl border border-indigo-100/80 bg-white p-5 sm:p-6 shadow-card space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-9 h-9 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200/80 flex items-center justify-center">
-                    <ShieldAlert className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                  <div>
-                    <h3 className="font-display text-sm font-bold text-slate-900">
-                      Eventos Índice Registrados
-                    </h3>
-                    <p className="text-xs text-slate-500">
-                      Registro confidencial de sucesos relevantes para seguimiento psicológico; no se incluye en reportes analíticos.
-                    </p>
-                  </div>
-                </div>
-
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    cargarEventosIndice(evBuscar);
-                  }}
-                  className="flex items-center gap-2"
-                >
-                  <input
-                    type="search"
-                    placeholder="Filtrar por código (ej. UNT26-EST-)…"
-                    value={evBuscar}
-                    onChange={(e) => setEvBuscar(e.target.value)}
-                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-800 w-56 focus:bg-white focus:border-indigo-500 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
-                  >
-                    Filtrar
-                  </button>
-                </form>
-              </div>
-
-              {evLoading ? (
-                <TableSkeleton rows={5} cols={5} />
-              ) : (
-                <ResponsiveTable
-                  caption="Eventos índice registrados para seguimiento psicológico"
-                  columns={evCols}
-                  rows={eventosIndice}
-                  rowKey={(r) => r.id_evento_indice}
-                />
-              )}
-            </section>
-          )}
-        </div>
-      )}
+      {activeTab === 'correcciones' && canCorrectEval && <CorrectionsView
+        view={correccionesSubTab} onView={setCorreccionesSubTab}
+        opportunities={oportunidades} events={eventosIndice} opportunityColumns={opCols} eventColumns={evCols}
+        loading={opLoading || loading} eventsLoading={evLoading} pagination={opPaginacion}
+        query={opBuscar} instrument={opInstrumento} state={opEstado} programId={idPrograma}
+        eventQuery={evBuscar} programs={filtros?.programas || []}
+        onQuery={setOpBuscar} onInstrument={value => { setOpInstrumento(value as typeof opInstrumento); setOpPage(1); }}
+        onState={value => { setOpEstado(value as typeof opEstado); setOpPage(1); }}
+        onProgram={value => { setIdPrograma(value); setOpPage(1); }}
+        onSearch={() => { if(opPage === 1 && opAppliedSearch === opBuscar.trim()) void cargarOportunidades(1); else { setOpAppliedSearch(opBuscar.trim()); setOpPage(1); } }}
+        onClear={() => { setOpBuscar(''); setOpAppliedSearch(''); setIdPrograma(''); setOpInstrumento(''); setOpEstado(''); setOpPage(1); }}
+        onPage={setOpPage} onEventQuery={setEvBuscar} onEventSearch={() => void cargarEventosIndice(evBuscar)}
+        onEventClear={() => { setEvBuscar(''); void cargarEventosIndice(''); }}
+        onRefresh={() => { if(correccionesSubTab === 'eventos') void cargarEventosIndice(evBuscar); else void cargarOportunidades(opPage); }}
+        onCreateEvent={() => void openEventoModal()}
+      />}
 
       {/* TAB 4: CONTROL ETL (ADMIN) */}
       {activeTab === 'etl' && isAdmin && (
@@ -2392,11 +1388,12 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               >
                 {filtros?.programas.filter(p=>['PLANIFICADO','ACTIVO'].includes(p.estado_programa)).map((p) => (
                   <option key={p.id_programa} value={p.id_programa}>
-                    {p.codigo_programa} · {p.nombre_programa}
+                    {p.codigo_programa}
                   </option>
                 ))}
               </select>
             </label>
+            <label className="block sm:col-span-2"><span className="block text-xs font-semibold text-slate-700 mb-1">Nombre del programa</span><textarea readOnly rows={2} value={filtros?.programas.find(p => String(p.id_programa) === nsProgramaId)?.nombre_programa || ''} /></label>
 
             <label className="block">
               <span className="block text-xs font-semibold text-slate-700 mb-1">Número de sesión</span>
@@ -2420,11 +1417,12 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               >
                 {practicasUnicomponente.map((p) => (
                   <option key={p.id_practica} value={p.id_practica}>
-                    {p.codigo_practica} · {p.nombre_practica}
+                    {p.codigo_practica}
                   </option>
                 ))}
               </select>
             </label>
+            <label className="block sm:col-span-2"><span className="block text-xs font-semibold text-slate-700 mb-1">Nombre de la técnica</span><input readOnly value={practicasUnicomponente.find(p => String(p.id_practica) === nsPracticaId)?.nombre_practica || ''} /></label>
 
             <label className="block">
               <span className="block text-xs font-semibold text-slate-700 mb-1">Modalidad</span>
@@ -2509,11 +1507,12 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       {/* Modal: Registrar Estudiante (RQ-BI-01) */}
       <ModalDialog
         open={estModalOpen}
-        onClose={() => setEstModalOpen(false)}
+        onClose={() => !neBusy && setEstModalOpen(false)}
         title="Registrar Estudiante"
         subtitle="Ingresa los datos académicos y de contacto del estudiante (edad mínima: 18 años)."
       >
-        <form onSubmit={handleCrearEstudiante} className="space-y-3 text-sm">
+        <form onSubmit={handleCrearEstudiante} className={studentStyles.form} aria-label="Registrar estudiante">
+          <fieldset disabled={neBusy}><legend>01 · Identificación y contacto</legend>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block">
               <span className="block text-xs font-semibold text-slate-700 mb-1">Código de estudiante</span>
@@ -2571,6 +1570,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             </label>
           </div>
 
+          </fieldset><fieldset disabled={neBusy}><legend>02 · Información académica</legend>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block">
               <span className="block text-xs font-semibold text-slate-700 mb-1">Facultad o área</span>
@@ -2615,6 +1615,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             </label>
           </div>
 
+          </fieldset><fieldset disabled={neBusy}><legend>03 · Datos complementarios</legend>
           <div className="grid grid-cols-3 gap-3">
             <label className="block">
               <span className="block text-xs font-semibold text-slate-700 mb-1">Edad (18–99)</span>
@@ -2654,9 +1655,11 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             </label>
           </div>
 
+          </fieldset>
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               type="button"
+              disabled={neBusy}
               onClick={() => setEstModalOpen(false)}
               className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
@@ -2676,11 +1679,12 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       {/* Modal: Inscribir en Programa (RQ-BI-01) */}
       <ModalDialog
         open={asigModalOpen}
-        onClose={() => setAsigModalOpen(false)}
+        onClose={() => !naBusy && setAsigModalOpen(false)}
         title="Inscribir Estudiante en Programa"
-        subtitle="Asigna al estudiante a un programa de meditación o mindfulness (admite múltiples inscripciones)."
+        subtitle="Un estudiante puede participar en un programa a la vez. Las fechas de sus inscripciones no deben superponerse."
       >
-        <form onSubmit={handleCrearAsignacion} className="space-y-3 text-sm">
+        <form onSubmit={handleCrearAsignacion} className={studentStyles.form + ' space-y-4'} aria-label="Inscribir estudiante en programa">
+          <fieldset disabled={naBusy} className="space-y-4"><legend className="sr-only">Datos de la inscripción</legend>
           <label className="block">
             <span className="block text-xs font-semibold text-slate-700 mb-1">Estudiante</span>
             <select
@@ -2692,11 +1696,12 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               <option value="">Selecciona un estudiante…</option>
               {estudiantes.map((e) => (
                 <option key={e.id_estudiante} value={e.id_estudiante}>
-                  {e.codigo_estudiante} — {e.apellidos}, {e.nombres} ({e.programas_inscritos} prog.)
+                  {e.codigo_estudiante}
                 </option>
               ))}
             </select>
           </label>
+          <label className="block"><span className="block text-xs font-semibold text-slate-700 mb-1">Nombre del estudiante</span><input readOnly value={(() => { const student = estudiantes.find(e => String(e.id_estudiante) === naEstudianteId); return student ? student.apellidos + ', ' + student.nombres : ''; })()} /></label>
 
           <label className="block">
             <span className="block text-xs font-semibold text-slate-700 mb-1">Programa</span>
@@ -2709,11 +1714,12 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               <option value="">Selecciona un programa…</option>
               {(filtros?.programas || []).filter(p=>['PLANIFICADO','ACTIVO'].includes(p.estado_programa)).map((p) => (
                 <option key={p.id_programa} value={p.id_programa}>
-                  {p.codigo_programa} · {p.codigo_intervencion} [{p.estado_programa}]
+                  {p.codigo_programa}
                 </option>
               ))}
             </select>
           </label>
+          <label className="block"><span className="block text-xs font-semibold text-slate-700 mb-1">Nombre del programa</span><textarea readOnly rows={2} value={filtros?.programas.find(p => String(p.id_programa) === naProgramaId)?.nombre_programa || ''} /></label>
 
           <label className="block">
             <span className="block text-xs font-semibold text-slate-700 mb-1">Fecha de inscripción</span>
@@ -2730,9 +1736,11 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             Si el programa seleccionado está en estado <strong>ACTIVO</strong> o <strong>PLANIFICADO</strong> con ventanas vigentes, se crearán automáticamente sus oportunidades de evaluación <strong>PSS-10 (INICIAL y FINAL)</strong>.
           </div>
 
+          </fieldset>
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
             <button
               type="button"
+              disabled={naBusy}
               onClick={() => setAsigModalOpen(false)}
               className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
@@ -2777,11 +1785,12 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               <option value="">Selecciona un estudiante…</option>
               {estudiantes.map((e) => (
                 <option key={e.id_estudiante} value={e.id_estudiante}>
-                  {e.codigo_estudiante} — {e.apellidos}, {e.nombres}
+                  {e.codigo_estudiante}
                 </option>
               ))}
             </select>
           </div>
+          <label className="block"><span className="block text-xs font-semibold text-slate-700 mb-1">Nombre del estudiante</span><input readOnly value={(() => { const student = estudiantes.find(e => String(e.id_estudiante) === evEstId); return student ? student.apellidos + ', ' + student.nombres : ''; })()} /></label>
 
           <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-2">
             <div id="event-program-help" className="text-xs leading-relaxed text-indigo-900" role="status">
@@ -2934,7 +1943,7 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
       {/* Modal: Corregir evaluación con motivo */}
       <ModalDialog
         open={Boolean(corrTarget)}
-        onClose={() => setCorrTarget(null)}
+        onClose={() => { if (!corrBusy) setCorrTarget(null); }}
         title={
           corrTarget
             ? `Corregir evaluación · ${corrTarget.codigo_instrumento} (${corrTarget.momento})`
@@ -2947,8 +1956,9 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
         }
       >
         {corrTarget && (
-          <form onSubmit={handleCorregirEvaluacion} className="space-y-4 text-sm">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <form onSubmit={handleCorregirEvaluacion} className={correctionStyles.correctionForm}>
+            <div className={correctionStyles.correctionContext}><strong>Resultado vigente: {corrTarget.puntaje_total} puntos</strong><span>Versión {corrTarget.numero_version} · La corrección generará una nueva versión.</span></div>
+            <div className={correctionStyles.correctionFields}>
               <label className="block">
                 <span className="block text-xs font-semibold text-slate-700 mb-1">Fecha de realización</span>
                 <input
@@ -2977,19 +1987,18 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
             </div>
 
             <div>
-              <p className="text-xs font-semibold text-slate-700 mb-2">
-                Respuestas por ítem (escala 0 a 4 · el servidor aplica inversión automática en PSS-10):
-              </p>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <p className={correctionStyles.responseTitle}>Respuestas de la nueva versión</p>
+              <p className={correctionStyles.responseHelp}>Revisa los valores de todos los ítems antes de guardar. Escala de 0 a 4; la inversión de PSS-10 se aplica automáticamente.</p>
+              <div className={correctionStyles.responseGrid}>
                 {Object.keys(corrRespuestas)
                   .map(Number)
                   .sort((a, b) => a - b)
                   .map((num) => (
                     <label
                       key={num}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs"
+
                     >
-                      <span className="font-semibold text-slate-700">#{num}</span>
+                      <span>Ítem {num}</span>
                       <select
                         value={corrRespuestas[num]}
                         onChange={(e) =>
@@ -3008,9 +2017,10 @@ export function OperacionView({ activeTab, filtros: filtrosBi, userRole, onDataM
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <div className={correctionStyles.formFooter}>
               <button
                 type="button"
+                disabled={corrBusy}
                 onClick={() => setCorrTarget(null)}
                 className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >

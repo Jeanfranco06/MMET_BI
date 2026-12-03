@@ -80,7 +80,7 @@ export function ChartCard({
   return (
     <>
       <div
-        className={`bg-white rounded-3xl border border-indigo-100/80 shadow-card p-5 sm:p-6 flex flex-col ${className}`}
+        className={`admin-chart bg-white rounded-3xl border border-indigo-100/80 shadow-card p-5 sm:p-6 flex flex-col ${className}`}
       >
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="min-w-0">

@@ -104,7 +104,7 @@ export function KpiCard({
     <Wrapper
       type={onClick ? 'button' : undefined}
       onClick={onClick}
-      className={`group relative w-full overflow-hidden text-left rounded-2xl border border-indigo-100/80 bg-white p-5 pb-6 shadow-card transition-all duration-200 flex flex-col justify-between ${
+      className={`admin-kpi group relative w-full overflow-hidden text-left rounded-2xl border border-indigo-100/80 bg-white p-5 pb-6 shadow-card transition-all duration-200 flex flex-col justify-between ${
         onClick
           ? 'hover:shadow-card-hover hover:-translate-y-0.5 hover:border-indigo-300/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 cursor-pointer'
           : ''

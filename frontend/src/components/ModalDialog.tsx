@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import styles from './ModalDialog.module.css';
 
 interface ModalDialogProps {
   open: boolean;
@@ -74,10 +75,10 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
       ref={dialogRef}
       aria-labelledby={titleId}
       {...({ closedby: 'any' } as Record<string, string>)}
-      className="w-full"
+      className={styles.dialog}
     >
-      <div className="rounded-2xl border border-slate-200/90 bg-white shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)]">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-200/80 bg-slate-50/90 px-6 py-4">
+      <div className={styles.frame}>
+        <div className={styles.header}>
           <div className="min-w-0">
             <h1 id={titleId} className="font-display text-base font-bold text-slate-900 leading-snug">
               {title}
@@ -89,12 +90,12 @@ export function ModalDialog({ open, onClose, title, subtitle, children }: ModalD
             autoFocus
             onClick={() => dialogRef.current?.close()}
             aria-label="Cerrar ventana"
-            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-900 transition-colors shrink-0"
+            className={styles.close}
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
-        <div className="overflow-y-auto p-6">{children}</div>
+        <div className={styles.body}>{children}</div>
       </div>
     </dialog>
   );
