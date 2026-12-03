@@ -10,11 +10,9 @@ BEGIN;
 
 -- 0. Fila centinela de DimTiempo (-1: No aplica / Pendiente) y DimEventoIndice (No aplica)
 INSERT INTO dm.dimtiempo (
-  sk_tiempo, fecha, anio, trimestre, mes, nombre_mes, dia, dia_semana,
-  nombre_dia, semana_anio, semestre_academico, etiqueta_fecha, es_no_aplica
+  sk_tiempo, fecha, mes, nombre_mes, semestre_academico, anio, es_no_aplica
 ) VALUES (
-  -1, DATE '1900-01-01', 1900, 1, 1, 'No aplica', 1, 1,
-  'No aplica', 1, 'N/A', 'Pendiente / N/A', 1
+  -1, NULL, NULL, NULL, 'NO_APLICA', NULL, 1
 ) ON CONFLICT (sk_tiempo) DO NOTHING;
 
 INSERT INTO dm.dimeventoindice (
@@ -30,13 +28,11 @@ USING stg_oltp.v_datos_dim_tiempo AS oltp
 ON dim.sk_tiempo = oltp.sk_tiempo
 WHEN NOT MATCHED THEN
   INSERT (
-    sk_tiempo, fecha, anio, trimestre, mes, nombre_mes, dia, dia_semana,
-    nombre_dia, semana_anio, semestre_academico, etiqueta_fecha, es_no_aplica
+    sk_tiempo, fecha, mes, nombre_mes, semestre_academico, anio, es_no_aplica
   )
   VALUES (
-    oltp.sk_tiempo, oltp.fecha, oltp.anio, oltp.trimestre, oltp.mes, oltp.nombre_mes,
-    oltp.dia, oltp.dia_semana, oltp.nombre_dia, oltp.semana_anio,
-    oltp.semestre_academico, oltp.etiqueta_fecha, oltp.es_no_aplica
+    oltp.sk_tiempo, oltp.fecha, oltp.mes, oltp.nombre_mes,
+    oltp.semestre_academico, oltp.anio, oltp.es_no_aplica
   );
 
 -- 2. MERGE DimPractica
