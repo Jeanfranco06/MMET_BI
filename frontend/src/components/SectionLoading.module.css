@@ -1,7 +1,7 @@
 .boundary { position: relative; min-inline-size: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); }
 .content { min-inline-size: 0; }
 .content > * + * { margin-block-start: 24px; }
-.boundary[data-loading='true'] .content { position: absolute; inset-inline: 0; top: 0; visibility: hidden; pointer-events: none; }
+.boundary[data-loading='true'] .content { position: absolute; inset-inline: 0; top: 0; block-size: 0; overflow: clip; visibility: hidden; pointer-events: none; }
 .loader { display: grid; justify-items: center; align-content: center; gap: 19px; min-block-size: 260px; padding: 24px 20px; text-align: center; }
 .mark { position: relative; inline-size: 72px; block-size: 72px; }
 .logo { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: #edf5ff; }

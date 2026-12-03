@@ -7,7 +7,7 @@
 .panel :global([class*="shadow"]), .drawer :global([class*="shadow"]) { box-shadow: none; }
 .sidebar { background: #254b78; color: #fff; color-scheme: dark; border-inline-end: 1px solid #426a97; }
 .sidebar > :first-child { min-height: 84px; border-color: #607084; }
-.navigation { padding-block: 1.5rem; background: #35608f; }
+.navigation { padding-block: 1.5rem; background: #35608f; overscroll-behavior: contain; }
 .navigation button { min-height: 48px; border: 1px solid transparent; position: relative; }
 .navigation button:hover { background: #516276; }
 .navigation :global(.admin-nav-active) { background: #e6effa; border-color: #eff6ff; }

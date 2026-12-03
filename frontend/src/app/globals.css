@@ -406,3 +406,7 @@ dialog.mwg-nav-drawer:modal {
 .mindmetrics-alert-host button:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .mindmetrics-alert-host *, .mindmetrics-alert-host *::before, .mindmetrics-alert-host *::after { animation: none !important; transition: none !important; } }
 @media (forced-colors: active) { .mindmetrics-alert-host .mindmetrics-swal { border: 2px solid CanvasText; } }
+
+/* Section transitions: hidden views must not leave the page scrollable. */
+html { scrollbar-gutter: stable; }
+html[data-mindmetrics-loading='true'] { overflow: hidden; overscroll-behavior: none; }

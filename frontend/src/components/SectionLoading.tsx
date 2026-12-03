@@ -3,6 +3,9 @@ import { useLayoutEffect, useState, type ReactNode } from 'react';
 import { BrandLogo } from './BrandLogo';
 import styles from './SectionLoading.module.css';
 
+// More than one boundary may be mounted; release the page only when all are ready.
+const activeLoaders = new Set<symbol>();
+
 export function SectionLoader({ label }: { label: string }) {
   return <div className={styles.loader}>
     <div className={styles.mark}>
@@ -22,6 +25,17 @@ export function SectionLoading({ resetKey, loading = false, label, children }: {
     return () => window.clearTimeout(timer);
   }, [resetKey]);
   const pending = loading || readyKey !== resetKey;
+  useLayoutEffect(() => {
+    if (!pending) return;
+    const token = Symbol('section-loading');
+    activeLoaders.add(token);
+    document.documentElement.setAttribute('data-mindmetrics-loading', 'true');
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    return () => {
+      activeLoaders.delete(token);
+      if (!activeLoaders.size) document.documentElement.removeAttribute('data-mindmetrics-loading');
+    };
+  }, [pending, resetKey]);
   return <div className={styles.boundary} data-loading={pending}>
     {pending && <SectionLoader label={label} />}
     <div className={styles.content} inert={pending} aria-hidden={pending || undefined}>{children}</div>
