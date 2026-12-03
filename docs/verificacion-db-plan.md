@@ -4,7 +4,7 @@ Ejecución local: 3 de diciembre de 2026. Los datos nuevos son sintéticos por d
 
 ## Bases y respaldo
 
-Las bases principales son `mmet_bi_oltp_db` y `mmet_bi_dm_db`; `backend/.env` apunta a ellas. Se conservaron intactas las bases anteriores `mmet_bi_oltp` y `mmet_bi_dm` como legado. No se fusionaron sus resultados incompletos con la demostración nueva.
+Las bases principales actuales son `mmet_bi_oltp_demo_v6` y `mmet_bi_dm_demo_v6`; `backend/.env` apunta a ellas. También se conservaron las bases anteriores y el legado original `mmet_bi_oltp` y `mmet_bi_dm`.
 
 Antes del cambio se generaron respaldos de ambas bases. Se restauraron en bases de prueba y se compararon conteos y huellas del contenido de todas las tablas de los esquemas de negocio. La evidencia local está en `.local/transition-1796315441907/verification.json`. El respaldo de configuración en esa carpeta contiene credenciales y no debe publicarse.
 
@@ -21,7 +21,7 @@ Para volver al legado: detener el backend, recuperar su configuración previa de
 - Exclusividad de participación también en SQL, incluidas operaciones concurrentes. Las técnicas concretas se mantienen separadas de la intervención mixta del programa.
 - IA distingue totales filtrados de los grupos visibles; no revela conteos de momentos con n menor que cinco.
 
-La demostración incluye 1.000 estudiantes y 15 programas, sin inscripciones simultáneas. Cada resultado con versión conocida tiene sus respuestas por ítem y puntuación verificable. Los cortes históricos iniciales se simularon expresamente; no son publicaciones históricas reales. El ETL ordinario no inventa atributos pasados ausentes.
+La demostración incluye 1.000 estudiantes y 15 programas, sin inscripciones simultáneas. Cada resultado con versión conocida tiene sus respuestas por ítem y puntuación verificable. Los cortes históricos iniciales se simularon expresamente; no son publicaciones históricas reales. El ETL ordinario no inventa atributos pasados ausentes. La versión actual reparte mejoras, estabilidad y empeoramientos entre intervenciones. Para el corte 2026-11-23 la API local devuelve PSS-10 +4,07 puntos, PCL-5 +8,78, continuidad 74,7 %, cumplimiento 83,3 % y KPI-05 de 60 % (PSS) y 40 % (PCL). Respaldo previo de esta actualización: `.local/demo-refresh-1796318639297`.
 
 ## Pruebas reproducibles
 

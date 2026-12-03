@@ -84,6 +84,10 @@ DECLARE
   v_res_corregido BIGINT;
   v_faltante INT;
   v_target INT;
+  v_baseline INT;
+  v_escenario INT;
+  v_umbral INT;
+  v_modulo INT;
   v_en_ventana SMALLINT;
   v_fecha_real DATE;
 BEGIN
@@ -281,12 +285,20 @@ BEGIN
     s.id_sesion,
     CASE
       WHEN a.estado_asignacion = 'RETIRADO' AND s.fecha_sesion >= a.fecha_retiro THEN 'RETIRO_BAJA'
-      WHEN ((a.id_asignacion + s.numero_sesion) % 6) = 0 THEN 'INASISTENCIA'
+      WHEN ((a.id_asignacion * 7 + s.numero_sesion * 3) % 100) <
+        CASE WHEN a.id_asignacion % 10 IN (0,1) THEN 50
+             WHEN a.id_asignacion % 10 IN (2,3,4) THEN 36
+             WHEN a.id_asignacion % 10 IN (5,6,7) THEN 24
+             ELSE 14 END THEN 'INASISTENCIA'
       ELSE 'ASISTIO'
     END,
     CASE
       WHEN a.estado_asignacion = 'RETIRADO' AND s.fecha_sesion >= a.fecha_retiro THEN 0
-      WHEN ((a.id_asignacion + s.numero_sesion) % 6) = 0 THEN 0
+      WHEN ((a.id_asignacion * 7 + s.numero_sesion * 3) % 100) <
+        CASE WHEN a.id_asignacion % 10 IN (0,1) THEN 50
+             WHEN a.id_asignacion % 10 IN (2,3,4) THEN 36
+             WHEN a.id_asignacion % 10 IN (5,6,7) THEN 24
+             ELSE 14 END THEN 0
       ELSE (s.duracion_programada_min - ((a.id_asignacion + s.numero_sesion) % 6))::smallint
     END
   FROM dbo.asignaciones a
@@ -336,7 +348,7 @@ BEGIN
   -- ==========================================================================
   FOR op IN
     SELECT
-      o.id_oportunidad, o.id_asignacion, o.id_estudiante, o.codigo_instrumento,
+      o.id_oportunidad, o.id_asignacion, o.id_estudiante, o.id_programa, o.codigo_instrumento,
       o.momento, o.fecha_ventana_inicio, o.fecha_ventana_fin, o.id_version_instrumento,
       p.estado_programa, a.estado_asignacion,
       COALESCE((
@@ -357,7 +369,7 @@ BEGIN
         AND ini.momento='INICIAL' AND ri.es_vigente=1 AND ri.estado_validez='VALIDO'
     ) THEN CONTINUE; END IF;
     -- Dejar ~8% sin responder en cohortes activas o casos aislados para realismo
-    IF op.id_oportunidad % 17 = 0 THEN
+    IF op.id_oportunidad % 29 = 0 THEN
       CONTINUE;
     END IF;
 
@@ -368,11 +380,21 @@ BEGIN
       ELSE op.fecha_ventana_fin + 3
     END;
 
-    -- Nivel objetivo promedio por ítem (0..4) con variación sintética en FINAL según escenario
+    -- Respuestas sintéticas variadas: grupos con mejoría, estabilidad y empeoramiento.
+    -- Las tasas de asistencia condicionan la mejoría, pero no la determinan por completo.
+    v_baseline := 1 + ((op.id_estudiante * 7 + op.id_estudiante / 11 +
+      CASE WHEN op.codigo_instrumento='PCL-5' THEN 1 ELSE 0 END) % 3);
+    v_escenario := (op.id_estudiante * 17 + op.id_estudiante / 13) % 10;
     IF op.momento = 'INICIAL' THEN
-      v_target := 2 + (op.id_estudiante % 2); -- moderado-alto al inicio
+      v_target := v_baseline;
     ELSE
-      v_target := CASE WHEN v_asistencia_rate >= 0.75 THEN 1 ELSE 2 END;
+      v_target := LEAST(4,GREATEST(0,v_baseline + CASE
+        WHEN v_escenario IN (0,1,2) THEN -1
+        WHEN v_escenario IN (3,4,5) THEN 0
+        WHEN v_escenario IN (6,7) THEN 1
+        WHEN v_asistencia_rate >= 0.80 THEN -1
+        WHEN v_asistencia_rate < 0.55 THEN 1
+        ELSE 0 END));
     END IF;
 
     -- Insertar cabecera provisional con puntaje 0 y luego actualizar con suma exacta
@@ -391,7 +413,25 @@ BEGIN
       WHERE id_version_instrumento = op.id_version_instrumento
       ORDER BY numero_item
     LOOP
-      v_punt := LEAST(4, GREATEST(0, v_target + (((op.id_oportunidad + v_item.numero_item) % 3) - 1)))::smallint;
+      v_punt := LEAST(4, GREATEST(0, v_target + (((op.id_estudiante + v_item.numero_item) % 3) - 1)))::smallint;
+      v_modulo := CASE WHEN op.codigo_instrumento='PSS-10' THEN 10 ELSE 20 END;
+      v_umbral := CASE
+          WHEN op.codigo_instrumento='PSS-10' THEN
+            CASE WHEN op.id_programa % 5=0 THEN 3
+                 WHEN (op.id_programa-1) % 4=1 THEN 3
+                 WHEN (op.id_programa-1) % 4=2 THEN 3
+                 ELSE 4 END
+          ELSE
+            CASE WHEN op.id_programa % 5=0 THEN 5
+                 WHEN (op.id_programa-1) % 4=0 THEN 4
+                 WHEN (op.id_programa-1) % 4=1 THEN 8
+                 WHEN (op.id_programa-1) % 4=2 THEN 7
+                 ELSE 5 END
+        END;
+      IF op.momento='FINAL' AND
+         ((v_item.numero_item * 7 + op.id_estudiante * 3) % v_modulo) < v_umbral THEN
+        v_punt := GREATEST(0,v_punt-1);
+      END IF;
       v_val := CASE WHEN v_item.puntuacion_inversa = 1 THEN (4 - v_punt)::smallint ELSE v_punt END;
       v_sum := v_sum + v_punt;
 
