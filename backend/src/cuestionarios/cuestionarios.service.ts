@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { DatabaseService } from '../database/database.service';
+import { disponibilidadEvaluacion, parejaInicialCampos, parejaInicialJoin } from './secuencia';
+import { bindParameters, DatabaseService } from '../database/database.service';
 import { calcularPuntuacion } from './puntuacion';
 
 @Injectable()
@@ -8,9 +9,10 @@ export class CuestionariosService {
 
   async list(studentId: number) {
     if (!studentId) throw new ForbiddenException('La cuenta no está vinculada a un estudiante.');
-    return this.db.query(
-      `SELECT op.id_oportunidad,op.codigo_instrumento,op.momento,iv.numero_version,iv.idioma,
-              iv.estado_contenido,iv.texto_periodo,iv.instrucciones,
+    const rows = await this.db.query(
+      `SELECT op.id_oportunidad,op.id_asignacion,op.id_programa,op.id_instrumento,op.id_version_instrumento,op.codigo_instrumento,op.momento,iv.numero_version,iv.idioma,
+              iv.estado_contenido,iv.texto_periodo,iv.instrucciones,${parejaInicialCampos},
+              to_char(CURRENT_TIMESTAMP AT TIME ZONE 'America/Lima','YYYY-MM-DD') hoy_lima,
               p.codigo_programa,p.nombre_programa,p.periodo_academico,
               op.id_evento_indice,ev.codigo_evento_local,ev.anio_ocurrencia_aprox,
               cat.nombre_categoria AS categoria_evento,
@@ -19,18 +21,21 @@ export class CuestionariosService {
               CASE WHEN r.id_resultado IS NOT NULL THEN 'COMPLETADA' WHEN b.id_oportunidad IS NOT NULL THEN 'BORRADOR' ELSE 'PENDIENTE' END estado
        FROM dbo.oportunidades_evaluacion op
        JOIN dbo.programas p ON p.id_programa=op.id_programa
-       JOIN dbo.instrumento_versiones iv ON iv.id_version_instrumento=op.id_version_instrumento AND iv.estado_contenido='PUBLICADO'
+       LEFT JOIN dbo.instrumento_versiones iv ON iv.id_version_instrumento=op.id_version_instrumento
        LEFT JOIN dbo.eventos_indice ev ON ev.id_evento_indice=op.id_evento_indice AND ev.id_estudiante=op.id_estudiante
        LEFT JOIN dbo.cat_categorias_evento_indice cat ON cat.id_categoria_evento=ev.id_categoria_evento
        LEFT JOIN dbo.resultados_evaluacion r ON r.id_oportunidad=op.id_oportunidad AND r.es_vigente=1 AND r.estado_validez='VALIDO'
+       ${parejaInicialJoin}
        LEFT JOIN dbo.respuestas_borrador b ON b.id_oportunidad=op.id_oportunidad AND b.id_estudiante=op.id_estudiante
        WHERE op.id_estudiante=@studentId AND op.aplicable=1
-       ORDER BY op.fecha_prevista,op.momento,op.codigo_instrumento`, { studentId });
+       ORDER BY op.id_programa,op.id_instrumento,op.id_evento_indice,op.fecha_prevista,op.momento`, { studentId });
+    return rows.map(disponibilidadEvaluacion);
   }
 
   async get(studentId: number, opportunityId: number) {
     const op = await this.getOpportunity(studentId, opportunityId);
     if (op.completed) throw new BadRequestException('La evaluación ya fue enviada.');
+    this.assertCanAnswer(op);
     if (op.estado_contenido !== 'PUBLICADO') throw new BadRequestException('La versión del cuestionario no está habilitada.');
     const [items, options, drafts] = await Promise.all([
       this.db.query<any>(`SELECT numero_item,texto_item,puntuacion_inversa FROM dbo.instrumento_items WHERE id_version_instrumento=@version ORDER BY numero_item`, { version: op.id_version_instrumento }),
@@ -46,6 +51,7 @@ export class CuestionariosService {
   async saveDraft(studentId: number, opportunityId: number, answers: Array<{ numero_item: number; valor: number }>) {
     const op = await this.getOpportunity(studentId, opportunityId);
     if (op.completed) throw new BadRequestException('Una evaluación enviada no admite edición del estudiante.');
+    this.assertCanAnswer(op);
     const items = await this.itemsFor(op);
     this.validateAnswers(answers, items, false);
     const json = JSON.stringify(answers);
@@ -61,6 +67,7 @@ export class CuestionariosService {
   async submit(studentId: number, actorId: number, opportunityId: number, body: { respuestas: Array<{ numero_item: number; valor: number }>; fecha_realizacion?: string }) {
     const op = await this.getOpportunity(studentId, opportunityId);
     if (op.completed) throw new BadRequestException('La evaluación ya fue enviada.');
+    this.assertCanAnswer(op);
     // A06: el envío web del estudiante siempre usa la fecha efectiva del servidor (America/Lima).
     const serverDate = String(op.hoy_lima).slice(0, 10);
     return this.persist(op, actorId, opportunityId, { respuestas: body.respuestas, fecha_realizacion: serverDate });
@@ -88,7 +95,17 @@ export class CuestionariosService {
     const tx = await this.db.beginTransaction();
     try {
       const check = tx.request(); check.input('idOp', opportunityId);
-      await tx.client.query('SELECT id_oportunidad FROM dbo.oportunidades_evaluacion WHERE id_oportunidad=$1 FOR UPDATE', [opportunityId]);
+      // Bloquea ambos momentos en orden estable antes de volver a comprobar la secuencia.
+      await tx.client.query(`SELECT id_oportunidad FROM dbo.oportunidades_evaluacion
+        WHERE id_estudiante=$1 AND id_asignacion=$2 AND id_instrumento=$3
+          AND id_evento_indice IS NOT DISTINCT FROM $4::bigint
+        ORDER BY id_oportunidad FOR UPDATE`,
+        [op.id_estudiante, op.id_asignacion, op.id_instrumento, op.id_evento_indice]);
+      if (!correctionReason && op.momento === 'FINAL') {
+        const current = await this.getOpportunity(op.id_estudiante, opportunityId, false,
+          async (sql, params) => (await tx.client.query(bindParameters(sql, params))).rows);
+        this.assertCanAnswer(current);
+      }
       const previousQuery = await check.query(`SELECT id_resultado,numero_version FROM dbo.resultados_evaluacion  WHERE id_oportunidad=@idOp AND es_vigente=1 AND estado_validez='VALIDO' LIMIT 1 FOR UPDATE`);
       const previous = previousQuery.recordset?.[0];
       if (correctionReason && !previous) throw new BadRequestException('El resultado vigente ya no existe; actualice la página.');
@@ -122,9 +139,10 @@ export class CuestionariosService {
     }
   }
 
-  private async getOpportunity(studentId: number, opportunityId: number, privileged = false) {
-    const rows = await this.db.query<any>(
-      `SELECT op.id_oportunidad,op.id_estudiante,op.id_version_instrumento,op.codigo_instrumento,op.momento,op.aplicable,
+  private async getOpportunity(studentId: number, opportunityId: number, privileged = false,
+    query: (sql: string, params: Record<string, any>) => Promise<any[]> = this.db.query.bind(this.db)) {
+    const rows = await query(
+      `SELECT op.id_asignacion,op.id_programa,op.id_instrumento,${parejaInicialCampos},op.id_oportunidad,op.id_estudiante,op.id_version_instrumento,op.codigo_instrumento,op.momento,op.aplicable,
               p.codigo_programa,p.nombre_programa,p.periodo_academico,
               op.id_evento_indice,ev.codigo_evento_local,ev.anio_ocurrencia_aprox,
               cat.nombre_categoria AS categoria_evento,
@@ -139,11 +157,16 @@ export class CuestionariosService {
        LEFT JOIN dbo.cat_categorias_evento_indice cat ON cat.id_categoria_evento=ev.id_categoria_evento
        LEFT JOIN dbo.instrumento_versiones iv ON iv.id_version_instrumento=op.id_version_instrumento
        LEFT JOIN dbo.resultados_evaluacion r ON r.id_oportunidad=op.id_oportunidad AND r.es_vigente=1 AND r.estado_validez='VALIDO'
+       ${parejaInicialJoin}
        WHERE op.id_oportunidad=@id AND (@privileged=1 OR op.id_estudiante=@student) AND op.aplicable=1`,
       { id: opportunityId, student: studentId, privileged: privileged ? 1 : 0 },
     );
     if (!rows.length) throw new NotFoundException('No existe una evaluación asignada a esta cuenta.');
-    return rows[0];
+    return disponibilidadEvaluacion(rows[0]);
+  }
+
+  private assertCanAnswer(op: any) {
+    if (!op.puede_responder) throw new BadRequestException(op.motivo_bloqueo || 'La evaluación ya fue enviada.');
   }
 
   private async itemsFor(op: any) {

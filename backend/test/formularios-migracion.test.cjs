@@ -64,7 +64,9 @@ test('contenido 20261130: migración, portal, correcciones y pares del DM', {
     const pclClean = await pair('PCL-5',pclStarted);
     await forms.saveDraft(student,draft.initial,[{numero_item:1,valor:3}]);
     await send(started);
-    await send(legacy,true);
+    // Simula una importación histórica anterior a la validación inicial → final.
+    await raw.query(`INSERT INTO dbo.resultados_evaluacion(id_oportunidad,codigo_instrumento,numero_version,puntaje_total,fecha_realizacion,en_ventana,id_usuario_registro)
+      VALUES($1,'PSS-10',1,20,'2026-11-10',1,$2)`,[legacy.final,actor]);
     await raw.query('UPDATE dbo.oportunidades_evaluacion SET id_version_instrumento=NULL WHERE id_oportunidad=$1',[legacy.final]);
     await send(pclStarted);
     const sql = fs.readFileSync(path.resolve(__dirname,'../../sql_postgres/09_cuestionarios_textos_20261130.sql'),'utf8');
@@ -92,10 +94,12 @@ test('contenido 20261130: migración, portal, correcciones y pares del DM', {
       assert.deepEqual(await totals(),dmBefore);
     });
     await t.test('migra el par entero; conserva parejas iniciadas y separa eventos PCL-5', async()=>{
+      const listed = await forms.list(student);
       for (const p of [clean,pclClean]) for (const id of [p.initial,p.final])
-        assert.equal((await forms.get(student,id)).oportunidad.numero_version,'MMET-ES-2026-11-30');
+        assert.equal(listed.find(o=>o.id_oportunidad===Number(id)).numero_version,'MMET-ES-2026-11-30');
       for (const p of [draft,started,pclStarted])
-        assert.equal((await forms.get(student,p.final)).oportunidad.id_version_instrumento,Number(old[p.code].id_version_instrumento));
+        assert.equal(listed.find(o=>o.id_oportunidad===Number(p.final)).id_version_instrumento,Number(old[p.code].id_version_instrumento));
+      await assert.rejects(()=>forms.get(student,draft.final), /Completa y envía/);
       assert.deepEqual((await forms.get(student,draft.initial)).respuestas,[{numero_item:1,valor:3}]);
       assert.equal((await forms.get(student,legacy.initial)).oportunidad.numero_version,'MMET-ES-2026-11-30');
       assert.equal((await raw.query('SELECT id_version_instrumento FROM dbo.oportunidades_evaluacion WHERE id_oportunidad=$1',[legacy.final])).rows[0].id_version_instrumento,null);
