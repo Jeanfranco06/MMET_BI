@@ -4,7 +4,7 @@ Next.js, NestJS y dos bases PostgreSQL independientes. La fuente canónica de in
 
 ## Inicio en esta computadora
 
-PostgreSQL local 17, puerto 55434. Las conexiones actuales de `backend/.env` apuntan a `mmet_bi_oltp_db` y `mmet_bi_dm_db`. Las bases `mmet_bi_oltp` y `mmet_bi_dm` se conservaron como legado, junto con respaldos restaurados y verificados en `.local/transition-1796315441907/verification.json`.
+PostgreSQL local 17, puerto 55434. Las conexiones actuales de `backend/.env` apuntan a `mmet_bi_oltp_demo_v6` y `mmet_bi_dm_demo_v6`, con demostración sintética variada. Las bases anteriores se conservaron como legado. Los respaldos de esta actualización están en `.local/demo-refresh-1796318639297`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File backend/scripts/Start-LocalPostgres.ps1
