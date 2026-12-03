@@ -15,9 +15,12 @@ DECLARE
  v_es_recorte_pasado boolean := false;
  v_fecha_observacion date := COALESCE((p_snapshot->>'_captured_at')::timestamptz, CURRENT_TIMESTAMP) AT TIME ZONE 'America/Lima';
 BEGIN
+ SET LOCAL work_mem = '128MB';
  -- Serializa las cargas del DM hasta terminar la transacción; no bloquea la extracción previa del OLTP.
  PERFORM pg_advisory_xact_lock(726384);
- INSERT INTO dm.etl_log_ejecuciones(fecha_corte,estado,mensaje) VALUES(p_fecha_corte,'EN_PROCESO','Carga desde snapshot PostgreSQL OLTP') RETURNING id_ejecucion_etl INTO v_id_ejecucion_etl;
+ INSERT INTO dm.etl_log_ejecuciones(fecha_corte,estado,mensaje)
+ VALUES(p_fecha_corte,'EN_PROCESO', CASE WHEN p_snapshot IS NULL THEN 'Carga directa desde PostgreSQL OLTP (postgres_fdw)' ELSE 'Carga desde snapshot PostgreSQL OLTP' END)
+ RETURNING id_ejecucion_etl INTO v_id_ejecucion_etl;
  -- El log queda fuera del bloque protegido: un fallo interno revierte la carga y permite registrar ERROR.
  BEGIN
  SELECT MAX(fecha_corte)
@@ -27,13 +30,17 @@ BEGIN
     AND id_ejecucion_etl <> v_id_ejecucion_etl;
  v_es_recorte_pasado := v_fecha_corte < v_fecha_observacion;
  IF v_fecha_corte > v_fecha_observacion THEN RAISE EXCEPTION 'No se permite publicar un corte futuro'; END IF;
- -- 1. VALIDACIÓN Y STAGING: exige las 11 colecciones y una fecha presente en el calendario del DM.
- IF jsonb_typeof(p_snapshot) IS DISTINCT FROM 'object' OR EXISTS(SELECT 1 FROM unnest(ARRAY['estudiantes','programas','cat_practicas','cat_instrumentos','cat_categorias_evento_indice','eventos_indice','asignaciones','sesiones','asistencias','oportunidades_evaluacion','resultados_evaluacion']) AS k(name) WHERE jsonb_typeof(p_snapshot->k.name) IS DISTINCT FROM 'array') THEN RAISE EXCEPTION 'Snapshot OLTP incompleto o inválido'; END IF;
+ -- 1. VALIDACIÓN Y STAGING: soporta snapshot JSONB (canónico) o tablas foráneas stg_oltp (postgres_fdw).
  PERFORM dm.cargar_calendario(v_fecha_corte);
-  -- Convierte cada colección JSON en filas tipadas. Estas tablas residen en PostgreSQL DM,
-  -- son temporales de esta sesión y ON COMMIT DROP las elimina al confirmar la transacción externa.
-  PERFORM dm.preparar_fuentes(p_snapshot);
-  PERFORM dm.cargar_dimensiones(v_fecha_corte, v_fecha_observacion);
+ IF p_snapshot IS NULL THEN
+   PERFORM dm.preparar_fuentes_fdw();
+ ELSE
+   IF jsonb_typeof(p_snapshot) IS DISTINCT FROM 'object' OR EXISTS(SELECT 1 FROM unnest(ARRAY['estudiantes','programas','cat_practicas','cat_instrumentos','cat_categorias_evento_indice','eventos_indice','asignaciones','sesiones','asistencias','oportunidades_evaluacion','resultados_evaluacion']) AS k(name) WHERE jsonb_typeof(p_snapshot->k.name) IS DISTINCT FROM 'array') THEN RAISE EXCEPTION 'Snapshot OLTP incompleto o inválido'; END IF;
+   -- Convierte cada colección JSON en filas tipadas. Estas tablas residen en PostgreSQL DM,
+   -- son temporales de esta sesión y ON COMMIT DROP las elimina al confirmar la transacción externa.
+   PERFORM dm.preparar_fuentes(p_snapshot);
+ END IF;
+ PERFORM dm.cargar_dimensiones(v_fecha_corte, v_fecha_observacion);
 
         -- 3. IDEMPOTENCIA: LIMPIAR CARGA PREVIA DEL MISMO CORTE
         -- Solo reemplaza hechos del corte solicitado; conserva otros cortes y el historial de ejecuciones.
@@ -98,6 +105,28 @@ BEGIN
             UNION
             SELECT id_asignacion, id_sesion FROM pg_temp.src_historial_asistencias
         ),
+        PreAsis AS (
+            SELECT DISTINCT ON (ha.id_asignacion, ha.id_sesion)
+                ha.id_asignacion,
+                ha.id_sesion,
+                ha.tipo_operacion,
+                ha.estado_nuevo,
+                ha.minutos_nuevos
+              FROM pg_temp.src_historial_asistencias ha
+             WHERE (ha.fecha_cambio AT TIME ZONE 'America/Lima')::date <= v_fecha_corte
+             ORDER BY ha.id_asignacion, ha.id_sesion, ha.fecha_cambio DESC, ha.id_historial_asistencia DESC
+        ),
+        PostAsis AS (
+            SELECT DISTINCT ON (ha.id_asignacion, ha.id_sesion)
+                ha.id_asignacion,
+                ha.id_sesion,
+                ha.tipo_operacion,
+                ha.estado_anterior,
+                ha.minutos_anteriores
+              FROM pg_temp.src_historial_asistencias ha
+             WHERE (ha.fecha_cambio AT TIME ZONE 'America/Lima')::date > v_fecha_corte
+             ORDER BY ha.id_asignacion, ha.id_sesion, ha.fecha_cambio ASC, ha.id_historial_asistencia ASC
+        ),
         ResueltoAsis AS (
             SELECT
                 pa.id_asignacion,
@@ -105,30 +134,18 @@ BEGIN
                 pre.tipo_operacion AS pre_op,
                 pre.estado_nuevo   AS pre_estado,
                 pre.minutos_nuevos AS pre_mins,
-                post.tipo_operacion     AS post_op,
-                post.estado_anterior    AS post_estado_ant,
-                post.minutos_anteriores AS post_mins_ant,
+                CASE WHEN pre.tipo_operacion IS NULL THEN post.tipo_operacion ELSE NULL END     AS post_op,
+                CASE WHEN pre.tipo_operacion IS NULL THEN post.estado_anterior ELSE NULL END    AS post_estado_ant,
+                CASE WHEN pre.tipo_operacion IS NULL THEN post.minutos_anteriores ELSE NULL END AS post_mins_ant,
                 cur.estado_asistencia   AS cur_estado,
                 cur.minutos_asistidos   AS cur_mins
               FROM ParesAsis pa
-              LEFT JOIN LATERAL (
-                  SELECT ha.tipo_operacion, ha.estado_nuevo, ha.minutos_nuevos
-                    FROM pg_temp.src_historial_asistencias ha
-                   WHERE ha.id_asignacion = pa.id_asignacion
-                     AND ha.id_sesion = pa.id_sesion
-                     AND (ha.fecha_cambio AT TIME ZONE 'America/Lima')::date <= v_fecha_corte
-                   ORDER BY ha.fecha_cambio DESC, ha.id_historial_asistencia DESC
-                   LIMIT 1
-              ) pre ON TRUE
-              LEFT JOIN LATERAL (
-                  SELECT ha.tipo_operacion, ha.estado_anterior, ha.minutos_anteriores
-                    FROM pg_temp.src_historial_asistencias ha
-                   WHERE ha.id_asignacion = pa.id_asignacion
-                     AND ha.id_sesion = pa.id_sesion
-                     AND (ha.fecha_cambio AT TIME ZONE 'America/Lima')::date > v_fecha_corte
-                   ORDER BY ha.fecha_cambio ASC, ha.id_historial_asistencia ASC
-                   LIMIT 1
-              ) post ON pre.tipo_operacion IS NULL
+              LEFT JOIN PreAsis pre
+                ON pre.id_asignacion = pa.id_asignacion
+               AND pre.id_sesion = pa.id_sesion
+              LEFT JOIN PostAsis post
+                ON post.id_asignacion = pa.id_asignacion
+               AND post.id_sesion = pa.id_sesion
               LEFT JOIN pg_temp.src_asistencias cur
                 ON cur.id_asignacion = pa.id_asignacion
                AND cur.id_sesion = pa.id_sesion
@@ -159,6 +176,9 @@ BEGIN
                END
            ) IS NOT NULL;
         CREATE INDEX ON pg_temp.tmp_asistencias_al_corte(id_asignacion, id_sesion);
+        ANALYZE pg_temp.tmp_historial_asig_al_corte;
+        ANALYZE pg_temp.tmp_sesiones_al_corte;
+        ANALYZE pg_temp.tmp_asistencias_al_corte;
 
         WITH BaseAsignaciones AS (
             SELECT

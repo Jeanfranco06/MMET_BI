@@ -1,51 +1,38 @@
 -- ============================================================================
 -- ARCHIVO: db/dm/02_etl/00_conexion_oltp_fdw.sql
--- PROPÓSITO: Configurar la lectura directa desde mmet_bi_oltp (esquema dbo)
---            hacia mmet_bi_dm (esquema stg_oltp) mediante postgres_fdw.
--- BASE DE DATOS: mmet_bi_dm (ejecutar una sola vez en la configuración inicial).
+-- PROPÓSITO: Plantilla opcional para habilitar el transporte directo vía
+--            postgres_fdw (esquema stg_oltp) en bases de gran volumen.
+--            NO almacena credenciales reales ni es requerido por db.cjs init.
+--            Si no se configura, el backend usa automáticamente el transporte
+--            canónico por instantánea REPEATABLE READ (dm.ejecutar_etl).
+-- BASE DE DATOS: mmet_bi_dm
 -- ============================================================================
+
+-- Reemplace los marcadores <OLTP_HOST>, <OLTP_PORT>, <OLTP_DB>, <OLTP_USER>
+-- y <OLTP_PASSWORD> antes de ejecutar manualmente en entornos con FDW.
 
 CREATE EXTENSION IF NOT EXISTS postgres_fdw;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_foreign_server WHERE srvname = 'srv_mmet_bi_oltp') THEN
-    CREATE SERVER srv_mmet_bi_oltp
-      FOREIGN DATA WRAPPER postgres_fdw
-      OPTIONS (host '127.0.0.1', port '5432', dbname 'mmet_bi_oltp', fetch_size '50000');
-  END IF;
-END $$;
+DROP SERVER IF EXISTS srv_mmet_bi_oltp CASCADE;
 
-CREATE USER MAPPING IF NOT EXISTS FOR CURRENT_USER
+CREATE SERVER srv_mmet_bi_oltp
+  FOREIGN DATA WRAPPER postgres_fdw
+  OPTIONS (
+    host '<OLTP_HOST>',
+    port '<OLTP_PORT>',
+    dbname '<OLTP_DB>',
+    fetch_size '50000'
+  );
+
+CREATE USER MAPPING FOR CURRENT_USER
   SERVER srv_mmet_bi_oltp
-  OPTIONS (user 'postgres', password 'postgres');
+  OPTIONS (
+    user '<OLTP_USER>',
+    password '<OLTP_PASSWORD>'
+  );
 
 CREATE SCHEMA IF NOT EXISTS stg_oltp;
 
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM information_schema.tables
-    WHERE table_schema = 'stg_oltp' AND table_name = 'estudiantes'
-  ) THEN
-    IMPORT FOREIGN SCHEMA dbo
-      LIMIT TO (
-        cat_practicas,
-        cat_instrumentos,
-        instrumento_versiones,
-        cat_categorias_evento_indice,
-        estudiantes,
-        programas,
-        programa_practicas,
-        sesiones,
-        asignaciones,
-        historial_estados_asignacion,
-        asistencias,
-        eventos_indice,
-        oportunidades_evaluacion,
-        resultados_evaluacion
-      )
-      FROM SERVER srv_mmet_bi_oltp
-      INTO stg_oltp;
-  END IF;
-END $$;
+IMPORT FOREIGN SCHEMA dbo
+  FROM SERVER srv_mmet_bi_oltp
+  INTO stg_oltp;

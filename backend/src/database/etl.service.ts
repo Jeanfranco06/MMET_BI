@@ -10,12 +10,19 @@ export class EtlService {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(cut) || !Number.isFinite(Date.parse(cut)) || new Date(cut).toISOString().slice(0, 10) !== cut)
       throw new BadRequestException('Fecha de corte inválida.');
 
-    // Vía rápida directa en BD (postgres_fdw + MERGE incremental sin serializar JSON en Node.js)
+    // Vía rápida directa en BD (solo si postgres_fdw y stg_oltp están configurados en mmet_bi_dm)
     const target = await this.db.beginDmTransaction();
     try {
       const hasFdw = await target.client.query(
-        `SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-         WHERE n.nspname = 'dm' AND p.proname = 'ejecutar_etl_fdw' LIMIT 1`,
+        `SELECT 1
+         FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'dm' AND p.proname = 'ejecutar_etl_fdw'
+           AND EXISTS (
+             SELECT 1 FROM information_schema.foreign_tables
+             WHERE foreign_table_schema = 'stg_oltp' AND foreign_table_name = 'estudiantes'
+           )
+         LIMIT 1`,
       );
       if (hasFdw.rows.length > 0) {
         const load = await target.client.query('SELECT dm.ejecutar_etl_fdw($1::date) AS id', [cut]);
