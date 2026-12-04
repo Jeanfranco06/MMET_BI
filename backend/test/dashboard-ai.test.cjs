@@ -98,3 +98,16 @@ test('la comparación conserva filtros y calcula diferencias en servidor',async(
  const payload=await service.enriquecer(dto({corte:'2026-12-03',enfoque:'comparacion'}),await service.snapshot({corte:'2026-12-03'}));
  assert.equal(payload.comparacion.corte_anterior,'2026-11-23');assert.equal(payload.comparacion.cambios[0].diferencia,2);assert.match(payload.comparacion.limitacion,/no garantiza mismos participantes/);
 });
+
+test('el resumen limita grupos sin alterar indicadores globales ni mezclar instrumentos',async()=>{
+ const groups=Array.from({length:600},(_,i)=>row({dim_clave:'GRUPO-'+i,reduccion_promedio:i}));
+ const total=row({pares_validos:6000,reduccion_promedio:4.75});
+ const service=new DashboardAiService(cfg(),{getEvolucion:async({page})=>({corte:'2026-11-23',totales_por_instrumento:[total],filas:groups.slice((page-1)*100,page*100),paginacion:{totalPaginas:6,totalRegistros:600}})});
+ const payload=await service.snapshot(dto());assert.equal(payload.datos.totales[0].pares_validos,6000);assert.equal(payload.datos.totales[0].reduccion_promedio,4.75);assert.equal(payload.datos.cobertura_grupos.total_con_evidencia,600);assert(payload.datos.grupos.length<=14);assert(payload.datos.grupos.some(r=>r.dim_clave==='GRUPO-599'));assert(payload.datos.grupos.some(r=>r.dim_clave==='GRUPO-0'));assert(Buffer.byteLength(JSON.stringify(payload))<10000);
+});
+test('el rechazo de tamaño tiene un mensaje específico y no se confunde con un modelo inválido',async()=>{
+ const original=global.fetch;
+ try{global.fetch=async()=>new Response(JSON.stringify({error:{code:'rate_limit_exceeded',message:'Request too large for token limit'}}),{status:413});
+ await assert.rejects(()=>new DashboardAiService(cfg('test'),{getEvolucion:async()=>ev([row()])}).interpretar(dto()),/tamaño del contexto/);
+ }finally{global.fetch=original;}
+});

@@ -8,6 +8,7 @@ import { buildFieldChart, compatibleFieldCharts, defaultVisualFormat, type Field
 import { ChartCard } from './ChartCard';
 import { EChartBox } from './EChartBox';
 import styles from './BiVisualWorkspace.module.css';
+import { KPI_STATUS_COLORS } from '@/lib/kpi-status-colors';
 
 export interface DmGlobalFilters {corte:string;semestre?:string;facultad?:string;id_programa?:number;grupo_intervencion?:string}
 interface DmWidget {id:string;kind:'chart'|'indicator';title:string;model:string;dimensions:string[];measures:string[];instrumento?:string;filters:Array<{dimension:string;value:string}>;type:FieldChartType;format:VisualFormat;target?:number;direction:'higher'|'lower'}
@@ -111,7 +112,8 @@ function DmForm({initial,editing,catalog,scope,onSave,onCancel}:{initial:Draft;e
 }
 function DmIndicator({widget,data,actions}:{widget:DmWidget;data:DmQueryResult;actions?:ReactNode}){
  const measure=data.measures[0];const row=data.rows[0];const value=row?.values[widget.measures[0]];const known=typeof value==='number'&&Number.isFinite(value);const target=widget.target;const meets=known&&target!==undefined?(widget.direction==='lower'?value<=target:value>=target):null;
- return <article className={styles.dmIndicator} aria-label={widget.title||measure?.label||'Indicador'}><header><span className={styles.dmBadge}>Indicador · {measure?.unit||''}</span>{actions}</header>{widget.format.title&&<h3>{widget.title||measure?.label}</h3>}<div className={styles.dmValue}>{known?value.toLocaleString('es-PE',{maximumFractionDigits:2}):row?.suppressed?'Suprimido':'Sin datos'}{known&&measure?.unit==='%'&&<span>%</span>}</div>
+ const tone=row?.suppressed?KPI_STATUS_COLORS.SUPRIMIDO:!known?KPI_STATUS_COLORS.SIN_DATOS:meets===true?KPI_STATUS_COLORS.BUENO:meets===false?KPI_STATUS_COLORS.REGULAR:undefined;
+ return <article style={tone?{background:tone.background,borderColor:tone.border}:undefined} className={styles.dmIndicator} aria-label={widget.title||measure?.label||'Indicador'}><header><span className={styles.dmBadge}>Indicador · {measure?.unit||''}</span>{actions}</header>{widget.format.title&&<h3>{widget.title||measure?.label}</h3>}<div style={tone?{color:tone.value}:undefined} className={styles.dmValue}>{known?value.toLocaleString('es-PE',{maximumFractionDigits:2}):row?.suppressed?'Suprimido':'Sin datos'}{known&&measure?.unit==='%'&&<span>%</span>}</div>
   {target!==undefined&&<p className={styles.dmTarget} data-met={meets===null?'unknown':String(meets)}><Target size={14} aria-hidden="true"/>Meta {widget.direction==='lower'?'≤':'≥'} {target.toLocaleString('es-PE')} {measure?.unit} · {meets===null?'Sin evaluar':meets?'Cumplida':'Por alcanzar'}</p>}
   <p className={styles.note}>Corte {data.corte||'sin corte disponible'} · {modelIds.includes(widget.model)?widget.model:''}</p><details><summary>Cómo se calcula</summary><p>{measure?.formula}</p><p>El valor se calcula sobre todos los registros filtrados del DataMart.</p></details>
  </article>;

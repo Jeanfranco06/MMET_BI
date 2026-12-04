@@ -3,6 +3,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { ArrowUpRight } from 'lucide-react';
 import type { SemaforoEstado } from '@/lib/api';
+import { KPI_STATUS_COLORS } from '@/lib/kpi-status-colors';
 import { SemaforoBadge } from './SemaforoBadge';
 
 interface KpiCardProps {
@@ -84,6 +85,7 @@ export function KpiCard({
   onClick,
 }: KpiCardProps) {
   const style = ACCENT_STYLES[accent];
+  const tone=semaforo?KPI_STATUS_COLORS[semaforo]:undefined;
   const barColor =
     semaforo === 'BUENO'
       ? 'bg-gradient-to-r from-emerald-500 to-teal-400'
@@ -104,6 +106,8 @@ export function KpiCard({
     <Wrapper
       type={onClick ? 'button' : undefined}
       onClick={onClick}
+      data-kpi-state={semaforo}
+      style={tone?{background:tone.background,borderColor:tone.border,boxShadow:'none'}:undefined}
       className={`admin-kpi group relative w-full overflow-hidden text-left rounded-2xl border border-indigo-100/80 bg-white p-5 pb-6 shadow-card transition-all duration-200 flex flex-col justify-between ${
         onClick
           ? 'hover:shadow-card-hover hover:-translate-y-0.5 hover:border-indigo-300/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 cursor-pointer'
@@ -114,7 +118,7 @@ export function KpiCard({
         <span
           aria-hidden="true"
           className="pointer-events-none absolute right-3 top-16 opacity-[0.07]"
-          style={{ color: style.waveStroke }}
+          style={{ color: tone?.accent||style.waveStroke }}
         >
           <Icon className="h-28 w-28" strokeWidth={1.25} focusable="false" />
         </span>
@@ -129,12 +133,12 @@ export function KpiCard({
       >
         <path
           d="M0 34 C 35 28, 55 36, 90 26 C 125 16, 150 28, 185 18 C 210 11, 228 16, 240 12 L 240 44 L 0 44 Z"
-          fill={style.waveFill}
+          fill={tone?.accent||style.waveFill}
           fillOpacity="0.14"
         />
         <path
           d="M0 34 C 35 28, 55 36, 90 26 C 125 16, 150 28, 185 18 C 210 11, 228 16, 240 12"
-          stroke={style.waveStroke}
+          stroke={tone?.accent||style.waveStroke}
           strokeOpacity="0.4"
           strokeWidth="1.75"
           fill="none"
@@ -146,6 +150,7 @@ export function KpiCard({
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="min-w-0">
               <span
+                style={tone?{color:tone.value,background:tone.soft,borderColor:tone.border}:undefined}
                 className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border ${style.code}`}
               >
                 {code}
@@ -167,10 +172,10 @@ export function KpiCard({
         </h3>
 
         <div className="mt-2 flex items-baseline gap-1.5">
-          <span className="font-display text-2xl sm:text-[27px] font-extrabold tracking-tight text-slate-900 tabular-nums">
+          <span style={tone?{color:tone.value}:undefined} className="font-display text-2xl sm:text-[27px] font-extrabold tracking-tight text-slate-900 tabular-nums">
             {value}
           </span>
-          {unit && <span className="text-xs font-semibold text-slate-500">{unit}</span>}
+          {unit && <span style={tone?{color:tone.value}:undefined} className="text-xs font-semibold text-slate-500">{unit}</span>}
         </div>
       </div>
 
@@ -179,7 +184,7 @@ export function KpiCard({
           <div className="h-1.5 w-full rounded-full bg-slate-100/90 overflow-hidden" aria-hidden="true">
             <div
               className={`h-full rounded-full transition-all duration-500 ${barColor}`}
-              style={{ width: `${clampedPct}%` }}
+              style={{ width: `${clampedPct}%`,...(tone?{background:tone.accent}:{}) }}
             />
           </div>
         )}
@@ -187,7 +192,7 @@ export function KpiCard({
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
           {subtitle && <span className="text-slate-500 font-medium tabular-nums">{subtitle}</span>}
           {metaLabel && (
-            <span className={`font-semibold px-2 py-0.5 rounded-full ${style.metaBg}`}>
+            <span style={tone?{color:tone.value,background:tone.soft}:undefined} className={`font-semibold px-2 py-0.5 rounded-full ${style.metaBg}`}>
               {metaLabel}
             </span>
           )}
