@@ -130,8 +130,10 @@ export class AnalyticsController {
     @Query('pageSize') pageSize?: string,
     @Query('sortBy') sortBy?: string,
     @Query('sortDirection') sortDirection?: string,
+    @Query('solo_resumen') soloResumen?: string,
   ) {
     return this.analyticsService.getCumplimiento({
+      soloResumen: soloResumen === 'true',
       corte: corte || '2026-11-23',
       semestre: semestre || undefined,
       idPrograma: idPrograma ? Number(idPrograma) : undefined,

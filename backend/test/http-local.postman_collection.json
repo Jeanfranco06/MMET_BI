@@ -93,6 +93,26 @@
       ]
     },
     {
+      "name": "Tablero Evaluaciones agregado completo (sesión ADMIN activa)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{base}}/analytics/cumplimiento?corte={{cut}}&solo_resumen=true"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200',()=>pm.response.to.have.status(200));",
+              "const b=pm.response.json();pm.test('Población completa sin descargar filas',()=>{pm.expect(b.oportunidades).to.eql([]);pm.expect(b.distribucion_momentos.reduce((s,r)=>s+r.cantidad,0)).to.eql(b.resumen_total.total_registros);});"
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "Catálogo sin técnicas mixtas",
       "request": {
         "method": "GET",

@@ -367,6 +367,7 @@ export const api = {
     sortDirection?: 'asc' | 'desc';
   }) => apiGet<any>('/analytics/continuidad', params),
   getCumplimiento: (params: {
+    solo_resumen?: boolean;
     corte: string;
     semestre?: string;
     id_programa?: string;
@@ -380,7 +381,9 @@ export const api = {
     pageSize?: number;
     sortBy?: string;
     sortDirection?: 'asc' | 'desc';
-  }) => apiGet<any>('/analytics/cumplimiento', params),
+  }) => apiGet<any>('/analytics/cumplimiento', {
+    ...params, solo_resumen: params.solo_resumen ? 'true' : undefined,
+  }),
   getEstudiantes: (params?: { buscar?: string; facultad?: string; page?: number; pageSize?: number }) =>
     apiGet<EstudiantesOltpResponse>('/operacion/estudiantes', params),
   crearEstudiante: (body: {

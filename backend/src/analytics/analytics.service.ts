@@ -1046,6 +1046,7 @@ export class AnalyticsService {
   }
 
   async getCumplimiento(f: {
+    soloResumen?: boolean;
     corte: string;
     semestre?: string;
     idPrograma?: number;
@@ -1117,19 +1118,15 @@ export class AnalyticsService {
           h.EsTardia,
           h.EsPendiente,
           h.EsVencida,
-          CASE
-            WHEN EXISTS (
-              SELECT 1
-              FROM dm.HechoResultadosEvaluacion hr
-              WHERE hr.sk_tiempo_corte  = h.sk_tiempo_corte
-                AND hr.sk_estudiante    = h.sk_estudiante
-                AND hr.sk_programa      = h.sk_programa
-                AND hr.sk_instrumento   = h.sk_instrumento
-                AND hr.sk_evento_indice = h.sk_evento_indice
-            ) THEN CAST(1 AS SMALLINT)
-            ELSE CAST(0 AS SMALLINT)
-          END AS par_valido
+          CASE WHEN pares.sk_estudiante IS NOT NULL THEN 1 ELSE 0 END AS par_valido
         FROM dm.HechoCumplimientoEvaluaciones h
+        LEFT JOIN (
+          SELECT DISTINCT sk_estudiante, sk_programa, sk_instrumento, sk_evento_indice
+          FROM dm.HechoResultadosEvaluacion WHERE sk_tiempo_corte = @skCorte
+        ) pares ON pares.sk_estudiante = h.sk_estudiante
+          AND pares.sk_programa = h.sk_programa
+          AND pares.sk_instrumento = h.sk_instrumento
+          AND pares.sk_evento_indice = h.sk_evento_indice
         JOIN dm.DimEstudiante       e  ON e.sk_estudiante        = h.sk_estudiante
         JOIN dm.DimPrograma         p  ON p.sk_programa          = h.sk_programa
 
@@ -1156,7 +1153,7 @@ export class AnalyticsService {
       )
     `;
 
-    const [totalesRow, oportunidadesRows] = await Promise.all([
+    const [totalesRow, oportunidadesRows, gruposRows] = await Promise.all([
       this.db.queryDm(
         `
         ${baseCte}
@@ -1174,7 +1171,7 @@ export class AnalyticsService {
         `,
         params,
       ),
-      this.db.queryDm(
+      f.soloResumen ? Promise.resolve([]) : this.db.queryDm(
         `
         ${baseCte}
         SELECT *
@@ -1187,6 +1184,9 @@ export class AnalyticsService {
         `,
         params,
       ),
+      f.soloResumen ? this.db.queryDm(`${baseCte}
+        SELECT momento, estado_evaluacion, COUNT(*) AS cantidad
+        FROM filtrado GROUP BY momento, estado_evaluacion`, params) : Promise.resolve([]),
     ]);
 
     const t = totalesRow[0] || {};
@@ -1204,6 +1204,7 @@ export class AnalyticsService {
 
     return {
       ...this.buildCorteMeta(corteCtx),
+      ...(f.soloResumen ? { distribucion_momentos: gruposRows.map(r => ({ ...r, cantidad: Number(r.cantidad) })) } : {}),
       resumen_total: {
         total_registros: totalRegistros,
         elegibles,

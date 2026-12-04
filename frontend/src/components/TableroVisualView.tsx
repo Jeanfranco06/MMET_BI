@@ -257,16 +257,13 @@ export function TableroVisualView({
     let mounted = true;
     setCuLoading(true);
     setError(null);
-    fetchAllPages(
-      (page, pageSize) => api.getCumplimiento({
+    api.getCumplimiento({
         corte, semestre: semestre || undefined, facultad: facultadGlobal || undefined,
         id_programa: programaGlobal || undefined, instrumento: cuInst || undefined,
-        momento: cuCrossMomento || undefined, page, pageSize,
-      }),
-      (response) => response.oportunidades || [],
-    )
-      .then(({ firstPage, rows }) => {
-        if (mounted) setCuData({ ...firstPage, oportunidades: rows });
+        momento: cuCrossMomento || undefined, solo_resumen: true,
+      })
+      .then((response) => {
+        if (mounted) setCuData(response);
       })
       .catch((e: any) => {
         if (mounted) { setCuData(null); setError(e.message || 'Error al cargar Control de Evaluaciones.'); }
@@ -841,15 +838,15 @@ export function TableroVisualView({
   // TAB 4 COMPUTATIONS & CHARTS (CUMPLIMIENTO)
   // =========================================================================
   const cuRt = cuData?.resumen_total;
-  const cuOps: any[] = cuData?.oportunidades || [];
-  // Backend returns KPI aggregates for exactly the selected moment; rows are fully paged below.
+  const cuGroups: any[] = cuData?.distribucion_momentos || [];
+  // Both KPI and chart aggregate the complete filtered population on the server.
   const cuEffectiveKpi = cuRt;
 
   const cuChartStacked = useMemo(() => {
-    if (cuOps.length === 0) return null;
+    if (cuGroups.length === 0) return null;
     const momentos: Array<'INICIAL' | 'FINAL'> = ['INICIAL', 'FINAL'];
     const countBy = (m: 'INICIAL' | 'FINAL', est: string) =>
-      cuOps.filter((o) => o.momento === m && o.estado_evaluacion === est).length;
+      Number(cuGroups.find((o) => o.momento === m && o.estado_evaluacion === est)?.cantidad || 0);
     const op = (m: 'INICIAL' | 'FINAL', est: string) =>
       (!cuCrossMomento || cuCrossMomento === m) && (!cuCrossEstado || cuCrossEstado === est) ? 1 : 0.24;
 
@@ -878,7 +875,7 @@ export function TableroVisualView({
         })),
       })),
     };
-  }, [cuOps, cuCrossMomento, cuCrossEstado]);
+  }, [cuGroups, cuCrossMomento, cuCrossEstado]);
 
   const cuChartGauge = useMemo(() => {
     if (!cuEffectiveKpi) return null;
@@ -1552,7 +1549,7 @@ export function TableroVisualView({
                                     className="lg:col-span-7"
                   title="Cumplimiento por Momento (INICIAL vs. FINAL)"
                   subtitle="Barras apiladas por estado para detectar atrasos por etapa."
-                  contextBadge={`${cuOps.length} oportunidades`}
+                  contextBadge={`${cuRt?.total_registros ?? 0} oportunidades`}
                   option={cuChartStacked}
                   height={330}
                   ariaLabel="Barras apiladas por momento INICIAL y FINAL"
