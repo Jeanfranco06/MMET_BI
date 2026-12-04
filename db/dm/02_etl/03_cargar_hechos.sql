@@ -797,7 +797,8 @@ BEGIN
 
   -- Si el corte aún no existe o está incompleto frente a los programas vigentes a esa fecha,
   -- se exige carga completa aunque se solicite modo rápido
-  IF v_solo_activos AND p_snapshot IS NULL AND (
+  IF v_solo_activos AND p_snapshot IS NULL THEN
+  IF (
     SELECT COUNT(DISTINCT dp.id_programa)
     FROM dm.HechoContinuidad hc
     JOIN dm.DimPrograma dp ON dp.sk_programa = hc.sk_programa
@@ -812,6 +813,7 @@ BEGIN
       )
   ) THEN
     v_solo_activos := FALSE;
+  END IF;
   END IF;
 
   INSERT INTO dm.etl_log_ejecuciones (fecha_corte, estado, mensaje)
