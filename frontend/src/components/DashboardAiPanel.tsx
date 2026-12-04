@@ -6,7 +6,9 @@ import { api, type DashboardAiRequest, type DashboardAiResult } from '@/lib/api'
 import styles from './DashboardAiPanel.module.css';
 
 export function DashboardAiPanel({ request, configured, ready, summary = false, revision = 0 }: { request: DashboardAiRequest; configured: boolean; ready: boolean; summary?: boolean; revision?: number }) {
-  const key=JSON.stringify(request)+'|'+revision;
+  const [focus,setFocus]=useState<NonNullable<DashboardAiRequest['enfoque']>>('general');
+  const focusedRequest={...request,enfoque:focus};
+  const key=JSON.stringify(focusedRequest)+'|'+revision;
   const contentId=useId();
   const [expanded,setExpanded]=useState(false);
   const sequence=useRef(0), cache=useRef(new Map<string,DashboardAiResult>());
@@ -18,7 +20,7 @@ export function DashboardAiPanel({ request, configured, ready, summary = false, 
     const revision=++sequence.current;
     setState({key,busy:true});
     try {
-      const result=await api.interpretarTablero(request);
+      const result=await api.interpretarTablero(focusedRequest);
       if(sequence.current!==revision) return;
       if(cache.current.size>=24) cache.current.delete(cache.current.keys().next().value!);
       cache.current.set(key,result);setState({key,busy:false,result});
@@ -27,6 +29,7 @@ export function DashboardAiPanel({ request, configured, ready, summary = false, 
   const action = <button type="button" className={styles.generateButton} onClick={()=>{if(!summary) setExpanded(true);void generate();}} disabled={!configured||!ready||current.busy}>{current.busy?<Loader2 size={14} className={styles.spinner} aria-hidden="true"/>:current.result?<RefreshCw size={14} aria-hidden="true"/>:<ArrowUpRight size={14} aria-hidden="true"/>}{current.busy?'Analizando…':current.result?'Regenerar':summary?'Generar resumen':'Interpretar gráfica'}</button>;
   const panel = <section className={summary?styles.summary:styles.chartBody} aria-label={summary?'Resumen y recomendaciones con inteligencia artificial':undefined} aria-busy={current.busy}>
     {summary&&<div className={styles.heading}><div><span className={styles.icon}><Sparkles size={summary?19:15} aria-hidden="true"/></span><div><h3>{summary?'Resumen y recomendaciones':'Interpretación con IA'}</h3><p>{summary?'Lectura general de esta pestaña con los filtros y versiones activos.':'Analiza los datos de esta gráfica.'}</p></div></div>{action}</div>}
+    {summary&&<div className={styles.focusQuestions} role="group" aria-label="Enfoque del análisis de IA">{([['general','Resumen general'],[request.tab==='evolucion'||request.tab==='practicas'?'evolucion':'retencion',request.tab==='evolucion'||request.tab==='practicas'?'¿Qué grupos muestran mejor evolución?':'¿Dónde focalizar el seguimiento?'],['comparacion','¿Qué cambió frente al corte anterior?']] as Array<[NonNullable<DashboardAiRequest['enfoque']>,string]>).map(([value,label])=><button key={value} type="button" aria-pressed={focus===value} disabled={current.busy} onClick={()=>setFocus(value)}>{label}</button>)}<p>Elige un enfoque y pulsa Generar resumen. La comparación conserva los filtros y verifica la evidencia disponible.</p></div>}
     {!configured&&<p className={styles.status}><span aria-hidden="true"/>Interpretación con IA pendiente de activación.</p>}
     {configured&&!ready&&!current.result&&<p className={styles.status}>Carga los datos y selecciona una versión con evidencia suficiente.</p>}
     {current.busy&&<p role="status" className={styles.status}>Consultando los agregados del Data Mart y preparando la lectura…</p>}

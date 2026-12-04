@@ -296,7 +296,16 @@ export interface ParticipantesSesionResponse {
 export type Tecnica={id_practica:number;codigo_practica:string;nombre_practica:string};
 export type ProgramaForm={codigo_programa:string;nombre_programa:string;periodo_academico:string;fecha_inicio:string;fecha_cierre:string;ventana_inicial_inicio:string;ventana_inicial_fin:string;ventana_final_inicio:string;ventana_final_fin:string;practicas:number[]};
 export type ProgramaOltp=Omit<ProgramaForm,'practicas'> & {id_programa:number;estado_programa:string;codigo_intervencion:string;nombre_intervencion:string;practicas:Tecnica[];composicion_editable:boolean};
+export interface DmDimension {id:string;label:string;table:string}
+export interface DmMeasure {id:string;label:string;unit:string;formula:string;additive:boolean;instrument?:boolean;target?:number}
+export interface DmModel {id:string;label:string;table:string;grain:string;instrument:boolean;dimensions:DmDimension[];measures:DmMeasure[]}
+export interface DmCatalog {models:DmModel[];max_groups:number;privacy_minimum:number}
+export interface DmQuery {model:string;dimensions:string[];measures:string[];corte:string;semestre?:string;facultad?:string;id_programa?:number;grupo_intervencion?:string;instrumento?:string;version_pss?:number;version_pcl?:number;filters?:Array<{dimension:string;value:string}>}
+export interface DmQueryResult {model:string;corte:string|null;corte_solicitado:string;sin_corte_disponible:boolean;dimensions:DmDimension[];measures:DmMeasure[];rows:Array<{dimensions:string[];values:Record<string,number|null>;suppressed:boolean;participants:number}>;truncated:boolean;overlapping:boolean;history:boolean;warnings:string[]}
+
 export const api = {
+  getDmCatalog: () => apiGet<DmCatalog>('/analytics/builder/catalog'),
+  queryDmBuilder: (query:DmQuery) => apiPost<DmQueryResult>('/analytics/builder/query',query as unknown as Record<string,unknown>),
   estadoSesion: (id: number, body: {estado: 'REALIZADA'|'CANCELADA'|'NO_REALIZADA'; estado_esperado: string; revision_esperada: string; motivo?: string}) =>
     apiPost<{ok:boolean;sin_cambio:boolean;mensaje:string}>(`/operacion/sesiones/${id}/estado`,body),
   getProgramas:()=>apiGet<ProgramaOltp[]>('/operacion/programas'),
@@ -570,6 +579,7 @@ export const api = {
 };
 
 export interface DashboardAiRequest {
+  enfoque?: 'general'|'retencion'|'evolucion'|'comparacion';
   tab: 'evolucion'|'practicas'|'continuidad'|'cumplimiento'; grafica: string; corte: string;
   filtros: { semestre?: string; facultad?: string; intervencion?: string; programa?: number; instrumento?: 'PSS-10'|'PCL-5'; agrupar_por?: 'programa'|'facultad'|'grupo_etario'; vista?: 'practica'|'programa'; momento?: 'INICIAL'|'FINAL'; version_pss?: number; version_pcl?: number; grupo?: string; direccion?: string; seleccion?: string; etapa?: string; estado?: string };
 }

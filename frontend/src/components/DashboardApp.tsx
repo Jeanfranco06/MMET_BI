@@ -584,7 +584,7 @@ export function DashboardApp() {
               facultadGlobal={facultadGlobal}
               practicaGlobal={practicaGlobal}
               programaGlobal={programaGlobal}
-              onNavigateReport={(target) => navigateTo(target)}
+              username={currentUser!.nombre_usuario}
             />
           )}
 

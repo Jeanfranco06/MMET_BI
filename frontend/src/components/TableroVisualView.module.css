@@ -12,3 +12,8 @@
 @container bi (inline-size < 1000px) { .tabList { grid-template-columns:repeat(2,minmax(0,1fr)); }.tabList > button { min-block-size:78px; }.root [role=tabpanel] > section:has(> :global(.admin-chart)) { grid-template-columns:1fr; }.root :global(.admin-chart) { padding:22px; } }
 @container bi (inline-size < 600px) { .root .versions select { font-size:16px; }.tabList { gap:8px; }.tabList > button { padding:14px 12px; gap:5px 7px; grid-template-columns:19px minmax(0,1fr); }.tabList > button > span:first-of-type { font-size:12px; }.context > span + span { border:0; padding:0; }.headerActions { inline-size:100%; }.headerActions button { flex:1 1 auto; }.slicers,.versions { padding:18px; }.slicers { gap:18px; }.root :global(.admin-chart),.root :global(.admin-kpi) { padding:19px; }.sectionHeading > span { display:none; }.root :global(.admin-chart > div:first-child > div:last-child) { margin-inline-start:auto; } }
 @media(prefers-reduced-motion:no-preference) { .tabList > button,.headerActions button { transition:background-color 160ms,border-color 160ms; } }
+
+.tabNavigation{display:grid;grid-template-columns:minmax(0,1fr) 52px;align-items:end;gap:14px}
+@container bi (inline-size < 1000px){.tabNavigation>button{margin-block-end:13px}}
+
+.tabNavigation{row-gap:0}

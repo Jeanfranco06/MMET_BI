@@ -93,6 +93,7 @@ export class AiService {
     dto: InterpretarEvaluacionDto,
     actor?: { rol?: string; id_estudiante?: number | null },
   ) {
+    if(actor?.rol==='ESTUDIANTE'&&(!this.db||(!dto.id_oportunidad&&!dto.id_resultado)))throw new BadRequestException('Selecciona una evaluación registrada para recibir orientación.');
     let instrumento = dto.instrumento;
     let momento = dto.momento;
     let puntajeTotal = dto.puntaje_total;
@@ -127,6 +128,7 @@ export class AiService {
                AND ri.estado_validez = 'VALIDO'
              WHERE oi.id_asignacion = op.id_asignacion
                AND oi.id_instrumento = op.id_instrumento
+               AND oi.id_version_instrumento IS NOT DISTINCT FROM op.id_version_instrumento
                AND oi.momento = 'INICIAL'
                AND oi.id_evento_indice IS NOT DISTINCT FROM op.id_evento_indice
              LIMIT 1
@@ -158,8 +160,8 @@ export class AiService {
         momento === 'FINAL' && srv.puntaje_inicial_previo != null
           ? Number(srv.puntaje_inicial_previo)
           : undefined;
-      codigoPractica = srv.codigo_intervencion ?? codigoPractica;
-      nombrePractica = srv.nombre_intervencion ?? nombrePractica;
+      codigoPractica = srv.codigo_intervencion ?? undefined;
+      nombrePractica = srv.nombre_intervencion ?? undefined;
     }
 
     const escalaMax = instrumento === 'PSS-10' ? 40 : 80;
@@ -190,9 +192,8 @@ export class AiService {
       puntaje_inicial_previo: puntajeInicialPrevio ?? null,
       reduccion_observada_pts: variacion,
       meta_operativa_referencial_pts: metaReduccion,
-      practica_principal: codigoPractica
-        ? `${codigoPractica}${nombrePractica ? ` - ${nombrePractica}` : ''}`
-        : null,
+      practica_principal: codigoPractica&&['P-01','P-02','P-03','P-04','MIXTO'].includes(codigoPractica)?codigoPractica:null,
+      orientacion_programa:'Continuar sesiones acordadas y actividades aprendidas con el facilitador; apoyo voluntario de bienestar. No se conoce asistencia ni historia clínica.',
     };
 
     const systemPrompt = [
@@ -203,7 +204,11 @@ export class AiService {
       '2. NUNCA afirmes causalidad entre la práctica y el puntaje.',
       '3. Responde ÚNICAMENTE con un objeto JSON válido con las claves exactas:',
       '   { "resumen_preliminar": string, "observaciones_clave": string[], "sugerencias_seguimiento": string[] }',
-      '4. Redacta en español claro, empático y objetivo.',
+      '4. Redacta en español claro, empático y objetivo, dirigiéndote al estudiante. Máximo tres observaciones y tres sugerencias breves, concretas y sin juicios.',
+      '5. Explica las cifras y la dirección del cambio usando reduccion_observada_pts, ya calculada por servidor. En INICIAL explica que es una referencia de partida; no inventes una comparación. En FINAL sin inicial compatible indica que no se puede comparar.',
+      '6. Vincula la orientación al programa: mantener sesiones acordadas, consultar al facilitador sobre la práctica y completar evaluaciones. No afirmes que ya asiste ni que el programa causó el cambio. No inventes ejercicios, contactos, horarios o servicios específicos.',
+      '7. Incluye una sugerencia de contacto con bienestar universitario o el profesional responsable si le preocupa su resultado, persiste malestar o necesita acompañamiento; ante incremento observado invita a revisar el resultado con ese equipo. No establezcas umbrales clínicos ni urgencia a partir del puntaje.',
+      '8. La meta operativa es de seguimiento del programa, no recuperación clínica. Recuerda que una escala no determina un diagnóstico y no reemplaza valoración profesional.',
     ].join('\n');
 
     const llmResult = await this.callChatCompletion(systemPrompt, sanitizedPayload);
@@ -220,9 +225,9 @@ export class AiService {
         puntaje_total: puntajeTotal,
         escala_maxima: escalaMax,
         variacion_vs_inicial: variacion,
-        resumen_preliminar: llmResult.content.resumen_preliminar,
-        observaciones_clave: llmResult.content.observaciones_clave.map(String),
-        sugerencias_seguimiento: llmResult.content.sugerencias_seguimiento.map(String),
+        resumen_preliminar: llmResult.content.resumen_preliminar.slice(0,1500),
+        observaciones_clave: llmResult.content.observaciones_clave.filter((v:any)=>typeof v==='string').slice(0,3).map((v:string)=>v.slice(0,800)),
+        sugerencias_seguimiento: [...llmResult.content.sugerencias_seguimiento.filter((v:any)=>typeof v==='string').slice(0,2).map((v:string)=>v.slice(0,800)), 'Si te preocupa el resultado o el malestar persiste, conversa con bienestar universitario o con el profesional responsable del programa.'],
         disclaimer: DISCLAIMER_NO_CLINICO,
         modelo: llmResult.model,
         fuente: 'llm_externo' as const,
@@ -260,6 +265,7 @@ export class AiService {
       );
     }
 
+    observaciones.push(momento==='INICIAL'?'Esta medición es una referencia de partida para observar tu evolución.':variacion===null?'No hay una medición inicial compatible disponible para comparar.':'La variación no demuestra que el programa haya causado el cambio.');
     const sugerencias: string[] = [
       'Mantener la continuidad en las sesiones programadas y completar las evaluaciones dentro de su ventana reglamentaria.',
     ];
@@ -273,6 +279,7 @@ export class AiService {
       );
     }
 
+    sugerencias.push('Si te preocupa tu resultado o el malestar persiste, conversa con bienestar universitario o con el profesional responsable. Practica solo las actividades acordadas con tu facilitador.');
     return {
       instrumento,
       momento,

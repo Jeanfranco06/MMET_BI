@@ -1,13 +1,16 @@
 'use client';
-import { createContext, useContext, type ComponentProps } from 'react';
-import { type DashboardAiRequest } from '@/lib/api';
+import { useContext, type ComponentProps } from 'react';
 import { ChartCard } from './ChartCard';
+import { SlidersHorizontal } from 'lucide-react';
+import { useBiVisual } from './BiVisualWorkspace';
 import { DashboardAiPanel } from './DashboardAiPanel';
-export const DashboardAiContext = createContext<{request:DashboardAiRequest;configured:boolean;ready:boolean;revision:number;prepostInstrument:'PSS-10'|'PCL-5'}|null>(null);
+import { DashboardAiContext } from './DashboardAiContext';
+export { DashboardAiContext } from './DashboardAiContext';
 export function DashboardChartCard({ aiChart, ...props }: ComponentProps<typeof ChartCard> & {aiChart:string}) {
   const context=useContext(DashboardAiContext);
+  const visual=useBiVisual(aiChart,props.title,props.option,props.onItemClick,props.subtitle);
   const request=context?{...context.request,grafica:aiChart,filtros:{...context.request.filtros,...(aiChart==='evolucion-prepost'?{instrumento:context.prepostInstrument}:{})}}:null;
-  return <ChartCard {...props} footer={context&&request?<DashboardAiPanel request={request} revision={context.revision} configured={context.configured} ready={context.ready&&Boolean(props.option)}/>:undefined}/>;
+  return <ChartCard {...props} option={visual.option} className={props.className} extraHeader={<>{props.extraHeader}{visual.enabled&&<button type="button" onClick={visual.select} aria-pressed={visual.selected} aria-label={`Personalizar ${props.title}`} title="Personalizar visual" style={visual.selected?{borderColor:'#70a1d9',background:'#e8f2ff',color:'#1f5ca1'}:undefined}><SlidersHorizontal size={16} aria-hidden="true"/></button>}</>} footer={context&&request?<DashboardAiPanel request={request} revision={context.revision} configured={context.configured} ready={context.ready&&Boolean(props.option)}/>:undefined}/>;
 }
 export function DashboardTabSummary() {
   const context=useContext(DashboardAiContext);

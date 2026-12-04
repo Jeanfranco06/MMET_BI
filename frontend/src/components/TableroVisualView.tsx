@@ -10,7 +10,6 @@ import {
   ClipboardCheck,
   Clock,
   HeartPulse,
-  Table2,
   Target,
   UserCheck,
   Users,
@@ -26,6 +25,7 @@ import {
 } from '@/lib/api';
 import { DashboardChartCard as ChartCard, DashboardAiContext, DashboardTabSummary } from './DashboardChartCard';
 import styles from './TableroVisualView.module.css';
+import { BiVisualWorkspace, BiVisualizationsToggle, BiVisualizationsPanel } from './BiVisualWorkspace';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
 import { KpiCard } from './KpiCard';
@@ -40,7 +40,6 @@ import {
 } from '@/lib/chartTheme';
 
 type VisualTabId = 'evolucion' | 'practicas' | 'continuidad' | 'cumplimiento';
-type ReportTarget = 'evolucion' | 'practicas' | 'continuidad' | 'cumplimiento';
 type DirectionFilter = 'DISMINUYERON' | 'SIN_CAMBIO' | 'AUMENTARON';
 type FunnelStage = 'TODOS' | 'EVALUABLES' | 'CONTINUAN' | 'ACTIVOS';
 
@@ -51,7 +50,7 @@ interface TableroVisualViewProps {
   facultadGlobal: string;
   practicaGlobal: string;
   programaGlobal: string;
-  onNavigateReport: (target: ReportTarget) => void;
+  username: string;
 }
 
 const VISUAL_TABS: Array<{
@@ -111,7 +110,7 @@ export function TableroVisualView({
   facultadGlobal,
   practicaGlobal,
   programaGlobal,
-  onNavigateReport,
+  username,
 }: TableroVisualViewProps) {
   const [activeTab, setActiveTab] = useState<VisualTabId>('evolucion');
   const [aiStatus,setAiStatus]=useState<{configurado:boolean;modelo:string}|null>(null);
@@ -950,10 +949,10 @@ export function TableroVisualView({
 
   return (
     <DashboardAiContext.Provider value={{request:aiRequest,configured:!!aiStatus?.configurado,ready:!activeLoading&&!!activeCorteData&&!error&&versionsReady,revision:dataRevision,prepostInstrument:evInst||evDumbbellInst}}>
+    <BiVisualWorkspace username={username} tabId={activeTab} filters={{corte,semestre:semestre||undefined,facultad:facultadGlobal||undefined,id_programa:programaGlobal?Number(programaGlobal):undefined,grupo_intervencion:practicaGlobal||undefined}}>
     <div className={styles.root}>
       <header className={styles.header}>
         <div><p className={styles.eyebrow}>MINDMETRICS · ANALÍTICA DE BIENESTAR</p><h1>Tablero BI</h1><p>Indicadores, evidencia y recomendaciones para orientar la gestión del programa.</p></div>
-        <div className={styles.headerActions}><button type="button" onClick={()=>onNavigateReport(activeTab)}><Table2 size={16} aria-hidden="true"/>Ver reporte {currentTabMeta.reportCode}</button></div>
       </header>
       <div className={styles.context}><span><Calendar size={14} aria-hidden="true"/>Corte {formatCorteEtiqueta(activeCorteData,corte)}</span><span>Período {semestre||'Todos'}</span><span>{currentTabMeta.kpiBadge}</span></div>
       <CorteAviso meta={activeCorteData} corteSolicitado={corte}/>
@@ -1005,6 +1004,8 @@ export function TableroVisualView({
             );
           })}
         </div>
+        <BiVisualizationsToggle/>
+        <BiVisualizationsPanel/>
       </div>
 
       {error && (
@@ -1120,7 +1121,7 @@ export function TableroVisualView({
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 <ChartCard aiChart="evolucion-prepost"
                                     className="lg:col-span-7"
-                  title={`Dumbbell Pre–Post (${evInst || evDumbbellInst})`}
+                  title={`Puntajes Inicial y Final (${evInst || evDumbbellInst})`}
                   subtitle="Promedio Inicial (gris) → Promedio Final (teal). Escala independiente por instrumento."
                   contextBadge={`${evDumbbellRows.length} grupos`}
                   option={evChartDumbbell}
@@ -1410,7 +1411,7 @@ export function TableroVisualView({
                 />
                 <ChartCard aiChart="continuidad-estados"
                                     className="lg:col-span-5"
-                  title="Distribución por Estado (Donut)"
+                  title="Distribución por estado"
                   subtitle="Clic en un segmento para resaltar estado."
                   contextBadge={`${coRt?.evaluables ?? 0} evaluables`}
                   option={coChartDonut}
@@ -1575,7 +1576,7 @@ export function TableroVisualView({
                 />
                 <ChartCard aiChart="cumplimiento-meta"
                                     className="lg:col-span-5"
-                  title="Velocímetro KPI-04 vs. Meta (90%)"
+                  title="Cumplimiento de evaluaciones · Meta 90%"
                   subtitle="Cumplimiento total (en ventana + tardías) de oportunidades elegibles al corte."
                   contextBadge={cuCrossMomento || 'Global'}
                   option={cuChartGauge}
@@ -1590,6 +1591,7 @@ export function TableroVisualView({
         </div>
       )}
     </div>
+    </BiVisualWorkspace>
     </DashboardAiContext.Provider>
   );
 }

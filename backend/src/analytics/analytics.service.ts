@@ -65,7 +65,7 @@ export class AnalyticsService {
    * Si la fecha solicitada es anterior al primer corte cargado, NO retrocede al
    * último corte disponible: devuelve `fechaAplicada = null` y `sinCorteDisponible = true`.
    */
-  private async resolveCorteDm(corte: string): Promise<{
+  async resolveCorteDm(corte: string): Promise<{
     skCorte: number;
     fechaAplicada: string | null;
     fechaSolicitada: string;

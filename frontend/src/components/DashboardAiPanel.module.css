@@ -24,3 +24,5 @@
 .chartHeader:hover { border-color:#bed1e8; }
 .chartHeader .disclosure:hover { background:#ecf3fc; }
 @media(max-width:500px) { .chartHeader .generateButton { inline-size:auto; padding:9px; font-size:10px; }.chartHeader .disclosure > span { font-size:11px; } }
+
+.focusQuestions{display:flex;flex-wrap:wrap;gap:8px;margin-block:16px}.focusQuestions button{padding:9px 12px;min-block-size:40px;border:1px solid #bacfe6;border-radius:9px;background:#f8fbff;color:#476789;font-size:11px}.focusQuestions button[aria-pressed=true]{background:#e6f1ff;border-color:#5d91ca;color:#235b9a;font-weight:700}.focusQuestions button:focus-visible{outline:2px solid #2868ae;outline-offset:3px}.focusQuestions p{inline-size:100%;font-size:10px;line-height:1.7;color:#6c819a}

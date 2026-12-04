@@ -118,6 +118,7 @@ export class TableroAiFiltrosDto {
   @IsOptional() @IsIn(['ACTIVO','EN_RIESGO','ABANDONO','RETIRADO','NO_EVALUABLE','COMPLETADA_EN_VENTANA','COMPLETADA_TARDIA','PENDIENTE_EN_VENTANA','VENCIDA']) estado?: string;
 }
 export class InterpretarTableroDto {
+  @IsOptional() @IsIn(['general','retencion','evolucion','comparacion']) enfoque?: 'general'|'retencion'|'evolucion'|'comparacion';
   @IsIn(['evolucion','practicas','continuidad','cumplimiento']) tab: 'evolucion'|'practicas'|'continuidad'|'cumplimiento';
   @IsIn(['resumen','evolucion-prepost','evolucion-distribucion','intervenciones-ranking','intervenciones-meta','intervenciones-dispersion','continuidad-embudo','continuidad-estados','cumplimiento-momentos','cumplimiento-meta']) grafica: string;
   @IsDateString() corte: string;

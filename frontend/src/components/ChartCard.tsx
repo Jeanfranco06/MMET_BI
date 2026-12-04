@@ -7,6 +7,7 @@ import { EChartBox, type EChartBoxHandle, type EChartClickParams } from './EChar
 
 interface ChartCardProps {
   title: string;
+  hideTitle?: boolean;
   subtitle?: string;
   contextBadge?: string;
   option: echarts.EChartsCoreOption | null;
@@ -23,6 +24,7 @@ interface ChartCardProps {
 
 export function ChartCard({
   title,
+  hideTitle = false,
   subtitle,
   contextBadge,
   option,
@@ -87,7 +89,7 @@ export function ChartCard({
         <div className="flex items-start justify-between gap-3 mb-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-bold text-slate-900 font-display">{title}</h3>
+              <h3 className={hideTitle ? 'sr-only' : 'text-sm font-bold text-slate-900 font-display'}>{title}</h3>
               {contextBadge && (
                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-semibold tabular-nums">
                   {contextBadge}
@@ -100,7 +102,7 @@ export function ChartCard({
                 </span>
               )}
             </div>
-            {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+            {subtitle && !hideTitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
