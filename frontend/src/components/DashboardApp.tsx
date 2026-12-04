@@ -125,15 +125,6 @@ const NAV_ITEMS: NavItem[] = [
     allowedRoles: ['ADMIN', 'COORDINACION'],
   },
   {
-    id: 'oltp-asistencias',
-    label: 'Asistencias',
-    shortLabel: 'Asistencias',
-    subtitle: 'Control de asistencia',
-    section: 'Operación Transaccional (OLTP)',
-    Icon: UserCheck,
-    allowedRoles: ['ADMIN', 'COORDINACION'],
-  },
-  {
     id: 'oltp-sesiones',
     label: 'Sesiones',
     shortLabel: 'Sesiones',
@@ -141,6 +132,15 @@ const NAV_ITEMS: NavItem[] = [
     section: 'Operación Transaccional (OLTP)',
     Icon: Calendar,
     allowedRoles: ['ADMIN', 'COORDINACION', 'EVALUACION'],
+  },
+  {
+    id: 'oltp-asistencias',
+    label: 'Asistencias',
+    shortLabel: 'Asistencias',
+    subtitle: 'Control de asistencia',
+    section: 'Operación Transaccional (OLTP)',
+    Icon: UserCheck,
+    allowedRoles: ['ADMIN', 'COORDINACION'],
   },
   {
     id: 'oltp-correcciones',

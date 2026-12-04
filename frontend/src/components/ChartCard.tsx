@@ -132,12 +132,13 @@ export function ChartCard({
           </div>
         </div>
 
-        <div className="flex-1 min-h-0">
+        <div className="flex-1 min-h-0" data-chart-plot>
           {option ? (
             <EChartBox
               ref={chartRef}
               option={option}
               height={height}
+              fitChartTile
               ariaLabel={ariaLabel}
               onItemClick={onItemClick}
             />
@@ -149,7 +150,7 @@ export function ChartCard({
             )
           )}
         </div>
-        {footer}
+        {footer && <div data-chart-footer>{footer}</div>}
       </div>
 
       {/* Native <dialog> Focus Mode Overlay (modern-web-guidance: dialog) */}

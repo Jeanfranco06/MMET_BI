@@ -19,12 +19,13 @@ export interface EChartBoxHandle {
 interface EChartBoxProps {
   option: echarts.EChartsCoreOption;
   height?: number;
+  fitChartTile?: boolean;
   ariaLabel: string;
   onItemClick?: (params: EChartClickParams) => void;
 }
 
 export const EChartBox = forwardRef<EChartBoxHandle, EChartBoxProps>(function EChartBox(
-  { option, height = 310, ariaLabel, onItemClick },
+  { option, height = 310, ariaLabel, onItemClick, fitChartTile = false },
   ref,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -73,15 +74,16 @@ export const EChartBox = forwardRef<EChartBoxHandle, EChartBoxProps>(function EC
 
     chart.on('click', handleClick);
 
+    let resizeFrame=0;
     const ro = new ResizeObserver(() => {
-      if (!chart.isDisposed()) {
-        chart.resize();
-      }
+      if(resizeFrame)return;
+      resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;if(!chart.isDisposed())chart.resize({animation:{duration:0}});});
     });
     ro.observe(el);
 
     return () => {
       ro.disconnect();
+      if(resizeFrame)cancelAnimationFrame(resizeFrame);
       if (!chart.isDisposed()) {
         chart.off('click', handleClick);
         chart.dispose();
@@ -127,7 +129,7 @@ export const EChartBox = forwardRef<EChartBoxHandle, EChartBoxProps>(function EC
       role="img"
       aria-label={ariaLabel}
       className={onItemClick ? 'cursor-pointer' : undefined}
-      style={{ width: '100%', height: `${height}px` }}
+      style={{ width: '100%', height: fitChartTile ? `var(--bi-plot-height, ${height}px)` : `${height}px` }}
     />
   );
 });

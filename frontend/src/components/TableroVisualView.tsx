@@ -25,10 +25,10 @@ import {
 } from '@/lib/api';
 import { DashboardChartCard as ChartCard, DashboardAiContext, DashboardTabSummary } from './DashboardChartCard';
 import styles from './TableroVisualView.module.css';
-import { BiVisualWorkspace, BiVisualizationsToggle, BiVisualizationsPanel } from './BiVisualWorkspace';
+import { BiVisualWorkspace, BiVisualizationsToggle, BiKpiRow, BiChartGrid } from './BiVisualWorkspace';
 import { CorteAviso, formatCorteEtiqueta } from './CorteAviso';
 import { useInstrumentVersion, versionLabel } from './InstrumentVersionFilter';
-import { KpiCard } from './KpiCard';
+import { DashboardKpiCard as KpiCard } from './DashboardChartCard';
 import { CrossFilterBanner, PowerBiHintBadge, SlicerPills } from './PowerBiControls';
 import { ChartSkeleton, KpiGridSkeleton } from './UiStates';
 import { fetchAllPages } from '@/lib/fetch-all-pages';
@@ -949,7 +949,27 @@ export function TableroVisualView({
 
   return (
     <DashboardAiContext.Provider value={{request:aiRequest,configured:!!aiStatus?.configurado,ready:!activeLoading&&!!activeCorteData&&!error&&versionsReady,revision:dataRevision,prepostInstrument:evInst||evDumbbellInst}}>
-    <BiVisualWorkspace username={username} tabId={activeTab} filters={{corte,semestre:semestre||undefined,facultad:facultadGlobal||undefined,id_programa:programaGlobal?Number(programaGlobal):undefined,grupo_intervencion:practicaGlobal||undefined}}>
+    <BiVisualWorkspace username={username} tabId={activeTab} chartDefaults={{
+      'indicator-continuidad':{kind:'indicator',model:'continuidad',dimensions:[],measures:['tasa_continuidad'],type:'card',target:80},
+      'indicator-asistencia':{kind:'indicator',model:'continuidad',dimensions:[],measures:['tasa_asistencia'],type:'card'},
+      'indicator-riesgo':{kind:'indicator',model:'continuidad',dimensions:[],measures:['en_riesgo'],type:'card',direction:'lower'},
+      'indicator-desercion':{kind:'indicator',title:'Abandono y retiro · total',model:'continuidad',dimensions:[],measures:['salidas'],type:'card',direction:'lower'},
+      'indicator-cumplimiento':{kind:'indicator',model:'evaluaciones',dimensions:[],measures:['tasa_cumplimiento'],instrumento:cuInst||undefined,type:'card',target:90},
+      'indicator-en-ventana':{kind:'indicator',model:'evaluaciones',dimensions:[],measures:['en_ventana'],instrumento:cuInst||undefined,type:'card'},
+      'indicator-pendientes':{kind:'indicator',model:'evaluaciones',dimensions:[],measures:['pendientes'],instrumento:cuInst||undefined,type:'card',direction:'lower'},
+      'indicator-vencidas':{kind:'indicator',model:'evaluaciones',dimensions:[],measures:['vencidas'],instrumento:cuInst||undefined,type:'card',direction:'lower'},
+      'indicator-efectividad':{kind:'indicator',model:'intervenciones',dimensions:[],measures:['tasa_meta_grupos'],instrumento:prInst,type:'card',target:80},
+      'indicator-meta-operativa':{kind:'indicator',model:'intervenciones',dimensions:[],measures:['meta_operativa'],instrumento:prInst,type:'card'},
+      'indicator-lider':{kind:'indicator',model:'intervenciones',dimensions:[],measures:['mejor_reduccion'],instrumento:prInst,type:'card',filters:prLider?[{dimension:prVista==='programa'?'programa':'grupo_intervencion',value:prVista==='programa'?prLider.codigo_programa+' · '+prLider.nombre_programa:prLider.codigo_intervencion}]:[]},
+      'indicator-pss10':{kind:'indicator',model:'resultados',dimensions:[],measures:['reduccion_promedio'],instrumento:'PSS-10',type:'card',target:4},
+      'indicator-pcl5':{kind:'indicator',model:'resultados',dimensions:[],measures:['reduccion_promedio'],instrumento:'PCL-5',type:'card',target:10},
+      'evolucion-prepost':{model:'resultados',dimensions:[evAgrupar==='grupo_etario'?'grupo_etario':evAgrupar==='facultad'?'facultad':'programa'],measures:['inicial_promedio','final_promedio'],instrumento:evInst||evDumbbellInst,type:'dumbbell',format:{title:true,axes:true,axisTitles:true,axisLabels:true,values:true,legend:true}},
+      'evolucion-distribucion':{model:'resultados',dimensions:['instrumento'],measures:['disminuyeron','sin_cambio','aumentaron'],type:'stackedBar'},
+      'intervenciones-ranking':{model:'resultados',dimensions:[prVista==='programa'?'programa':'grupo_intervencion'],measures:['reduccion_promedio'],instrumento:prInst,type:'bar'},
+      'intervenciones-dispersion':{model:'resultados',dimensions:[prVista==='programa'?'programa':'grupo_intervencion'],measures:['pares','reduccion_promedio'],instrumento:prInst,type:'dots'},
+      'cumplimiento-momentos':{model:'evaluaciones',dimensions:['momento'],measures:['en_ventana','tardias','pendientes','vencidas'],instrumento:cuInst||undefined,type:'stackedColumn'},
+      'cumplimiento-meta':{model:'evaluaciones',dimensions:[],measures:['tasa_cumplimiento'],instrumento:cuInst||undefined,type:'gauge'}
+    }} filters={{corte,semestre:semestre||undefined,facultad:facultadGlobal||undefined,id_programa:programaGlobal?Number(programaGlobal):undefined,grupo_intervencion:practicaGlobal||undefined}}>
     <div className={styles.root}>
       <header className={styles.header}>
         <div><p className={styles.eyebrow}>MINDMETRICS · ANALÍTICA DE BIENESTAR</p><h1>Tablero BI</h1><p>Indicadores, evidencia y recomendaciones para orientar la gestión del programa.</p></div>
@@ -957,7 +977,7 @@ export function TableroVisualView({
       <div className={styles.context}><span><Calendar size={14} aria-hidden="true"/>Corte {formatCorteEtiqueta(activeCorteData,corte)}</span><span>Período {semestre||'Todos'}</span><span>{currentTabMeta.kpiBadge}</span></div>
       <CorteAviso meta={activeCorteData} corteSolicitado={corte}/>
       {/* Accessible Single-Row Scrollable Tablist (modern-web-guidance: tabs) */}
-      <div className={styles.tabNavigation}>
+      <div className={styles.tabNavigation} data-bi-tab-navigation>
         <div
           role="tablist"
           aria-label="Secciones del Tablero Visual BI"
@@ -1005,7 +1025,6 @@ export function TableroVisualView({
           })}
         </div>
         <BiVisualizationsToggle/>
-        <BiVisualizationsPanel/>
       </div>
 
       {error && (
@@ -1073,7 +1092,7 @@ export function TableroVisualView({
             </>
           ) : (
             <>
-              <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <BiKpiRow>
                 <KpiCard
                   code="KPI-01 · PSS-10"
                   title={evCrossDim ? `Estrés Percibido · ${evCrossDim}` : 'Reducción Promedio PSS-10'}
@@ -1116,9 +1135,9 @@ export function TableroVisualView({
                   accent="indigo"
                   Icon={HeartPulse}
                 />
-              </section>
+              </BiKpiRow>
 
-              <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <BiChartGrid>
                 <ChartCard aiChart="evolucion-prepost"
                                     className="lg:col-span-7"
                   title={`Puntajes Inicial y Final (${evInst || evDumbbellInst})`}
@@ -1172,7 +1191,7 @@ export function TableroVisualView({
                     if (dir) setEvCrossDir((prev) => (prev === dir ? null : dir));
                   }}
                 />
-              </section>
+              </BiChartGrid>
             </>
           )}
           <DashboardTabSummary/>
@@ -1220,7 +1239,7 @@ export function TableroVisualView({
             </>
           ) : (
             <>
-              <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <BiKpiRow>
                 <KpiCard
                   code="KPI-05 · EFECTIVIDAD"
                   title={`Intervenciones que cumplen meta (${prInst})`}
@@ -1248,8 +1267,9 @@ export function TableroVisualView({
                   subtitle={prLider ? `${prRowKey(prLider)} · n = ${prLider.pares_validos} pares` : 'Sin grupos evaluables'}
                   accent="emerald"
                 />
-              </section>
+              </BiKpiRow>
 
+              <BiChartGrid>
               <ChartCard aiChart="intervenciones-ranking"
                                   title={`Ranking Horizontal (${prInst}) vs. Meta Operativa (≥ ${prMetaPts.toFixed(1)} pts)`}
                 subtitle="Barras horizontales ordenadas por reducción promedio con línea punteada de meta."
@@ -1267,7 +1287,6 @@ export function TableroVisualView({
                 }}
               />
 
-              <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 <ChartCard aiChart="intervenciones-meta"
                                     className="lg:col-span-4"
                   title="Velocímetro KPI-05"
@@ -1295,7 +1314,7 @@ export function TableroVisualView({
                     setPrCrossKey((prev) => (prev === key ? null : key));
                   }}
                 />
-              </section>
+              </BiChartGrid>
             </>
           )}
           <DashboardTabSummary/>
@@ -1345,7 +1364,7 @@ export function TableroVisualView({
             </>
           ) : (
             <>
-              <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <BiKpiRow>
                 <KpiCard
                   code="KPI-03 · CONTINUIDAD"
                   title="Tasa de Continuidad"
@@ -1384,9 +1403,9 @@ export function TableroVisualView({
                   accent="rose"
                   Icon={UserX}
                 />
-              </section>
+              </BiKpiRow>
 
-              <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <BiChartGrid>
                 <ChartCard aiChart="continuidad-embudo"
                                     className="lg:col-span-7"
                   title="Embudo de Retención Estudiantil"
@@ -1431,7 +1450,7 @@ export function TableroVisualView({
                     if (target) setCoCrossEstado((prev) => (prev === target ? '' : target));
                   }}
                 />
-              </section>
+              </BiChartGrid>
             </>
           )}
           <DashboardTabSummary/>
@@ -1504,7 +1523,7 @@ export function TableroVisualView({
             </>
           ) : (
             <>
-              <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <BiKpiRow>
                 <KpiCard
                   code="KPI-04 · CUMPLIMIENTO"
                   title={cuCrossMomento ? `Cumplimiento (${cuCrossMomento})` : 'Tasa de Cumplimiento'}
@@ -1543,9 +1562,9 @@ export function TableroVisualView({
                   accent="rose"
                   Icon={XCircle}
                 />
-              </section>
+              </BiKpiRow>
 
-              <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <BiChartGrid>
                 <ChartCard aiChart="cumplimiento-momentos"
                                     className="lg:col-span-7"
                   title="Cumplimiento por Momento (INICIAL vs. FINAL)"
@@ -1584,7 +1603,7 @@ export function TableroVisualView({
                   ariaLabel="Velocímetro KPI-04"
                   exportFilename={`tablero_gauge_kpi04_${corte}.png`}
                 />
-              </section>
+              </BiChartGrid>
             </>
           )}
           <DashboardTabSummary/>

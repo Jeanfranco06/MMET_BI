@@ -55,7 +55,20 @@ export class DashboardAiService {
     }
     return selected.slice(0,14).map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,typeof value==='string'?value.slice(0,100):value])));
   }
-  async snapshot(dto:InterpretarTableroDto) {
+  private async snapshotPersonalizada(dto:InterpretarTableroDto) {
+    if(!dto.consulta)throw new BadRequestException('Falta la consulta de la gráfica personalizada.');
+    const query={...dto.consulta,corte:dto.corte};
+    const response=await this.builder.query(query);
+    if(response.sin_corte_disponible)throw new BadRequestException('No hay un corte disponible para esta gráfica.');
+    const rows=response.rows.filter(r=>!r.suppressed&&(query.model==='sesiones'||r.participants>=5));
+    if(!rows.length)throw new BadRequestException('No hay grupos con evidencia suficiente para interpretar esta gráfica.');
+    const sorted=[...rows].sort((a,b)=>Number(b.values[query.measures[0]]??0)-Number(a.values[query.measures[0]]??0));
+    const sample=sorted.length<=12?sorted:[...sorted.slice(0,6),...sorted.slice(-6)];
+    const total=response.history||response.overlapping?null:await this.builder.query({...query,dimensions:[]});
+    return {pestana:dto.tab,grafica:'personalizada',titulo:dto.titulo,corte_solicitado:dto.corte,corte_efectivo:response.corte,datos:{fuente:response.model,dimensiones:response.dimensions.map(d=>d.label),medidas:response.measures.map(m=>({id:m.id,nombre:m.label,unidad:m.unit,formula:m.formula})),instrumento:query.instrumento,version_pss:query.version_pss,version_pcl:query.version_pcl,grupos:sample.map(r=>({grupo:r.dimensions.map(v=>v.slice(0,140)),medidas:r.values})),totales:total?.rows.filter(r=>!r.suppressed&&(query.model==='sesiones'||r.participants>=5)).map(r=>r.values),cobertura:{grupos_disponibles:rows.length,grupos_enviados:sample.length,muestra:rows.length>12?'Seis mayores y seis menores; no inferir distribución completa':'Todos los grupos disponibles',truncado:response.truncated},advertencias:response.warnings,limitacion:'Los datos provienen de la consulta recalculada en servidor. No sumar tasas, promedios, grupos superpuestos ni cortes históricos. Las recomendaciones se refieren solo a estas medidas.'}};
+  }
+  async snapshot(dto:InterpretarTableroDto):Promise<any> {
+    if(dto.grafica==='personalizada')return this.snapshotPersonalizada(dto);
     if(dto.grafica!=='resumen'&&!CHARTS[dto.tab]?.includes(dto.grafica)) throw new BadRequestException('La gráfica no corresponde a la pestaña seleccionada.');
     const f=dto.filtros||{};
     const common={corte:dto.corte,semestre:f.semestre||undefined,facultad:f.facultad||undefined};

@@ -579,6 +579,7 @@ export const api = {
 };
 
 export interface DashboardAiRequest {
+  consulta?:DmQuery;titulo?:string;
   enfoque?: 'general'|'retencion'|'evolucion'|'comparacion';
   tab: 'evolucion'|'practicas'|'continuidad'|'cumplimiento'; grafica: string; corte: string;
   filtros: { semestre?: string; facultad?: string; intervencion?: string; programa?: number; instrumento?: 'PSS-10'|'PCL-5'; agrupar_por?: 'programa'|'facultad'|'grupo_etario'; vista?: 'practica'|'programa'; momento?: 'INICIAL'|'FINAL'; version_pss?: number; version_pcl?: number; grupo?: string; direccion?: string; seleccion?: string; etapa?: string; estado?: string };

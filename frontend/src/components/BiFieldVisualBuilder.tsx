@@ -3,9 +3,10 @@ import { useMemo, useState } from 'react';
 import type { EChartsCoreOption } from 'echarts';
 import { EChartBox } from './EChartBox';
 import styles from './BiVisualWorkspace.module.css';
+import { BiLivePreview } from './BiLivePreview';
 import { BI_CATEGORY_COLORS, biCategoryColor } from '@/lib/bi-colors';
 
-export type FieldChartType='bar'|'column'|'line'|'area'|'pie'|'donut'|'dots'|'card';
+export type FieldChartType='bar'|'column'|'line'|'area'|'pie'|'donut'|'dots'|'card'|'dumbbell'|'lollipop'|'stackedBar'|'stackedColumn'|'funnel'|'radar'|'heatmap'|'gauge';
 export interface VisualFormat {title:boolean;axes:boolean;axisTitles:boolean;axisLabels:boolean;values:boolean;legend:boolean}
 export interface FieldSpec {fields:string[];type:FieldChartType;format:VisualFormat}
 interface Source {id:string;title:string;family:string;option:EChartsCoreOption|null}
@@ -13,7 +14,7 @@ interface Field {id:string;label:string;unit:string;additive:boolean}
 export interface VisualDataset {category:string;keys:string[];categories:string[];fields:Field[];values:Array<Array<number|null>>;exclusive:boolean}
 export const defaultVisualFormat:VisualFormat={title:true,axes:true,axisTitles:true,axisLabels:true,values:false,legend:true};
 const datasetLabels:Record<string,string>={'evolucion-prepost':'Resultados · puntajes inicial y final','evolucion-distribucion':'Dirección del cambio · porcentajes','continuidad-embudo':'Continuidad · etapas','continuidad-estados':'Continuidad · estados','cumplimiento-momentos':'Evaluaciones · momento y estado','cumplimiento-meta':'Cumplimiento de evaluaciones · KPI-04','intervenciones-ranking':'Intervenciones · reducción de puntaje','intervenciones-meta':'Intervenciones · cumplimiento de meta','intervenciones-dispersion':'Intervenciones · evidencia y reducción'};
-const typeLabels:Record<FieldChartType,string>={bar:'Barras',column:'Columnas',line:'Líneas',area:'Área',pie:'Circular',donut:'Anillo',dots:'Dispersión',card:'Tarjeta'};
+const typeLabels:Record<FieldChartType,string>={bar:'Barras',column:'Columnas',line:'Líneas',area:'Área',pie:'Circular',donut:'Anillo',dots:'Dispersión',card:'Tarjeta',dumbbell:'Pre–Post · puntos conectados',lollipop:'Barras con punto',stackedBar:'Barras apiladas',stackedColumn:'Columnas apiladas',funnel:'Embudo',radar:'Radar',heatmap:'Mapa de calor',gauge:'Medidor'};
 const finite=(value:unknown):number|null=>typeof value==='number'&&Number.isFinite(value)?value:null;
 const numeric=(data:any)=>finite(typeof data==='object'&&data!==null?data.value:data);
 export function datasetFromVisual(source:Source):VisualDataset|null {
@@ -47,7 +48,10 @@ export function compatibleFieldCharts(data:VisualDataset,selected:string[]):Fiel
   const fields=selected.map(id=>data.fields.find(f=>f.id===id));if(!fields.length||fields.some(f=>!f))return [];
   const sameUnit=new Set(fields.map(f=>f!.unit)).size===1;
   const result:FieldChartType[]=sameUnit?['column','bar','line','area']:[];
-  if(fields.length===2)result.push('dots');
+  if(fields.length===2){result.push('dots');if(sameUnit)result.push('dumbbell');}
+  const finiteNonnegative=data.values.every(row=>selected.every(id=>{const value=row[data.fields.findIndex(f=>f.id===id)];return value===null||value>=0;}));
+  if(sameUnit&&fields.length>1){result.push('heatmap');if(finiteNonnegative){if(fields.length>=3)result.push('radar');if(fields.every(f=>f!.additive))result.push('stackedBar','stackedColumn');}}
+  if(fields.length===1){result.push('lollipop');if(data.exclusive&&fields[0]!.additive&&finiteNonnegative)result.push('funnel');if(data.values.length===1&&fields[0]!.unit==='%')result.push('gauge');}
   if(fields.length===1){const index=data.fields.findIndex(f=>f.id===selected[0]);const values=data.values.map(row=>row[index]);
     if(data.exclusive&&fields[0]!.additive&&values.every(v=>v!==null&&v>=0)&&values.some(v=>v!>0))result.push('pie','donut');
     if(data.values.length===1||fields[0]!.additive)result.push('card');
@@ -64,10 +68,28 @@ export function buildFieldChart(data:VisualDataset|null,spec:FieldSpec):EChartsC
     return {graphic:[{type:'text',left:'center',top:'34%',style:{text:total===null?'Sin datos':total.toLocaleString('es-PE',{maximumFractionDigits:2})+(fields[0].unit==='%'?'%':''),fontSize:38,fontWeight:800,fill:'#254b78'}},...(format.values||format.axisTitles?[{type:'text',left:'center',top:'59%',style:{text:fields[0].label,fill:'#64748b',fontSize:12}}]:[])]};
   }
   if(spec.type==='pie'||spec.type==='donut')return {...base,tooltip:{trigger:'item',renderMode:'richText'},series:[{name:fields[0].label,type:'pie',radius:spec.type==='donut'?['42%','68%']:'68%',center:['50%','53%'],label:{show:format.values,formatter:'{b}: {c}'},data:data.values.map((row,i)=>({name:data.categories[i],value:row[indexes[0]],itemStyle:{color:biCategoryColor(data.categories[i])}}))}]};
-  const horizontal=spec.type==='bar';const axis=(name:string,type:string)=>({type,show:format.axes,name:format.axisTitles?name:'',nameLocation:'middle',nameGap:horizontal?30:36,axisLabel:{show:format.axisLabels,color:'#64748b',fontSize:10,width:90,overflow:'truncate'},axisLine:{show:true,lineStyle:{color:'#d5e1ee'}},axisTick:{show:false},splitLine:{show:type==='value',lineStyle:{color:'#edf2f7'}}});
+  const horizontal=spec.type==='bar'||spec.type==='stackedBar';const axis=(name:string,type:string)=>({type,show:format.axes,name:format.axisTitles?name:'',nameLocation:'middle',nameGap:horizontal?30:36,axisLabel:{show:format.axisLabels,color:'#64748b',fontSize:10,width:90,overflow:'truncate'},axisLine:{show:true,lineStyle:{color:'#d5e1ee'}},axisTick:{show:false},splitLine:{show:type==='value',lineStyle:{color:'#edf2f7'}}});
+  if(spec.type==='gauge'){
+    const value=data.values[0]?.[indexes[0]];if(value===null||value===undefined)return null;
+    return {...base,legend:{show:false},series:[{type:'gauge',min:0,max:100,startAngle:210,endAngle:-30,progress:{show:true,width:14,itemStyle:{color:colors[0]}},axisLine:{lineStyle:{width:14,color:[[1,'#e5edf6']]}},axisLabel:{show:format.axisLabels,color:'#64748b'},axisTick:{show:format.axes},splitLine:{show:format.axes},detail:{show:format.values,formatter:'{value}%',fontSize:28,color:'#254b78'},title:{show:format.axisTitles,fontSize:12},data:[{value,name:fields[0].label}]}]};
+  }
+  if(spec.type==='funnel')return {...base,tooltip:{trigger:'item',renderMode:'richText'},legend:{...base.legend,type:'scroll'},series:[{type:'funnel',sort:'none',left:'15%',right:'15%',top:40,bottom:20,gap:4,label:{show:format.values,position:'inside',color:'#fff',formatter:'{b}: {c}'},data:data.values.map((row,i)=>({name:data.categories[i],value:row[indexes[0]],itemStyle:{color:biCategoryColor(data.categories[i])}}))}]};
+  if(spec.type==='radar'){
+    const max=Math.max(1,...data.values.flatMap(row=>indexes.map(i=>row[i]??0)))*1.1;
+    return {...base,tooltip:{trigger:'item',renderMode:'richText'},legend:{...base.legend,type:'scroll'},radar:{center:['50%','55%'],radius:'62%',indicator:fields.map(f=>({name:f.label,max})),axisName:{show:format.axisLabels,color:'#52677e'},splitArea:{show:false},axisLine:{show:format.axes}},series:[{type:'radar',label:{show:format.values},data:data.values.slice(0,12).map((row,i)=>({name:data.categories[i],value:indexes.map(index=>row[index]),areaStyle:{opacity:.04}}))}]};
+  }
+  if(spec.type==='heatmap'){
+    const nums=data.values.flatMap(row=>indexes.map(i=>row[i])).filter((v):v is number=>v!==null);if(!nums.length)return null;
+    return {...base,legend:{show:false},tooltip:{trigger:'item',renderMode:'richText'},grid:{left:12,right:20,top:20,bottom:70,containLabel:true},xAxis:{...axis('Medidas','category'),data:fields.map(f=>f.label)},yAxis:{...axis(data.category,'category'),data:data.categories},visualMap:{min:Math.min(0,...nums),max:Math.max(1,...nums),calculable:false,orient:'horizontal',left:'center',bottom:4,inRange:{color:['#dbeafe','#0e7490','#7c3aed']}},series:[{type:'heatmap',label:{show:format.values},data:data.values.flatMap((row,y)=>indexes.flatMap((index,x)=>row[index]===null?[]:[[x,y,row[index]]]))}]};
+  }
+  if(spec.type==='dumbbell'||spec.type==='lollipop'){
+    const pair=spec.type==='dumbbell';
+    const points=(j:number)=>({name:fields[j].label,type:'scatter',symbolSize:12,itemStyle:{color:colors[j]},label:{show:format.values,position:j===0?'right':'left',fontSize:10,formatter:(p:any)=>String(p.value[0])},data:data.values.map((row,i)=>({name:data.categories[i],value:[row[indexes[j]],i]}))});
+    return {...base,tooltip:{trigger:'item',renderMode:'richText'},xAxis:axis(fields[0].unit==='pts'?'Puntaje (pts)':fields[0].unit,'value'),yAxis:{...axis(data.category,'category'),inverse:true,data:data.categories},series:[{name:'Conexión',type:'custom',silent:true,tooltip:{show:false},data:data.values.map((row,i)=>[i,pair?row[indexes[0]]:0,row[indexes[pair?1:0]]]),renderItem:(_:any,api:any)=>{if(api.value(1)===null||api.value(2)===null)return;const a=api.coord([api.value(1),api.value(0)]),b=api.coord([api.value(2),api.value(0)]);return {type:'line',shape:{x1:a[0],y1:a[1],x2:b[0],y2:b[1]},style:{stroke:'#94abc4',lineWidth:3}};}},points(0),...(pair?[points(1)]:[])]};
+  }
   if(spec.type==='dots')return {...base,tooltip:{trigger:'item',renderMode:'richText'},xAxis:axis(fields[0].label,'value'),yAxis:axis(fields[1].label,'value'),series:[{name:fields.map(f=>f.label).join(' / '),type:'scatter',symbolSize:13,label:{show:format.values,position:'top',formatter:(p:any)=>p.value.join(' / ')},data:data.values.map((row,i)=>({name:data.categories[i],value:indexes.map(index=>row[index]),itemStyle:{color:biCategoryColor(data.categories[i])}}))}]};
   const categorical={...axis(data.category,'category'),data:data.categories,inverse:horizontal};const values=axis(fields[0].unit==='pts'?'Puntaje (pts)':fields[0].unit==='%'?'Porcentaje (%)':'Cantidad','value');
-  return {...base,xAxis:horizontal?values:categorical,yAxis:horizontal?categorical:values,series:fields.map((field,j)=>({name:field.label,itemStyle:{color:colors[j%colors.length]},lineStyle:{color:fields.length===1?biCategoryColor(field.label):colors[j%colors.length]},type:spec.type==='line'||spec.type==='area'?'line':'bar',smooth:false,barMaxWidth:36,connectNulls:false,areaStyle:spec.type==='area'?{opacity:.12}:undefined,label:{show:format.values,position:horizontal?'right':'top',fontSize:10},data:data.values.map((row,i)=>({name:data.categories[i],value:row[indexes[j]],itemStyle:{color:fields.length===1?biCategoryColor(data.categories[i]):colors[j%colors.length]}}))}))};
+  return {...base,xAxis:horizontal?values:categorical,yAxis:horizontal?categorical:values,series:fields.map((field,j)=>({name:field.label,stack:spec.type==='stackedBar'||spec.type==='stackedColumn'?'selected-measures':undefined,itemStyle:{color:colors[j%colors.length]},lineStyle:{color:fields.length===1?biCategoryColor(field.label):colors[j%colors.length]},type:spec.type==='line'||spec.type==='area'?'line':'bar',smooth:false,barMaxWidth:36,connectNulls:false,areaStyle:spec.type==='area'?{opacity:.12}:undefined,label:{show:format.values,position:horizontal?'right':'top',fontSize:10},data:data.values.map((row,i)=>({name:data.categories[i],value:row[indexes[j]],itemStyle:{color:fields.length===1?biCategoryColor(data.categories[i]):colors[j%colors.length]}}))}))};
 }
 
 export function FieldVisualForm({sources,initial,onSave,onCancel}:{sources:Source[];initial?:{sourceId:string;title:string;fields?:string[];type:string;format?:VisualFormat};onSave:(draft:{sourceId:string;title:string}&FieldSpec)=>void;onCancel:()=>void}) {
@@ -84,6 +106,6 @@ export function FieldVisualForm({sources,initial,onSave,onCancel}:{sources:Sourc
     <fieldset><legend>4. Formato</legend><div className={styles.fieldChecks}>{(Object.entries({title:'Mostrar título de la gráfica',axes:'Mostrar ejes',axisTitles:'Títulos de los ejes',axisLabels:'Etiquetas de los ejes',values:'Etiquetas de valor',legend:'Mostrar leyenda'}) as Array<[keyof VisualFormat,string]>).map(([key,label])=><label key={key}><input type="checkbox" name={key} checked={format[key]} disabled={['axes','axisTitles','axisLabels'].includes(key)&&['pie','donut','card'].includes(validType||'')} onChange={event=>setFormat(previous=>({...previous,[key]:event.target.checked}))}/><span>{label}</span></label>)}</div></fieldset>
 
     <p role="alert">{error}</p><div className={styles.formActions}><button type="button" onClick={onCancel}>Cancelar</button><button type="submit">{initial?'Guardar cambios':'Crear gráfica'}</button></div>
-    </div><aside className={styles.dmPreviewPane} aria-label="Vista previa de la gráfica">    {preview&&<div className={styles.preview}><p>Vista previa</p>{format.title&&<strong>{title||'Nombre de la gráfica'}</strong>}<EChartBox option={preview} height={310} ariaLabel="Vista previa de la nueva gráfica"/></div>}{!preview&&<p className={styles.note}>Selecciona campos y un tipo de gráfico para ver la vista previa.</p>}</aside>
+    </div><BiLivePreview><aside className={styles.dmPreviewPane} aria-label="Vista previa de la gráfica">    {preview&&<div className={styles.preview}><p>Vista previa</p>{format.title&&<strong>{title||'Nombre de la gráfica'}</strong>}<EChartBox option={preview} height={310} ariaLabel="Vista previa de la nueva gráfica"/></div>}{!preview&&<p className={styles.note}>Selecciona campos y un tipo de gráfico para ver la vista previa.</p>}</aside></BiLivePreview>
   </form>;
 }

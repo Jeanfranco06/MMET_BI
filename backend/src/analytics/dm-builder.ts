@@ -19,6 +19,10 @@ const joins='JOIN dm.dimtiempo tc ON tc.sk_tiempo=h.sk_tiempo_corte JOIN dm.dime
 const instrumentJoins='JOIN dm.diminstrumento i ON i.sk_instrumento=h.sk_instrumento JOIN dm.dimeventoindice ev ON ev.sk_evento_indice=h.sk_evento_indice';
 export const DM_MODELS:Model[]=[
  {id:'continuidad',label:'Continuidad y asistencia',table:'hechocontinuidad',grain:'Un estudiante en un programa a una fecha de corte.',dimensions:[...common,...time,dim('estado_continuidad','Estado de continuidad','DimEstadoContinuidad','ec.nombre_estado')],joins:joins+' JOIN dm.dimestadocontinuidad ec ON ec.sk_estado_continuidad=h.sk_estado_continuidad',instrument:false,measures:[
+ metric('en_riesgo','Estudiantes en riesgo','casos',"COUNT(estado = EN_RIESGO)","COALESCE(SUM(CASE WHEN ec.codigo_estado='EN_RIESGO' THEN 1 ELSE 0 END),0)"),
+ metric('abandono','Abandonos','casos',"COUNT(estado = ABANDONO)","COALESCE(SUM(CASE WHEN ec.codigo_estado='ABANDONO' THEN 1 ELSE 0 END),0)"),
+ metric('retirados','Retiros','casos',"COUNT(estado = RETIRADO)","COALESCE(SUM(CASE WHEN ec.codigo_estado='RETIRADO' THEN 1 ELSE 0 END),0)"),
+ metric('salidas','Abandonos y retiros (total)','casos',"COUNT(estado IN ABANDONO, RETIRADO)","COALESCE(SUM(CASE WHEN ec.codigo_estado IN ('ABANDONO','RETIRADO') THEN 1 ELSE 0 END),0)"),
  metric('inscripciones','Inscripciones','casos','COUNT(*)','COUNT(*)'),metric('estudiantes','Estudiantes distintos','personas','COUNT(DISTINCT estudiante)','COUNT(DISTINCT e.id_estudiante)',false),
  metric('evaluables','Estudiantes evaluables','casos','SUM(esevaluable)',sum('esevaluable')),metric('continuan','Estudiantes que continúan','casos','SUM(continua)',sum('continua')),
  metric('tasa_continuidad','Tasa de continuidad','%','100 × SUM(continua) / SUM(esevaluable)',pct('continua','esevaluable'),false,false,80),
@@ -32,6 +36,14 @@ export const DM_MODELS:Model[]=[
  metric('reduccion_pct','Reducción porcentual','%','100 × SUM(puntosreduccion) / SUM(sumainicial)',pct('puntosreduccion','sumainicial'),false,true),metric('disminuyeron','Pares con disminución','pares','SUM(esreduccion)',sum('esreduccion')),metric('sin_cambio','Pares sin cambio','pares','SUM(essincambio)',sum('essincambio')),metric('aumentaron','Pares con incremento','pares','SUM(esincremento)',sum('esincremento')),metric('cumplen_meta','Pares que cumplen meta individual','pares','SUM(cumplemetaindividual)',sum('cumplemetaindividual')),metric('tasa_meta_individual','Cumplimiento de meta individual','%','100 × SUM(cumplemetaindividual) / SUM(paresvalidos)',pct('cumplemetaindividual','paresvalidos'),false,true)]},
  {id:'sesiones',label:'Sesiones realizadas por corte',table:'resumensesionescorte',grain:'Un resumen global por fecha de corte. No tiene facultad, programa ni estudiante.',dimensions:time,joins:'JOIN dm.dimtiempo tc ON tc.sk_tiempo=h.sk_tiempo_corte',instrument:false,measures:[metric('sesiones_realizadas','Sesiones realizadas','sesiones','SUM(sesiones_realizadas)',sum('sesiones_realizadas'))]},
 ];
+// Semantic grouping over the existing results fact; no additional database table.
+DM_MODELS.push({...DM_MODELS.find(m=>m.id==='resultados')!,id:'intervenciones',label:'Efectividad por grupos de intervención',grain:'Grupos de intervención con al menos cinco pares por instrumento y versión.',dimensions:[...common,...instruments],measures:[
+ metric('tasa_meta_grupos','KPI-05 · Grupos que cumplen meta','%','100 × grupos que cumplen meta / grupos evaluables','100.0 * COUNT(*) FILTER (WHERE reduccion>=meta) / NULLIF(COUNT(*),0)',false,true,80),
+ metric('grupos_evaluables','Grupos evaluables','grupos','COUNT(grupos con cinco o más pares)','COUNT(*)',false,true),
+ metric('grupos_cumplen_meta','Grupos que cumplen meta','grupos','COUNT(reducción promedio del grupo >= meta operativa)','COUNT(*) FILTER (WHERE reduccion>=meta)',false,true),
+ metric('meta_operativa','Meta operativa de reducción','pts','Meta del instrumento y versión seleccionados','MAX(meta)',false,true),
+ metric('mejor_reduccion','Mayor reducción promedio de un grupo','pts','MAX(reducción promedio entre grupos evaluables)','MAX(reduccion)',false,true)
+]});
 export class DmFilterDto { @IsString() @MaxLength(40) dimension!:string; @IsString() @MaxLength(180) value!:string }
 export class DmQueryDto {
  @IsString() @MaxLength(30) model!:string;
@@ -82,7 +94,13 @@ export class DmBuilderService {
   const denominator=model.id==='continuidad'?sum('esevaluable'):model.id==='evaluaciones'?sum('eselegible'):model.id==='resultados'?sum('paresvalidos'):'COUNT(*)';
   const group=dimensions.length?' GROUP BY '+dimensions.map((_,i)=>i+1).join(','):'';
   const order=dimensions.length?' ORDER BY '+dimensions.map((_,i)=>i+1).join(','):'';
-  const sql=`SELECT ${[...columns,...aggregates,`${model.id==='sesiones'?'COUNT(*)':'COUNT(DISTINCT e.id_estudiante)'} AS participants`,`${denominator} AS denominator`].join(',')} ${from} WHERE ${where.join(' AND ')}${group}${order} LIMIT 501`;
+  let sql=`SELECT ${[...columns,...aggregates,`${model.id==='sesiones'?'COUNT(*)':'COUNT(DISTINCT e.id_estudiante)'} AS participants`,`${denominator} AS denominator`].join(',')} ${from} WHERE ${where.join(' AND ')}${group}${order} LIMIT 501`;
+  if(model.id==='intervenciones'){
+   const groupDimensions=dimensions.map(d=>d.sql);
+   const outerDimensions=dimensions.map((_,i)=>'d'+i);
+   const inner=`SELECT ${[...columns,'p.codigo_intervencion','i.sk_instrumento','i.meta_reduccion_operativa AS meta',sum('puntosreduccion')+'::numeric / NULLIF('+sum('paresvalidos')+',0) AS reduccion','COUNT(DISTINCT e.id_estudiante) AS participants'].join(',')} ${from} WHERE ${where.join(' AND ')} GROUP BY ${[...groupDimensions,'p.codigo_intervencion','i.sk_instrumento','i.meta_reduccion_operativa'].join(',')} HAVING ${sum('paresvalidos')}>=5`;
+   sql=`WITH grupos AS (${inner}) SELECT ${[...outerDimensions,...aggregates,'COALESCE(MAX(participants),0) AS participants','0 AS denominator'].join(',')} FROM grupos${outerDimensions.length?' GROUP BY '+outerDimensions.join(','):''}${outerDimensions.length?' ORDER BY '+outerDimensions.join(','):''} LIMIT 501`;
+  }
   const raw=cut.sinCorteDisponible?[]:await this.db.queryDm<Record<string,any>>(sql,params);
   const rows=raw.slice(0,500).map(row=>{const n=Number(row.participants||0);const smallDenominator=Number(row.denominator)>0&&Number(row.denominator)<5;const suppressed=model.id!=='sesiones'&&((n>0&&n<5)||smallDenominator);return {dimensions:dimensions.map((_,i)=>String(row['d'+i])),values:Object.fromEntries(measures.map((m,i)=>[m.id,suppressed?null:row['m'+i]===null?null:Number(row['m'+i])])),suppressed,participants:n};});
   const warnings:string[]=[];
