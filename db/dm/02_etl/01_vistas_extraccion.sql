@@ -1,3 +1,12 @@
+-- ============================================================================
+-- ARCHIVO: db/dm/02_etl/01_vistas_extraccion.sql
+-- PROPÓSITO: Etapa 1 del ETL (Calendario + Staging desde JSONB).
+--   1. dm.cargar_calendario: genera días en DimTiempo (2000-01-01 hasta +2 años).
+--   2. dm.preparar_fuentes: convierte el snapshot JSONB enviado por Node.js en
+--      16 tablas temporales tipadas (pg_temp.src_*) con índices y estadísticas.
+--      (Cuando se usa postgres_fdw, dm.preparar_fuentes_fdw() cumple este mismo rol.)
+-- ============================================================================
+
 -- Calendario conformado: fechas diarias para consultas y cortes históricos.
 CREATE OR REPLACE FUNCTION dm.cargar_calendario(p_corte DATE) RETURNS VOID
 LANGUAGE SQL AS $$

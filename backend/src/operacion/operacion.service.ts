@@ -1255,8 +1255,8 @@ FROM anterior a LEFT JOIN actualizada u USING(id_asignacion)
     return {ejecuciones,incidencias,id_ejecucion_seleccionada:selected};
   }
 
-  async ejecutarEtl(fechaCorte?: string) {
-    return this.etl.run(fechaCorte || '2026-11-23');
+  async ejecutarEtl(fechaCorte?: string, soloActivos = true) {
+    return this.etl.run(fechaCorte || '2026-11-23', { soloActivos });
   }
 
   async registrarResultado(dto: RegistrarResultadoDto) {

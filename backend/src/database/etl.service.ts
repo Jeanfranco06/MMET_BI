@@ -6,10 +6,11 @@ import { ETL_SOURCE_COLUMNS } from './etl-snapshot';
 export class EtlService {
   constructor(private readonly db: DatabaseService) {}
 
-  async run(cut: string) {
+  async run(cut: string, options?: { soloActivos?: boolean }) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(cut) || !Number.isFinite(Date.parse(cut)) || new Date(cut).toISOString().slice(0, 10) !== cut)
       throw new BadRequestException('Fecha de corte inválida.');
 
+    const soloActivos = Boolean(options?.soloActivos);
     const transport = process.env.ETL_TRANSPORT || 'snapshot';
     if (!['snapshot','fdw'].includes(transport)) throw new BadRequestException('ETL_TRANSPORT debe ser snapshot o fdw.');
     if (transport === 'fdw') {
@@ -21,7 +22,7 @@ export class EtlService {
         if (required.some(name => !existing.rows.some(row => row.foreign_table_name === name)))
           throw new BadRequestException('FDW incompleto: configure todas las tablas y permisos antes de activar ETL_TRANSPORT=fdw.');
         for (const name of required) await target.client.query('SELECT 1 FROM stg_oltp.'+name+' LIMIT 0');
-        const id = (await target.client.query('SELECT dm.ejecutar_etl_fdw($1::date) AS id',[cut])).rows[0].id;
+        const id = (await target.client.query('SELECT dm.ejecutar_etl_fdw($1::date, $2::boolean) AS id', [cut, soloActivos])).rows[0].id;
         const logs = await target.client.query('SELECT * FROM dm.etl_log_ejecuciones WHERE id_ejecucion_etl=$1',[id]);
         const incidents = await target.client.query('SELECT * FROM dm.etl_incidencias_calidad WHERE id_ejecucion_etl=$1',[id]);
         await target.commit();

@@ -13,7 +13,7 @@ const {pool}=require('./connection.cjs');
     const {DatabaseService}=require('../dist/database/database.service');
     const {EtlService}=require('../dist/database/etl.service');
     const db=new DatabaseService(new ConfigService());await db.onModuleInit();
-    try{console.log(JSON.stringify(await new EtlService(db).run(process.argv[3]||new Date().toLocaleDateString('en-CA',{timeZone:'America/Lima'})),null,2));}
+    try{console.log(JSON.stringify(await new EtlService(db).run(process.argv[3]||new Date().toLocaleDateString('en-CA',{timeZone:'America/Lima'}),{soloActivos:process.argv[4]==='rapido'}),null,2));}
     finally{await db.onModuleDestroy();}
   } else throw Error('Uso: db.cjs init | seed | forms | verify | etl [AAAA-MM-DD]');
 })().catch(e=>{console.error(e.message);process.exitCode=1;});
