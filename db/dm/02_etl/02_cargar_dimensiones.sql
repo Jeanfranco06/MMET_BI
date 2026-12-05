@@ -2,10 +2,10 @@
 -- ARCHIVO: db/dm/02_etl/02_cargar_dimensiones.sql
 -- PROPÓSITO: Etapa 2 del ETL. Carga de las 9 dimensiones en orden (SCD Tipo 1
 --            mediante MERGE) y la tabla puente Programa-Práctica.
---   - Dimensiones 2–6: provienen de OLTP (Estudiante, Programa, Práctica,
---     Instrumento, Evento Índice).
---   - Dimensiones 1, 7, 8, 9: catálogos/calendario conformados propios del DM
---     (Tiempo, EstadoContinuidad, Momento, EstadoEvaluacion).
+--   - Dimensiones 2–6 y 8: provienen de OLTP (Estudiante, Programa, Práctica,
+--     Instrumento, Evento Índice y Momento).
+--   - Dimensiones 1, 7 y 9: catálogos/calendario conformados propios del DM
+--     (Tiempo, EstadoContinuidad y EstadoEvaluacion).
 -- ============================================================================
 
 -- Filas centinela iniciales (-1: No aplica / Pendiente). Se ejecuta al instalar el DM.
@@ -232,25 +232,26 @@ BEGIN
     ('RETIRADO',     'Retirado',     1::smallint, 4::smallint),
     ('RETIRADO',     'Retirado',     0::smallint, 5::smallint),
     ('NO_EVALUABLE', 'No evaluable', 0::smallint, 6::smallint)
-  ) AS oltp(codigo_estado, nombre_estado, esevaluable, orden_visual)
-  ON dim.codigo_estado = oltp.codigo_estado AND dim.esevaluable = oltp.esevaluable
+  ) AS catalogo(codigo_estado, nombre_estado, esevaluable, orden_visual)
+  ON dim.codigo_estado = catalogo.codigo_estado AND dim.esevaluable = catalogo.esevaluable
   WHEN MATCHED AND (
-    dim.nombre_estado IS DISTINCT FROM oltp.nombre_estado OR
-    dim.orden_visual IS DISTINCT FROM oltp.orden_visual
+    dim.nombre_estado IS DISTINCT FROM catalogo.nombre_estado OR
+    dim.orden_visual IS DISTINCT FROM catalogo.orden_visual
   ) THEN
     UPDATE SET
-      nombre_estado = oltp.nombre_estado,
-      orden_visual = oltp.orden_visual
+      nombre_estado = catalogo.nombre_estado,
+      orden_visual = catalogo.orden_visual
   WHEN NOT MATCHED THEN
     INSERT (codigo_estado, nombre_estado, esevaluable, orden_visual)
-    VALUES (oltp.codigo_estado, oltp.nombre_estado, oltp.esevaluable, oltp.orden_visual);
+    VALUES (catalogo.codigo_estado, catalogo.nombre_estado, catalogo.esevaluable, catalogo.orden_visual);
 
-  -- 8. DimMomento (catálogo conformado de momentos de evaluación)
+  -- 8. DimMomento: códigos presentes en las oportunidades de evaluación del OLTP.
+  -- Conserva filas existentes aunque un snapshot vacío o parcial no las incluya.
   MERGE INTO dm.dimmomento AS dim
-  USING (VALUES
-    ('INICIAL', 'Inicial'),
-    ('FINAL',   'Final')
-  ) AS oltp(codigo_momento, nombre_momento)
+  USING (
+    SELECT DISTINCT momento AS codigo_momento, INITCAP(momento) AS nombre_momento
+    FROM pg_temp.src_oportunidades_evaluacion
+  ) AS oltp
   ON dim.codigo_momento = oltp.codigo_momento
   WHEN MATCHED AND dim.nombre_momento IS DISTINCT FROM oltp.nombre_momento THEN
     UPDATE SET nombre_momento = oltp.nombre_momento
@@ -265,11 +266,11 @@ BEGIN
     ('COMPLETADA_TARDIA',     'Tardía'),
     ('PENDIENTE_EN_VENTANA',  'Pendiente'),
     ('VENCIDA',               'Vencida')
-  ) AS oltp(codigo_estado, nombre_estado)
-  ON dim.codigo_estado = oltp.codigo_estado
-  WHEN MATCHED AND dim.nombre_estado IS DISTINCT FROM oltp.nombre_estado THEN
-    UPDATE SET nombre_estado = oltp.nombre_estado
+  ) AS catalogo(codigo_estado, nombre_estado)
+  ON dim.codigo_estado = catalogo.codigo_estado
+  WHEN MATCHED AND dim.nombre_estado IS DISTINCT FROM catalogo.nombre_estado THEN
+    UPDATE SET nombre_estado = catalogo.nombre_estado
   WHEN NOT MATCHED THEN
     INSERT (codigo_estado, nombre_estado)
-    VALUES (oltp.codigo_estado, oltp.nombre_estado);
+    VALUES (catalogo.codigo_estado, catalogo.nombre_estado);
 END $$;

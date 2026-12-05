@@ -17,6 +17,7 @@ export class EtlService {
     const transport = process.env.ETL_TRANSPORT || 'snapshot';
     if (!['snapshot','fdw'].includes(transport)) throw new BadRequestException('ETL_TRANSPORT debe ser snapshot o fdw.');
     if (transport === 'fdw') {
+      const partial = soloActivos && process.env.ETL_FDW_SOLO_ACTIVOS !== 'false';
       const target = await this.db.beginDmTransaction();
       try {
         const required = Object.keys(ETL_SOURCE_COLUMNS);
@@ -24,12 +25,12 @@ export class EtlService {
           "SELECT foreign_table_name FROM information_schema.foreign_tables WHERE foreign_table_schema='stg_oltp'");
         if (required.some(name => !existing.rows.some(row => row.foreign_table_name === name)))
           throw new BadRequestException('FDW incompleto: configure todas las tablas y permisos antes de activar ETL_TRANSPORT=fdw.');
-        for (const name of required) await target.client.query('SELECT 1 FROM stg_oltp.'+name+' LIMIT 0');
-        const id = (await target.client.query('SELECT dm.ejecutar_etl_fdw($1::date, $2::boolean) AS id', [cut, soloActivos])).rows[0].id;
+        const id = (await target.client.query('SELECT dm.ejecutar_etl_fdw($1::date, $2::boolean) AS id', [cut, partial])).rows[0].id;
         const logs = await target.client.query('SELECT * FROM dm.etl_log_ejecuciones WHERE id_ejecucion_etl=$1',[id]);
-        const incidents = await target.client.query('SELECT * FROM dm.etl_incidencias_calidad WHERE id_ejecucion_etl=$1',[id]);
+        const incidents = await target.client.query('SELECT * FROM dm.etl_incidencias_calidad WHERE id_ejecucion_etl=$1 ORDER BY id_incidencia',[id]);
         await target.commit();
         if (logs.rows[0].estado !== 'EXITOSO') throw new BadRequestException(logs.rows[0].mensaje);
+        this.logger.log(`FDW ${cut}: ${partial ? 'solo programas activos' : 'carga completa'}; total ${Date.now() - started} ms.`);
         return {ok:true,ejecucion:logs.rows[0],incidencias:incidents.rows};
       } catch(error) {await target.rollback();throw error;}
     }
