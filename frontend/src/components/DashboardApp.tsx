@@ -29,6 +29,7 @@ import { NotificationProvider } from './NotificationProvider';
 import { InstrumentVersionProvider } from './InstrumentVersionSettings';
 import { AdminUserMenu } from './AdminUserMenu';
 import { LoginScreen } from './LoginScreen';
+import { ConnectionIndicator, useConnectionStatus } from './ConnectionIndicator';
 import { ResumenEjecutivoView } from './ResumenEjecutivoView';
 import { TableroVisualView } from './TableroVisualView';
 import { EvolucionReport } from './EvolucionReport';
@@ -186,6 +187,7 @@ function readSeccionFromUrl(): SeccionId {
 }
 
 export function DashboardApp() {
+  const connectionStatus = useConnectionStatus();
   const [authState, setAuthState] = useState<'checking' | 'signed-out' | 'signed-in'>('checking');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginBusy, setLoginBusy] = useState(false);
@@ -338,7 +340,12 @@ export function DashboardApp() {
 
   if (authState === 'checking') {
     return (
-      <div className="min-h-dvh grid place-items-center w-full bg-blue-50/40"><SectionLoader label="Verificando tu sesión" /></div>
+      <div className="min-h-dvh grid place-items-center w-full bg-blue-50/40">
+        <div className="grid justify-items-center gap-3 p-4">
+          <SectionLoader label="Verificando tu sesión" />
+          <ConnectionIndicator status={connectionStatus} />
+        </div>
+      </div>
     );
   }
 
@@ -349,6 +356,7 @@ export function DashboardApp() {
         busy={loginBusy}
         error={loginError}
         onSubmit={handleLogin}
+        connectionIndicator={<ConnectionIndicator status={connectionStatus} />}
       />
     );
   }
@@ -551,6 +559,9 @@ export function DashboardApp() {
             </div>
           </div>
 
+          <div className="flex pb-3">
+            <ConnectionIndicator status={connectionStatus} />
+          </div>
         </header>
 
         {/* Main Content Canvas */}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, UserRound } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import styles from './LoginScreen.module.css';
@@ -9,10 +9,11 @@ interface LoginScreenProps {
   checking: boolean;
   busy: boolean;
   error: string | null;
+  connectionIndicator: ReactNode;
   onSubmit: (username: string, password: string) => Promise<void>;
 }
 
-export function LoginScreen({ checking, busy, error, onSubmit }: LoginScreenProps) {
+export function LoginScreen({ checking, busy, error, onSubmit, connectionIndicator }: LoginScreenProps) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -71,6 +72,7 @@ export function LoginScreen({ checking, busy, error, onSubmit }: LoginScreenProp
           </div>
           <h1 id="login-title" className={styles.title}>Iniciar sesión<span>.</span></h1>
           <p id="login-description" className={styles.description}>Ingresa a tu espacio de bienestar universitario.</p>
+          {connectionIndicator}
 
           {checking ? (
             <div role="status" className={styles.checking}>

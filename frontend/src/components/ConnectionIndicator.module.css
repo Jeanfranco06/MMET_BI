@@ -1,0 +1,66 @@
+.indicator {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem 1rem;
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  padding: 0.625rem 0.75rem 0.625rem 0.875rem;
+  border: 1px solid var(--connection-border);
+  border-inline-start: 3px solid var(--connection-accent);
+  border-radius: 1rem;
+  background: var(--connection-background);
+  color: var(--connection-text);
+}
+
+.summary, .state {
+  display: flex;
+  align-items: center;
+}
+
+.summary { gap: 0.625rem; }
+.summaryText { min-inline-size: 0; }
+.sourceIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border: 1px solid var(--connection-border);
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 52%);
+}
+
+.profile { display: block; font-size: 0.875rem; line-height: 1.2; }
+.state { gap: 0.3rem; margin-block-start: 0.2rem; font-size: 0.75rem; line-height: 1.25; }
+.state svg { flex: none; }
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  flex: 1 1 9rem;
+  margin: 0;
+  border: 1px solid var(--connection-border);
+  border-radius: 0.65rem;
+  background: rgb(255 255 255 / 52%);
+}
+
+.metric { padding: 0.3rem 0.55rem; }
+.metric + .metric { border-inline-start: 1px solid var(--connection-border); }
+.metric dt { font-size: 0.6875rem; font-weight: 600; line-height: 1.15; }
+.metric dd {
+  margin: 0.15rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.metric dd span { font-size: 0.6875rem; }
+
+.good { --connection-background: #e6f8ef; --connection-border: #9bd9bb; --connection-text: #09563c; --connection-accent: #12845a; }
+.slow { --connection-background: #fff5db; --connection-border: #eed28a; --connection-text: #783a0e; --connection-accent: #a8620b; }
+.bad { --connection-background: #fff0f2; --connection-border: #f2b1bf; --connection-text: #921c38; --connection-accent: #be3150; }
+.neutral { --connection-background: #f1f5f9; --connection-border: #cbd5e1; --connection-text: #334155; --connection-accent: #64748b; }

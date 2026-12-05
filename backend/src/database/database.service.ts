@@ -2,6 +2,15 @@ import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { Pool, PoolClient, types } from 'pg';
 import { readFileSync } from 'fs';
+import { performance } from 'node:perf_hooks';
+
+type DatabaseProbe = { status: 'available' | 'unavailable'; responseMs: number | null };
+type ConnectionStatus = {
+    mode: 'local' | 'oci' | 'unknown';
+    oltp: DatabaseProbe;
+    dm: DatabaseProbe;
+    checkedAt: string;
+};
 // IDs and counts are numbers in the existing HTTP contract. Fail rather than round large IDs.
 types.setTypeParser(20, value => { const n = Number(value); if (!Number.isSafeInteger(n))
     throw new Error('ID fuera del rango seguro de JavaScript.'); return n; });
@@ -68,6 +77,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     private readonly logger = new Logger(DatabaseService.name);
     private pool: Pool;
     private dmPool: Pool;
+    private oltpProbePool: Pool;
+    private dmProbePool: Pool;
+    private statusRequest?: Promise<ConnectionStatus>;
+    private lastStatus?: { value: ConnectionStatus; expiresAt: number };
     constructor(private readonly config: ConfigService) { }
     // CONEXIONES: crea un pool pg independiente según OLTP_PG_* o DM_PG_*.
     // El destino depende del perfil cargado: .env local o variables del perfil .env.oci.local.
@@ -75,7 +88,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     // Este método no abre el túnel SSH: debe estar activo antes de conectar.
     // *_PG_SSL=true activa TLS. verify-full valida certificado/nombre; require cifra sin validarlos.
     // El código solo admite require con SSL activo y HOST=127.0.0.1; no verifica que exista un túnel.
-    private createPool(prefix: 'OLTP' | 'DM') {
+    private createPool(prefix: 'OLTP' | 'DM', probe = false) {
         const get = (key: string, fallback?: string) => this.config.get<string>(`${prefix}_PG_${key}`) || fallback;
         const tls = get('SSL', 'false') === 'true';
         const mode = get('SSL_MODE', 'verify-full');
@@ -84,6 +97,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         if (mode === 'require' && (!tls || get('HOST') !== '127.0.0.1'))
             throw new Error(`${prefix}: el modo require solo se permite por el túnel local con SSL activo.`);
         const pool = new Pool({ host: get('HOST', '127.0.0.1'), port: Number(get('PORT', '5432')), database: get('DATABASE', prefix === 'OLTP' ? 'mmet_bi_oltp' : 'mmet_bi_dm'), user: get('USER', 'postgres'), password: get('PASSWORD'), options: '-c timezone=America/Lima', max: 5, connectionTimeoutMillis: 10000, idleTimeoutMillis: 30000,
+            ...(probe ? { max: 1, connectionTimeoutMillis: 1500, query_timeout: 1500, statement_timeout: 1400 } : {}),
             ssl: tls ? { rejectUnauthorized: mode === 'verify-full', ...(get('CA_FILE') ? { ca: readFileSync(get('CA_FILE')!, 'utf8') } : {}), ...(get('SERVERNAME') ? { servername: get('SERVERNAME') } : {}) } : false });
         pool.on('error', error => this.logger.error(`Conexión PostgreSQL ${prefix}: ${error.message}`));
         return pool;
@@ -96,6 +110,8 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             const [oltp, dm] = await Promise.all([this.pool.query('SELECT current_database() AS name'), this.dmPool.query('SELECT current_database() AS name')]);
             if (oltp.rows[0].name === dm.rows[0].name && this.config.get('OLTP_PG_HOST') === this.config.get('DM_PG_HOST') && this.config.get('OLTP_PG_PORT') === this.config.get('DM_PG_PORT'))
                 throw new Error('OLTP y Data Mart deben ser bases independientes.');
+            this.oltpProbePool = this.createPool('OLTP', true);
+            this.dmProbePool = this.createPool('DM', true);
             this.logger.log('Conectado a las dos bases PostgreSQL: OLTP y Data Mart.');
         }
         catch (error) {
@@ -103,7 +119,34 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
             throw error;
         }
     }
-    async onModuleDestroy() { await Promise.all([this.pool?.end(), this.dmPool?.end()]); }
+    async onModuleDestroy() {
+        await Promise.all([this.pool?.end(), this.dmPool?.end(), this.oltpProbePool?.end(), this.dmProbePool?.end()]);
+    }
+
+    private async probe(pool: Pool): Promise<DatabaseProbe> {
+        const started = performance.now();
+        try {
+            await pool.query('SELECT 1');
+            return { status: 'available', responseMs: Math.max(1, Math.round(performance.now() - started)) };
+        } catch {
+            return { status: 'unavailable', responseMs: null };
+        }
+    }
+
+    getConnectionStatus(): Promise<ConnectionStatus> {
+        if (this.lastStatus && performance.now() < this.lastStatus.expiresAt)
+            return Promise.resolve(this.lastStatus.value);
+        if (this.statusRequest) return this.statusRequest;
+        const configured = this.config.get<string>('DB_CONNECTION_MODE');
+        const mode = configured === 'oci' || configured === 'local' ? configured : 'unknown';
+        this.statusRequest = Promise.all([this.probe(this.oltpProbePool), this.probe(this.dmProbePool)])
+            .then(([oltp, dm]) => {
+                const value: ConnectionStatus = { mode, oltp, dm, checkedAt: new Date().toISOString() };
+                this.lastStatus = { value, expiresAt: performance.now() + 10_000 };
+                return value;
+            }).finally(() => { this.statusRequest = undefined; });
+        return this.statusRequest;
+    }
     async query<T = any>(sql: string, params: Record<string, any> = {}): Promise<T[]> { return normalizeRows((await this.pool.query(bindParameters(sql, params))).rows); }
     async queryDm<T = any>(sql: string, params: Record<string, any> = {}): Promise<T[]> { return normalizeRows((await this.dmPool.query(bindParameters(sql, params))).rows); }
     // ORIGEN: reserva una conexión OLTP y abre BEGIN. EtlService establece después el aislamiento.

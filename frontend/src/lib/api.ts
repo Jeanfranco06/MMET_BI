@@ -1,5 +1,21 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
+type DatabaseProbe = { status: 'available' | 'unavailable'; responseMs: number | null };
+export type ConnectionStatus = {
+  mode: 'local' | 'oci' | 'unknown';
+  oltp: DatabaseProbe;
+  dm: DatabaseProbe;
+  checkedAt: string;
+};
+
+export async function getConnectionStatus(signal: AbortSignal): Promise<ConnectionStatus> {
+  const response = await fetch(`${API_BASE}/connection-status`, {
+    credentials: 'omit', cache: 'no-store', signal,
+  });
+  if (!response.ok) throw new Error('Backend sin respuesta');
+  return response.json();
+}
+
 function csrfHeader(): Record<string, string> {
   if (typeof document === 'undefined') return {};
   const item = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith('mmet_csrf='));

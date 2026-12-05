@@ -39,6 +39,24 @@
   ],
   "item": [
     {
+      "name": "Estado de conexión sin autenticar",
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "GET",
+        "url": "{{base}}/connection-status"
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('HTTP 200 sin autenticación y sin caché HTTP', () => { pm.response.to.have.status(200); pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'); });",
+            "pm.test('El diagnóstico solo expone el destino, estados y tiempos', () => { const body = pm.response.json(); pm.expect(Object.keys(body).sort()).to.eql(['checkedAt', 'dm', 'mode', 'oltp']); pm.expect(['local', 'oci', 'unknown']).to.include(body.mode); pm.expect(Number.isFinite(Date.parse(body.checkedAt))).to.eql(true); for (const probe of [body.oltp, body.dm]) { pm.expect(Object.keys(probe).sort()).to.eql(['responseMs', 'status']); pm.expect(['available', 'unavailable']).to.include(probe.status); if (probe.status === 'unavailable') pm.expect(probe.responseMs).to.eql(null); else pm.expect(probe.responseMs).to.be.above(0); } });"
+          ]
+        }
+      }]
+    },
+    {
       "name": "Reporte sin autenticar",
       "request": {
         "method": "GET",
