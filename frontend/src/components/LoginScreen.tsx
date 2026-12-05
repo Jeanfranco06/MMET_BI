@@ -72,7 +72,6 @@ export function LoginScreen({ checking, busy, error, onSubmit, connectionIndicat
           </div>
           <h1 id="login-title" className={styles.title}>Iniciar sesión<span>.</span></h1>
           <p id="login-description" className={styles.description}>Ingresa a tu espacio de bienestar universitario.</p>
-          {connectionIndicator}
 
           {checking ? (
             <div role="status" className={styles.checking}>
@@ -139,6 +138,7 @@ export function LoginScreen({ checking, busy, error, onSubmit, connectionIndicat
           )}
 
           <p className={styles.help}>¿Necesitas una cuenta? <span>Solicita tu acceso al administrador.</span></p>
+          <div className={styles.connectionFooter}>{connectionIndicator}</div>
         </div>
 
       </section>

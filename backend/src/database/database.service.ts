@@ -133,12 +133,27 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         }
     }
 
+    private resolveConnectionMode(): 'local' | 'oci' | 'unknown' {
+        const configured = this.config.get<string>('DB_CONNECTION_MODE')?.trim().toLowerCase();
+        if (configured === 'oci' || configured === 'local') return configured;
+        const isTlsOrOci = (prefix: 'OLTP' | 'DM') =>
+            this.config.get<string>(`${prefix}_PG_SSL`) === 'true' ||
+            Boolean(this.config.get<string>(`${prefix}_PG_SERVERNAME`)?.trim()) ||
+            Boolean(this.config.get<string>(`${prefix}_PG_CA_FILE`)?.trim());
+        if (isTlsOrOci('OLTP') || isTlsOrOci('DM')) return 'oci';
+        const isLoopback = (prefix: 'OLTP' | 'DM') => {
+            const host = (this.config.get<string>(`${prefix}_PG_HOST`) || '127.0.0.1').trim().toLowerCase();
+            return host === '127.0.0.1' || host === 'localhost' || host === '::1';
+        };
+        if (isLoopback('OLTP') && isLoopback('DM')) return 'local';
+        return 'unknown';
+    }
+
     getConnectionStatus(): Promise<ConnectionStatus> {
         if (this.lastStatus && performance.now() < this.lastStatus.expiresAt)
             return Promise.resolve(this.lastStatus.value);
         if (this.statusRequest) return this.statusRequest;
-        const configured = this.config.get<string>('DB_CONNECTION_MODE');
-        const mode = configured === 'oci' || configured === 'local' ? configured : 'unknown';
+        const mode = this.resolveConnectionMode();
         this.statusRequest = Promise.all([this.probe(this.oltpProbePool), this.probe(this.dmProbePool)])
             .then(([oltp, dm]) => {
                 const value: ConnectionStatus = { mode, oltp, dm, checkedAt: new Date().toISOString() };

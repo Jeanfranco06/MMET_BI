@@ -82,6 +82,7 @@
 .submit:disabled { opacity: 0.65; cursor: wait; }
 .help { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #e3e5ef; color: #464d64; font-size: 0.75rem; line-height: 1.7; }
 .help span { color: var(--login-muted); }
+.connectionFooter { margin-top: 0.85rem; display: flex; align-items: center; }
 .checking { display: flex; align-items: center; gap: 0.75rem; min-height: 16rem; color: var(--login-muted); font-size: 0.875rem; }
 .error { padding: 0.75rem 1rem; border-left: 3px solid #b42335; border-radius: 0.3rem; background: #fff0f0; color: #921b2b; font-size: 0.8125rem; line-height: 1.6; }
 .spinner { animation: spin 900ms linear infinite; }

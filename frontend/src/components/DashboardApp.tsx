@@ -356,7 +356,7 @@ export function DashboardApp() {
         busy={loginBusy}
         error={loginError}
         onSubmit={handleLogin}
-        connectionIndicator={<ConnectionIndicator status={connectionStatus} />}
+        connectionIndicator={<ConnectionIndicator status={connectionStatus} variant="header" />}
       />
     );
   }
@@ -513,8 +513,10 @@ export function DashboardApp() {
               </nav>
             </div>
 
-            {/* Right: Date context, refresh and account menu */}
-            <div className="flex items-center gap-2.5 shrink-0">
+            {/* Right: Connection status, date context, refresh and account menu */}
+            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+              <ConnectionIndicator status={connectionStatus} variant="header" />
+
               <div className="admin-date-context hidden md:inline-flex items-center gap-2 rounded-full bg-white border border-indigo-100 px-3 py-1 text-xs font-semibold text-slate-700 shadow-sm">
                 <Calendar className="w-3.5 h-3.5 text-indigo-600 shrink-0" aria-hidden="true" />
                 <label className="sr-only" htmlFor="global-semestre-select">Semestre académico</label>
@@ -557,10 +559,6 @@ export function DashboardApp() {
               </button>
               <AdminUserMenu user={currentUser!} collapsed={sidebarCollapsed} onCollapsedChange={setSidebarCollapsed} onLogout={handleLogout} />
             </div>
-          </div>
-
-          <div className="flex pb-3">
-            <ConnectionIndicator status={connectionStatus} />
           </div>
         </header>
 
