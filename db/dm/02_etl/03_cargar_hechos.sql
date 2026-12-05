@@ -639,7 +639,7 @@ BEGIN
       ini.id_instrumento, ini.id_version_instrumento, ini.id_evento_indice,
       ini.id_resultado AS id_resultado_inicial, fin.id_resultado AS id_resultado_final,
       fin.fecha_realizacion AS fecha_realizacion_final,
-      ini.puntaje_total AS SumaInicial, fin.puntaje_total AS SumaFinal,
+      ini.puntaje_total AS SumaInicial, fin.puntaje_total AS SumaFinal, --primera medida
       (ini.puntaje_total - fin.puntaje_total)::smallint AS PuntosReduccion
     FROM ResultadosEnVentanaValidos ini
     JOIN ResultadosEnVentanaValidos fin
@@ -797,6 +797,7 @@ BEGIN
 
   -- Si el corte aún no existe o está incompleto frente a los programas vigentes a esa fecha,
   -- se exige carga completa aunque se solicite modo rápido
+  -- Separar la comprobación evita planificar tablas FDW al recibir un snapshot.
   IF v_solo_activos AND p_snapshot IS NULL THEN
   IF (
     SELECT COUNT(DISTINCT dp.id_programa)

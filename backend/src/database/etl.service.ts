@@ -1,12 +1,15 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { DatabaseService } from './database.service';
 import { ETL_SOURCE_COLUMNS } from './etl-snapshot';
+import { compactEtlSnapshot } from './etl-payload';
 
 @Injectable()
 export class EtlService {
+  private readonly logger = new Logger(EtlService.name);
   constructor(private readonly db: DatabaseService) {}
 
   async run(cut: string, options?: { soloActivos?: boolean }) {
+    const started = Date.now();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(cut) || !Number.isFinite(Date.parse(cut)) || new Date(cut).toISOString().slice(0, 10) !== cut)
       throw new BadRequestException('Fecha de corte inválida.');
 
@@ -45,15 +48,21 @@ export class EtlService {
       throw e;
     }
 
+    const extracted = Date.now();
+    const payload = JSON.stringify(compactEtlSnapshot(snapshot));
+    const packed = Date.now();
+    this.logger.log(`Snapshot ${cut}: extracción ${extracted - started} ms; preparación ${packed - extracted} ms; envío ${(Buffer.byteLength(payload) / 1048576).toFixed(1)} MiB.`);
+
     const dmTx = await this.db.beginDmTransaction();
     try {
-      const load = await dmTx.client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb) AS id', [cut, JSON.stringify(snapshot)]);
+      const load = await dmTx.client.query('SELECT dm.ejecutar_etl($1::date,$2::jsonb) AS id', [cut, payload]);
       const id = load.rows[0].id;
       const logs = await dmTx.client.query('SELECT * FROM dm.etl_log_ejecuciones WHERE id_ejecucion_etl=$1', [id]);
       const incidents = await dmTx.client.query('SELECT * FROM dm.etl_incidencias_calidad WHERE id_ejecucion_etl=$1 ORDER BY id_incidencia', [id]);
       await dmTx.commit();
       if (logs.rows[0].estado !== 'EXITOSO')
         throw new BadRequestException(logs.rows[0].mensaje);
+      this.logger.log(`Snapshot ${cut}: transferencia y carga ${Date.now() - packed} ms; total ${Date.now() - started} ms.`);
       return { ok: true, ejecucion: logs.rows[0], incidencias: incidents.rows };
     } catch (e) {
       await dmTx.rollback();

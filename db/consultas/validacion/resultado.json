@@ -1,0 +1,1647 @@
+{
+  "corte": "2026-12-04",
+  "oltp": "mmet_bi_oltp_demo_10s_20261203",
+  "dm": "mmet_bi_dm_demo_10s_20261203",
+  "scopes": [
+    {
+      "semestre": "TODOS",
+      "checks": 14,
+      "oltp": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "10514"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "39787"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "45320"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "14642"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "10"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "50"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "5451"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "182926"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "228035"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "30"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "50"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "11068"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "163965"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "211015"
+        }
+      ],
+      "dm": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "10514"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "39787"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "45320"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "14642"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "10"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "50"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "5451"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "182926"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "228035"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "30"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "50"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "11068"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "163965"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "211015"
+        }
+      ],
+      "differences": []
+    },
+    {
+      "semestre": "2022-I",
+      "checks": 14,
+      "oltp": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "623"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "2372"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "2700"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "865"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "328"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "10970"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "13756"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "656"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "9648"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "12533"
+        }
+      ],
+      "dm": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "623"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "2372"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "2700"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "865"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "328"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "10970"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "13756"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "656"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "9648"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "12533"
+        }
+      ],
+      "differences": []
+    },
+    {
+      "semestre": "2022-II",
+      "checks": 14,
+      "oltp": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "754"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "2950"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "3360"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1052"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "2"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "432"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "14293"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "18071"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "794"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "11654"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "15144"
+        }
+      ],
+      "dm": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "754"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "2950"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "3360"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1052"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "2"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "432"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "14293"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "18071"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "794"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "11654"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "15144"
+        }
+      ],
+      "differences": []
+    },
+    {
+      "semestre": "2023-I",
+      "checks": 14,
+      "oltp": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "834"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "3251"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "3700"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1158"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "475"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "15998"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "19774"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "874"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "12954"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "16571"
+        }
+      ],
+      "dm": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "834"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "3251"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "3700"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1158"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "475"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "15998"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "19774"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "874"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "12954"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "16571"
+        }
+      ],
+      "differences": []
+    },
+    {
+      "semestre": "2023-II",
+      "checks": 14,
+      "oltp": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "905"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "3543"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "4040"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1263"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "515"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "17320"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "21468"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "955"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "14137"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "18179"
+        }
+      ],
+      "dm": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "905"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "3543"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "4040"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1263"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "515"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "17320"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "21468"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "955"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "14137"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "18179"
+        }
+      ],
+      "differences": []
+    },
+    {
+      "semestre": "2024-I",
+      "checks": 14,
+      "oltp": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "982"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "3845"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "4380"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1370"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "0"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "562"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "18920"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "23567"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1036"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "15205"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "19736"
+        }
+      ],
+      "dm": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "982"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "3845"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "4380"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1370"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "0"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "562"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "18920"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "23567"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1036"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "15205"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "19736"
+        }
+      ],
+      "differences": []
+    },
+    {
+      "semestre": "2024-II",
+      "checks": 14,
+      "oltp": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "1062"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "4143"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "4720"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1477"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "604"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "20110"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "25131"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1117"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "16556"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "21257"
+        }
+      ],
+      "dm": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "1062"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "4143"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "4720"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1477"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "604"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "20110"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "25131"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1117"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "16556"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "21257"
+        }
+      ],
+      "differences": []
+    },
+    {
+      "semestre": "2025-I",
+      "checks": 14,
+      "oltp": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "1133"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "4442"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "5060"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1582"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "2"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "648"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "21748"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "27166"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1196"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "17882"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "22870"
+        }
+      ],
+      "dm": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "1133"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "4442"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "5060"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1582"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "2"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "648"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "21748"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "27166"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1196"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "17882"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "22870"
+        }
+      ],
+      "differences": []
+    },
+    {
+      "semestre": "2025-II",
+      "checks": 14,
+      "oltp": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "1211"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "4741"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "5400"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1688"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "692"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "23228"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "29027"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1275"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "18794"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "24295"
+        }
+      ],
+      "dm": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "1211"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "4741"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "5400"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1688"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "692"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "23228"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "29027"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1275"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "18794"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "24295"
+        }
+      ],
+      "differences": []
+    },
+    {
+      "semestre": "2026-I",
+      "checks": 14,
+      "oltp": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "1358"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "5304"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "6040"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1891"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "772"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "25905"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "32322"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1429"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "21221"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "27204"
+        }
+      ],
+      "dm": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "1358"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "5304"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "6040"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "1891"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "1"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "772"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "25905"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "32322"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1429"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "21221"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "27204"
+        }
+      ],
+      "differences": []
+    },
+    {
+      "semestre": "2026-II",
+      "checks": 14,
+      "oltp": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "1652"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "5196"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "5920"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "2296"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "0"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "423"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "14434"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "17753"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1736"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "25914"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "33226"
+        }
+      ],
+      "dm": [
+        {
+          "grupo": "Global",
+          "medida": "Continua",
+          "valor": "1652"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsCompletadaElegible",
+          "valor": "5196"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsElegible",
+          "valor": "5920"
+        },
+        {
+          "grupo": "Global",
+          "medida": "EsEvaluable",
+          "valor": "2296"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "0"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "423"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "14434"
+        },
+        {
+          "grupo": "PCL-5 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "17753"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "CumpleMetaOperativa",
+          "valor": "3"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "EsPracticaEvaluable",
+          "valor": "5"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "ParesValidos",
+          "valor": "1736"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaFinal",
+          "valor": "25914"
+        },
+        {
+          "grupo": "PSS-10 / MMET-ES-2026-11-30",
+          "medida": "SumaInicial",
+          "valor": "33226"
+        }
+      ],
+      "differences": []
+    }
+  ],
+  "differences": []
+}
